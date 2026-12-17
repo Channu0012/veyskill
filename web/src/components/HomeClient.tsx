@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Clock, ExternalLink, Pause, Play, RotateCcw } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -563,21 +562,45 @@ export function HomeClient() {
                     </div>
 
                     <div className="lg:col-span-7">
-                      <div className="relative aspect-video rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-lg">
-                        <Image
-                          src={
-                            flowPhase === "switched"
-                              ? "/showcase/banner-os-knowledge.jpg"
-                              : "/showcase/banner-calm-flow.jpg"
-                          }
-                          alt="Interactive Veyskill studio transition preview"
-                          width={800}
-                          height={450}
-                          unoptimized
-                          className={`w-full h-full object-cover transition-all duration-500 ${
+                      <div className="relative aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-[#0B1220] via-[#131C31] to-[#1E1B4B] border border-slate-200 shadow-lg text-white">
+                        {/* Realistic Coded Player Stage */}
+                        <div
+                          className={`h-full w-full p-5 sm:p-7 flex flex-col justify-between transition-all duration-500 ${
                             flowPhase === "blur-countdown" ? "blur-md scale-105 brightness-75" : ""
                           }`}
-                        />
+                        >
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="px-2.5 py-1 rounded-full bg-white/10 text-teal-300 font-semibold">
+                              {flowPhase === "switched" ? "Episode 02 Active" : "Episode 01 Playing"}
+                            </span>
+                            <span className="font-mono-code text-slate-300">
+                              {flowPhase === "switched" ? "00:04 / 24:00" : "21:58 / 22:00"}
+                            </span>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                              {flowPhase === "switched"
+                                ? "Auto-Started Sequentially"
+                                : "Focused Study Studio"}
+                            </p>
+                            <p className="font-display font-bold text-lg sm:text-2xl leading-snug">
+                              {flowPhase === "switched"
+                                ? "Multi-Head Self-Attention Mechanics"
+                                : "Foundations & Core Intuition"}
+                            </p>
+                          </div>
+
+                          <div className="space-y-2">
+                            <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0EA597] transition-all duration-500 ${
+                                  flowPhase === "switched" ? "w-1/6" : "w-full"
+                                }`}
+                              />
+                            </div>
+                          </div>
+                        </div>
 
                         {flowPhase === "blur-countdown" && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/55 backdrop-blur-md text-white p-6 text-center space-y-3 animate-fade-up">

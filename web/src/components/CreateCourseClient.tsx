@@ -15,6 +15,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { SplitterPipelineVisual } from "@/components/ShowcaseVisuals";
 import {
   VeyskillAiPrismIcon,
   VeyskillCredentialCrestIcon,
@@ -284,23 +285,13 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           </form>
         </section>
 
-        {/* Architectural How-It-Splits Visual Showcase when no course generated yet */}
+        {/* Coded Pipeline Preview Showcase when no course generated yet */}
         {!createdCourse && !loading && (
           <section className="rounded-3xl bg-[#F9FAFB] border border-slate-200/80 p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            <div className="md:col-span-5">
-              <div className="relative aspect-video rounded-2xl overflow-hidden bg-white border border-slate-200/90 shadow-xs">
-                <Image
-                  src="/showcase/banner-splitter-architecture.jpg"
-                  alt="Veyskill course splitter prism architecture"
-                  width={480}
-                  height={270}
-                  loading="eager"
-                  unoptimized
-                  className="w-full h-full object-cover"
-                />
-              </div>
+            <div className="md:col-span-6">
+              <SplitterPipelineVisual />
             </div>
-            <div className="md:col-span-7 space-y-3">
+            <div className="md:col-span-6 space-y-3">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D9488]">
                 <VeyskillCredentialCrestIcon className="w-4 h-4" />
                 <span>Automated Decomposition &amp; Creator Credit</span>

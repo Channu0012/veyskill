@@ -1,13 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, ExternalLink, Search } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { SpotlightTiltCard } from "@/components/MotionPrimitives";
+import { CreatorAndCertVisual } from "@/components/ShowcaseVisuals";
 import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
 import { CURATED_COURSES, VERIFIED_DEMO_CERTIFICATES } from "@/data/courses";
 import {
@@ -57,7 +57,7 @@ export default function CertificatesPage() {
         <div className="relative max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 space-y-10">
           {/* Header & Public ID Verifier */}
           <section className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-7 space-y-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-xs font-bold text-[#0D9488]">
                 <VeyskillCredentialCrestIcon className="w-4 h-4" />
                 <span>Cryptographic Credential Vault · 2027</span>
@@ -94,18 +94,8 @@ export default function CertificatesPage() {
               </form>
             </div>
 
-            <div className="hidden lg:block lg:col-span-4">
-              <div className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200/80 bg-white shadow-sm">
-                <Image
-                  src="/showcase/banner-verified-trust.jpg"
-                  alt="Veyskill cryptographic credential seal"
-                  width={480}
-                  height={270}
-                  loading="eager"
-                  unoptimized
-                  className="w-full h-full object-cover"
-                />
-              </div>
+            <div className="hidden lg:block lg:col-span-5">
+              <CreatorAndCertVisual />
             </div>
           </section>
 

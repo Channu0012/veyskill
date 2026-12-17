@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ScrollReveal, SpotlightTiltCard } from "@/components/MotionPrimitives";
+import { TeamAnalyticsVisual } from "@/components/ShowcaseVisuals";
 import {
   VeyskillAiPrismIcon,
   VeyskillCredentialCrestIcon,
@@ -111,16 +111,8 @@ export default function BusinessMonetizationPage() {
                 original educators.
               </p>
 
-              <div className="relative aspect-video max-w-xl rounded-3xl overflow-hidden border border-slate-200/90 bg-white shadow-sm">
-                <Image
-                  src="/showcase/banner-enterprise-scale.jpg"
-                  alt="Veyskill isometric team learning architecture"
-                  width={800}
-                  height={450}
-                  loading="eager"
-                  unoptimized
-                  className="w-full h-full object-cover"
-                />
+              <div className="max-w-xl">
+                <TeamAnalyticsVisual />
               </div>
 
               <div className="flex flex-wrap gap-3 pt-1">

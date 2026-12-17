@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { RotateCcw, Search, SlidersHorizontal } from "lucide-react";
@@ -124,19 +123,23 @@ function ExploreInner({
                 </div>
               </div>
 
-              <div className="hidden lg:block lg:col-span-4">
-                <div className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200/80 bg-white shadow-sm">
-                  <Image
-                    src="/showcase/banner-enterprise-scale.jpg"
-                    alt="Veyskill structured curriculum grid"
-                    width={480}
-                    height={270}
-                    loading="eager"
-                    unoptimized
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full apple-glass text-[10px] font-mono-code font-bold text-[#0B1220]">
-                    {courses.length} Tracks Ready
+              <div className="hidden lg:grid lg:col-span-4 grid-cols-1 gap-2.5">
+                <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200/80 px-4 py-3 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#526071]">Available Curricula</span>
+                  <span className="font-display font-extrabold text-base text-[#0B1220]">
+                    {courses.length} Tracks
+                  </span>
+                </div>
+                <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200/80 px-4 py-3 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#526071]">Creator Broadcasts</span>
+                  <span className="font-display font-extrabold text-base text-[#0D9488]">
+                    100% Attributed
+                  </span>
+                </div>
+                <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200/80 px-4 py-3 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#526071]">Assessment Spec</span>
+                  <span className="font-display font-extrabold text-base text-[#4F46E5]">
+                    SHA-256 Digest
                   </span>
                 </div>
               </div>
