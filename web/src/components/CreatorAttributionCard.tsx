@@ -1,7 +1,8 @@
 "use client";
 
-import { ExternalLink, ShieldCheck } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
 import { resolveCreatorAttribution } from "@/data/creators";
 import type { Course, Lesson } from "@/lib/types";
 
@@ -43,7 +44,7 @@ export function CreatorAttributionCard({
                 {creator.name}
               </h3>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#0D9488] border border-teal-200">
-                <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                <VeyskillCredentialCrestIcon className="w-3 h-3" />
                 Official Embed Credit
               </span>
             </div>
@@ -97,7 +98,7 @@ export function CreatorAttributionCard({
             : "border-slate-200/80 text-slate-500"
         }`}
       >
-        <ShieldCheck className="w-3.5 h-3.5 text-[#0D9488] mt-0.5 shrink-0" aria-hidden="true" />
+        <VeyskillCredentialCrestIcon className="w-3.5 h-3.5 mt-0.5 shrink-0" />
         <span>
           Streamed directly from YouTube&apos;s official privacy-enhanced player
           (youtube-nocookie.com). Veyskill never downloads, mirrors, or re-hosts media — 100% of

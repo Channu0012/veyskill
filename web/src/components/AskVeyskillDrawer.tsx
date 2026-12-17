@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { Bot, Clock, Send, Sparkles, X } from "lucide-react";
+import { Clock, Send, X } from "lucide-react";
+import { VeyskillAiPrismIcon } from "@/components/VeyskillIcons";
 import type { ChapterTimestamp, QuizQuestion, TutorMessage } from "@/lib/types";
 
 interface AskVeyskillDrawerProps {
@@ -144,8 +145,8 @@ export function AskVeyskillDrawer({
     <aside aria-label="Veyskill AI Study Tutor" className={shellClass}>
       <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${headerBorder}`}>
         <div className="flex items-center gap-2 min-w-0">
-          <span className="h-8 w-8 rounded-lg bg-[#4F46E5] text-white inline-flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
+          <span className="h-8 w-8 rounded-lg bg-white border border-indigo-200/80 inline-flex items-center justify-center shrink-0">
+            <VeyskillAiPrismIcon className="w-4 h-4" />
           </span>
           <div className="min-w-0">
             <h2 className="font-display font-bold text-sm truncate">Ask Veyskill AI</h2>
@@ -190,13 +191,13 @@ export function AskVeyskillDrawer({
             <div
               className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
                 msg.role === "user"
-                  ? "bg-[#0056D2] text-white"
+                  ? "bg-[#0B1220] text-white"
                   : bubbleAssistant
               }`}
             >
               {msg.role === "assistant" && (
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#7C3AED] mb-1">
-                  <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#4F46E5] mb-1">
+                  <VeyskillAiPrismIcon className="w-3.5 h-3.5" />
                   <span>VEYSKILL Tutor · {msg.timestamp}</span>
                 </div>
               )}
@@ -209,7 +210,7 @@ export function AskVeyskillDrawer({
                       key={t}
                       type="button"
                       onClick={() => onJumpToTimeLabel?.(t)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono-code font-semibold bg-blue-50 text-[#0056D2] hover:bg-blue-100 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono-code font-semibold bg-indigo-50 text-[#4F46E5] hover:bg-indigo-100 cursor-pointer"
                     >
                       <Clock className="w-3 h-3" aria-hidden="true" />
                       Jump {t}

@@ -2,9 +2,10 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { CheckCircle2, Database, Lock, ShieldCheck, Trash2 } from "lucide-react";
+import { CheckCircle2, Database, ShieldCheck, Trash2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
 import {
   eraseAllLocalVeyskillData,
   getConsentSnapshot,
@@ -59,14 +60,16 @@ export default function PrivacyPolicyPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9FAFB]">
+    <div className="min-h-screen flex flex-col bg-white">
       <Navbar />
 
-      <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 py-12 space-y-8">
-        <header className="rounded-3xl bg-white border border-slate-200/90 p-7 sm:p-9 space-y-4">
+      <main className="relative flex-1 overflow-hidden">
+        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-72" />
+        <div className="relative max-w-4xl mx-auto w-full px-4 sm:px-6 py-12 space-y-8">
+        <header className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-7 sm:p-9 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-xs font-bold text-[#0D9488]">
-              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              <VeyskillCredentialCrestIcon className="w-4 h-4" />
               Privacy Governance · 2027
             </span>
             <span className="text-xs font-mono-code font-semibold text-slate-500">
@@ -170,6 +173,7 @@ export default function PrivacyPolicyPage() {
             </p>
           </article>
         </section>
+        </div>
       </main>
 
       <Footer />

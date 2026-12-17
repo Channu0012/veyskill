@@ -4,16 +4,12 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Award,
-  BookOpen,
   CheckCircle2,
   ChevronDown,
   Clock,
   ExternalLink,
   Layers,
   Play,
-  ShieldCheck,
-  Sparkles,
   Star,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -21,6 +17,12 @@ import { Footer } from "@/components/Footer";
 import { AskVeyskillDrawer } from "@/components/AskVeyskillDrawer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorAttributionCard } from "@/components/CreatorAttributionCard";
+import { SpotlightTiltCard } from "@/components/MotionPrimitives";
+import {
+  VeyskillAiPrismIcon,
+  VeyskillCredentialCrestIcon,
+  VeyskillPlayOrbIcon,
+} from "@/components/VeyskillIcons";
 import { resolveCreatorAttribution } from "@/data/creators";
 import {
   computeCourseCompletion,
@@ -112,8 +114,8 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
       <Navbar />
 
       <main className="flex-1">
-        {/* Coursera-inspired Sky Trust Hero */}
-        <section className="bg-gradient-to-br from-[#F0F6FF] via-white to-[#F8FAFC] border-b border-slate-200">
+        {/* Luminous Apple/Linear Course Hero */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#F3F6FF] via-white to-[#F9FAFB] border-b border-slate-200/80">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-8 space-y-5">
               {/* Breadcrumbs */}
@@ -127,8 +129,8 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 <span className="truncate text-slate-500">{course.format}</span>
               </nav>
 
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-800">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200/90 text-xs font-semibold text-[#0B1220]">
+                <VeyskillCredentialCrestIcon className="w-4 h-4" />
                 <span>{course.partnerBadge} · Verified Credential Included</span>
               </div>
 
@@ -176,7 +178,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                     href={course.creatorHandle}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0056D2] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#4F46E5] hover:underline"
                   >
                     Creator Channel <ExternalLink className="w-3 h-3" aria-hidden="true" />
                   </a>
@@ -187,7 +189,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
               <div className="pt-2 flex flex-wrap items-center gap-3">
                 <Link
                   href={`/learn/${course.slug}`}
-                  className="btn-press h-12 px-6 rounded-xl bg-[#0056D2] hover:bg-[#00419E] text-white font-semibold text-sm inline-flex items-center gap-2 shadow-sm"
+                  className="btn-press h-12 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white font-semibold text-sm inline-flex items-center gap-2 shadow-sm"
                 >
                   <Play className="w-4 h-4 fill-white" aria-hidden="true" />
                   <span>
@@ -200,16 +202,19 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 <button
                   type="button"
                   onClick={() => setTutorOpen(true)}
-                  className="btn-press h-12 px-5 rounded-xl bg-white hover:bg-violet-50 border border-violet-300 text-[#7C3AED] font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
+                  className="btn-press h-12 px-5 rounded-full bg-white hover:bg-indigo-50 border border-indigo-200 text-[#4F46E5] font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <VeyskillAiPrismIcon className="w-4 h-4" />
                   <span>Ask VEYSKILL AI Fit Check</span>
                 </button>
               </div>
             </div>
 
             {/* Right Sidebar Open-Access Trust Card */}
-            <div className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden">
+            <SpotlightTiltCard
+              maxTiltDeg={3}
+              className="lg:col-span-4 prism-ring-border rounded-3xl apple-glass border border-slate-200/90 shadow-lg overflow-hidden"
+            >
               <div className="relative aspect-video bg-slate-900">
                 <Image
                   src={course.thumbnailUrl}
@@ -261,7 +266,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                   </li>
                 </ul>
               </div>
-            </div>
+            </SpotlightTiltCard>
           </div>
         </section>
 
@@ -277,7 +282,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 {course.outcomes.map((outcome) => (
                   <div key={outcome} className="flex items-start gap-2.5 text-sm text-slate-700">
                     <CheckCircle2
-                      className="w-4 h-4 text-[#0056D2] mt-0.5 shrink-0"
+                      className="w-4 h-4 text-[#4F46E5] mt-0.5 shrink-0"
                       aria-hidden="true"
                     />
                     <span>{outcome}</span>
@@ -293,7 +298,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                   {course.skills.map((skill) => (
                     <span
                       key={skill}
-                      className="px-3 py-1 rounded-full text-xs font-semibold bg-[#F0F6FF] text-[#0056D2]"
+                      className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-[#4F46E5]"
                     >
                       {skill}
                     </span>
@@ -354,10 +359,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                                 className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40"
                               >
                                 <div className="flex items-start gap-3">
-                                  <BookOpen
-                                    className="w-4 h-4 text-[#0056D2] mt-0.5 shrink-0"
-                                    aria-hidden="true"
-                                  />
+                                  <VeyskillPlayOrbIcon className="w-4 h-4 mt-0.5 shrink-0" />
                                   <div>
                                     <p className="text-sm font-semibold text-slate-900">
                                       {lesson.title}
@@ -391,7 +393,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                                     href={`/learn/${course.slug}?lesson=${encodeURIComponent(
                                       lesson.id
                                     )}`}
-                                    className="btn-press px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:border-[#0056D2] text-xs font-semibold text-[#0056D2]"
+                                    className="btn-press px-3.5 py-1.5 rounded-full bg-white border border-slate-200 hover:border-[#4F46E5] text-xs font-semibold text-[#4F46E5]"
                                   >
                                     Study
                                   </Link>
@@ -410,31 +412,31 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
 
           {/* Certificate Preview Right Column */}
           <div className="lg:col-span-4 space-y-5">
-            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
-                <Award className="w-4 h-4" aria-hidden="true" />
+            <div className="rounded-3xl bg-[#F9FAFB] border border-slate-200 p-6 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0D9488]">
+                <VeyskillCredentialCrestIcon className="w-4 h-4" />
                 <span>Verified Course Credential</span>
               </div>
-              <div className="rounded-xl bg-white border-2 border-slate-300 p-5 shadow-xs space-y-3 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#0056D2]">
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#4F46E5]">
                   VEYSKILL OPEN CREDENTIAL
                 </p>
-                <p className="font-certificate font-bold text-lg text-slate-900 leading-snug">
+                <p className="font-certificate font-bold text-lg text-[#0B1220] leading-snug">
                   {course.title}
                 </p>
                 <p className="text-xs text-slate-500">Verified Master Assessment (&gt;= 70%)</p>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono-code text-slate-500">
                   <span>SHA-256 Digest</span>
-                  <span className="text-emerald-700 font-semibold">Instant Mint</span>
+                  <span className="text-[#0D9488] font-semibold">Instant Mint</span>
                 </div>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-[#526071] leading-relaxed">
                 Complete all lectures and clear every module quiz with &gt;= 70% inside the
                 Learning Studio to claim your public verification link.
               </p>
               <Link
                 href={`/learn/${course.slug}`}
-                className="btn-press w-full h-10 rounded-lg bg-[#0A2540] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center"
+                className="btn-press w-full h-10 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center justify-center"
               >
                 Earn This Credential
               </Link>

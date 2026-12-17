@@ -3,21 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Award,
-  Clock,
-  Cpu,
-  ExternalLink,
-  Layers,
-  ListVideo,
-  Pause,
-  Play,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  Zap,
-} from "lucide-react";
+import { ArrowRight, Clock, ExternalLink, Pause, Play, RotateCcw } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { VeyskillLogo } from "@/components/VeyskillLogo";
@@ -28,30 +14,38 @@ import {
   ScrollReveal,
   SpotlightTiltCard,
 } from "@/components/MotionPrimitives";
+import {
+  VeyskillAiPrismIcon,
+  VeyskillCredentialCrestIcon,
+  VeyskillEngineIcon,
+  VeyskillEnterpriseIcon,
+  VeyskillFlowLensIcon,
+  VeyskillSplitTimelineIcon,
+} from "@/components/VeyskillIcons";
 import { FEATURED_CREATORS } from "@/data/creators";
 import { CURATED_COURSES } from "@/data/courses";
 
 const SPLIT_PRESETS = [
   {
     id: "karpathy",
-    label: "Karpathy Neural Nets (10 Videos)",
+    label: "10-Video Lecture Playlist",
     courseSlug: "deep-learning-llms-zero-to-gpt",
-    sourceLabel: "Playlist · PLAqhIrjkxbuWI23v...",
+    sourceLabel: "Playlist · Structured Auto-Sequencing",
     episodes: [
-      { title: "Part 1 · Micrograd Backpropagation", time: "22 min", state: "done" },
-      { title: "Part 2 · Makemore Bigram & MLPs", time: "24 min", state: "active" },
-      { title: "Part 3 · Building GPT From Scratch", time: "26 min", state: "next" },
+      { title: "Module 1 · Core Foundations & Primitives", time: "22 min", state: "done" },
+      { title: "Module 2 · Derivation & Implementation", time: "24 min", state: "active" },
+      { title: "Module 3 · End-to-End Architecture", time: "26 min", state: "next" },
     ],
   },
   {
     id: "docker",
-    label: "Docker 3-Hr Single Talk → Auto-Split",
+    label: "3-Hour Single Talk → Timed Parts",
     courseSlug: "docker-kubernetes-cloud-devops",
     sourceLabel: "Long Form · 02:46:18 Auto-Segmented",
     episodes: [
-      { title: "Segment 1 · Containers vs VMs [00:00]", time: "20 min", state: "done" },
-      { title: "Segment 2 · Images & Dockerfile [20:00]", time: "20 min", state: "active" },
-      { title: "Segment 3 · Compose & Networking [40:00]", time: "20 min", state: "next" },
+      { title: "Segment 1 · Core Boundaries [00:00]", time: "20 min", state: "done" },
+      { title: "Segment 2 · Deep Walkthrough [20:00]", time: "20 min", state: "active" },
+      { title: "Segment 3 · Applied Mastery [40:00]", time: "20 min", state: "next" },
     ],
   },
 ];
@@ -61,7 +55,7 @@ const AI_PROMPTS_DEMO = [
     id: "scale",
     chip: "Why scale QKᵀ by √d?",
     answer:
-      "As embedding dimension d grows, dot-product variance scales linearly with d—pushing softmax outputs into ultra-flat saturated regions with near-zero gradients. Dividing by √d keeps gradients balanced.",
+      "As embedding dimension d grows, dot-product variance increases linearly—pushing softmax outputs into saturated flat regions. Scaling by √d stabilizes gradient flow.",
     citation: "Jump [14:20]",
     href: "/learn/deep-learning-llms-zero-to-gpt",
   },
@@ -69,27 +63,39 @@ const AI_PROMPTS_DEMO = [
     id: "backprop",
     chip: "How does Micrograd build a DAG?",
     answer:
-      "Each scalar Value wraps data and _prev children pointers. Calling .backward() runs topological sort over the graph and applies chain-rule local derivatives in reverse order.",
+      "Each scalar node tracks data and upstream _prev links. Calling .backward() runs topological sorting across the graph and propagates local chain-rule gradients.",
     citation: "Jump [08:45]",
     href: "/learn/deep-learning-llms-zero-to-gpt",
   },
 ];
 
 const SIMULATOR_TABS = [
-  { id: "structure", label: "Playlist Splitter", icon: Layers },
-  { id: "tutor", label: "AI Context", icon: Sparkles },
-  { id: "flow", label: "3s Blur Auto-Flow", icon: Zap },
-  { id: "creators", label: "Creator Credit", icon: ShieldCheck },
+  { id: "structure", label: "Playlist Splitter", kind: "split" },
+  { id: "tutor", label: "AI Context", kind: "ai" },
+  { id: "flow", label: "3s Blur Auto-Flow", kind: "flow" },
+  { id: "creators", label: "Creator Credit", kind: "trust" },
 ] as const;
 
 type SimulatorTabId = (typeof SIMULATOR_TABS)[number]["id"];
+
+function renderTabIcon(kind: (typeof SIMULATOR_TABS)[number]["kind"]) {
+  switch (kind) {
+    case "split":
+      return <VeyskillSplitTimelineIcon className="w-4 h-4" />;
+    case "ai":
+      return <VeyskillAiPrismIcon className="w-4 h-4" />;
+    case "flow":
+      return <VeyskillFlowLensIcon className="w-4 h-4" />;
+    case "trust":
+      return <VeyskillCredentialCrestIcon className="w-4 h-4" />;
+  }
+}
 
 export function HomeClient() {
   const [activeTab, setActiveTab] = useState<SimulatorTabId>("structure");
   const [splitPresetId, setSplitPresetId] = useState<string>(SPLIT_PRESETS[0].id);
   const [aiPromptId, setAiPromptId] = useState<string>(AI_PROMPTS_DEMO[0].id);
 
-  // Interactive 3-2-1 Blur Countdown Simulator state
   const [flowPhase, setFlowPhase] = useState<"playing" | "blur-countdown" | "switched">(
     "playing"
   );
@@ -122,10 +128,10 @@ export function HomeClient() {
       <Navbar />
 
       <main className="flex-1">
-        {/* 1. GESTURE-DRIVEN LUMINOUS BANNER CAROUSEL */}
+        {/* 1. ABOUT VEYSKILL FLAGSHIP KEYNOTE BANNERS */}
         <HeroBannerCarousel />
 
-        {/* 2. TELEMETRY METRICS + CONTINUOUS EDUCATOR MARQUEE */}
+        {/* 2. TELEMETRY STRIP + CONTINUOUS EDUCATOR RIBBON */}
         <section className="bg-white py-10 border-b border-slate-100">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
             <ScrollReveal>
@@ -165,9 +171,8 @@ export function HomeClient() {
               </div>
             </ScrollReveal>
 
-            {/* Dual-Duplicate Continuous Infinite Ribbon (Pauses Cleanly on Hover) */}
             <div
-              aria-label="Featured educators and subjects stream"
+              aria-label="Attributed educator stream"
               className="marquee-wrapper relative overflow-hidden py-1"
             >
               <div
@@ -205,29 +210,29 @@ export function HomeClient() {
           </div>
         </section>
 
-        {/* 3. ASYMMETRIC APPLE/LINEAR BENTO ARCHITECTURE */}
+        {/* 3. ASYMMETRIC APPLE / LINEAR BENTO: ABOUT VEYSKILL */}
         <section className="relative bg-white py-16 sm:py-24 border-b border-slate-100 overflow-hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
             <ScrollReveal>
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div className="max-w-2xl space-y-3">
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5]">
-                    Engineered For Mastery
+                    Inside Veyskill Architecture
                   </p>
                   <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#0B1220] tracking-tight">
-                    Clarity over clutter. Motion with purpose.
+                    Clarity over clutter. Precision at every layer.
                   </h2>
                   <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
-                    Every micro-interaction inside Veyskill—from 1:1 playlist segmentation to
-                    instant credential verification—is crafted for deep focus.
+                    Every detail inside Veyskill—from segmented playlists to verified credentials
+                    and team scale—is engineered for focused human learning.
                   </p>
                 </div>
                 <Link
-                  href="/create"
-                  className="group btn-press inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold shrink-0 shadow-xs"
+                  href="/business"
+                  className="group btn-press inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#F9FAFB] hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-[#0B1220] hover:text-[#4F46E5] text-sm font-semibold shrink-0"
                 >
-                  <ListVideo className="w-4 h-4 text-teal-300" aria-hidden="true" />
-                  <span>Convert Any Playlist</span>
+                  <VeyskillEnterpriseIcon className="w-4 h-4" />
+                  <span>Veyskill for Teams</span>
                   <ArrowRight
                     className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5"
                     aria-hidden="true"
@@ -237,7 +242,7 @@ export function HomeClient() {
             </ScrollReveal>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Wide Left Bento Card: Playlist & Long-Form Decomposition */}
+              {/* Wide Left Bento Card: Automated Playlist & Long-Form Decomposition */}
               <ScrollReveal className="lg:col-span-7" delayMs={0}>
                 <SpotlightTiltCard
                   maxTiltDeg={2.8}
@@ -246,28 +251,27 @@ export function HomeClient() {
                   <div className="flex flex-col justify-between h-full gap-6">
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="h-11 w-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-[#4F46E5] inline-flex items-center justify-center">
-                          <Layers className="w-5 h-5" aria-hidden="true" />
+                        <span className="h-12 w-12 rounded-2xl bg-white border border-slate-200/90 shadow-2xs inline-flex items-center justify-center">
+                          <VeyskillSplitTimelineIcon className="w-6 h-6" />
                         </span>
                         <span className="px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-mono-code font-semibold text-slate-600">
-                          01 · AUTO-DECOMPOSER
+                          01 · CURRICULUM ENGINE
                         </span>
                       </div>
                       <h3 className="font-display font-bold text-xl sm:text-2xl text-[#0B1220]">
-                        Turn multi-hour chaos into clean 20-minute modules.
+                        Turn multi-hour footage into balanced 20-minute study chapters.
                       </h3>
                       <p className="text-sm text-[#526071] leading-relaxed max-w-xl">
-                        Paste any public YouTube playlist or 3-hour marathon video. Veyskill maps
-                        timestamped boundaries, builds structured episodes, and generates active
-                        checkpoints automatically.
+                        Whether starting from a structured playlist or an unmarked deep dive,
+                        Veyskill slices long streams cleanly into sequential study episodes with
+                        checkpoints.
                       </p>
                     </div>
 
-                    {/* Visual Animated Timeline Graph */}
                     <div className="rounded-2xl bg-white border border-slate-200/90 p-4 space-y-2.5 shadow-2xs">
                       <div className="flex items-center justify-between text-[11px] font-mono-code text-slate-500">
-                        <span>youtube.com/watch?v=... · 02:46:18</span>
-                        <span className="text-[#0D9488] font-bold">Auto-Split Active</span>
+                        <span>Chapter Sequence Pipeline · 02:46:18</span>
+                        <span className="text-[#0D9488] font-bold">Auto-Segmented</span>
                       </div>
                       <div className="grid grid-cols-3 gap-2">
                         {[
@@ -302,19 +306,19 @@ export function HomeClient() {
                     className="rounded-3xl bg-white border border-slate-200/90 p-6 space-y-4 hover:border-[#0D9488]/45 hover:shadow-[0_20px_44px_-16px_rgba(13,148,136,0.16)]"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="h-10 w-10 rounded-xl bg-teal-50 border border-teal-100 text-[#0D9488] inline-flex items-center justify-center">
-                        <Sparkles className="w-5 h-5" aria-hidden="true" />
+                      <span className="h-11 w-11 rounded-2xl bg-[#F9FAFB] border border-slate-200/80 inline-flex items-center justify-center">
+                        <VeyskillAiPrismIcon className="w-6 h-6" />
                       </span>
                       <span className="text-[11px] font-mono-code font-semibold text-slate-400">
-                        02 · SOCRATIC AI
+                        02 · SOCRATIC COMPANION
                       </span>
                     </div>
                     <h3 className="font-display font-bold text-lg text-[#0B1220]">
-                      Ambient AI Synced to Video Time
+                      Ambient AI Synced to Lesson Timestamps
                     </h3>
                     <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                      Simplify equations, unpack code paths, and cite exact timestamps without
-                      ever leaving the video player.
+                      Simplify complex explanations, inspect edge cases, and jump straight back to
+                      key lecture timestamps beside the active player.
                     </p>
                   </SpotlightTiltCard>
                 </ScrollReveal>
@@ -325,19 +329,19 @@ export function HomeClient() {
                     className="rounded-3xl bg-gradient-to-br from-white to-indigo-50/40 border border-slate-200/90 p-6 space-y-4 hover:border-[#4F46E5]/45 hover:shadow-[0_20px_44px_-16px_rgba(79,70,229,0.16)]"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="h-10 w-10 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1220] inline-flex items-center justify-center">
-                        <Award className="w-5 h-5 text-[#4F46E5]" aria-hidden="true" />
+                      <span className="h-11 w-11 rounded-2xl bg-[#F9FAFB] border border-slate-200/80 inline-flex items-center justify-center">
+                        <VeyskillCredentialCrestIcon className="w-6 h-6" />
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-[#4F46E5] text-[10px] font-mono-code font-bold">
                         VEY-2027 · SHA-256
                       </span>
                     </div>
                     <h3 className="font-display font-bold text-lg text-[#0B1220]">
-                      Graded Quizzes &amp; Verified Proof
+                      Graded Mastery &amp; Public Verification
                     </h3>
                     <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                      Clear module mastery assessments (&gt;= 70%) to mint deterministic public
-                      credentials verifiable anywhere.
+                      Pass every module assessment at &gt;= 70% to generate a cryptographic
+                      certificate verifiable anywhere by teams and institutions.
                     </p>
                   </SpotlightTiltCard>
                 </ScrollReveal>
@@ -346,17 +350,20 @@ export function HomeClient() {
           </div>
         </section>
 
-        {/* 4. INTERACTIVE LIVE PLATFORM SIMULATOR (TRULY WORKING PLAYGROUND) */}
-        <section className="bg-[#F9FAFB] py-16 sm:py-24 border-b border-slate-200/70">
+        {/* 4. INTERACTIVE ENGINE PLAYGROUND */}
+        <section
+          id="engine-simulator"
+          className="bg-[#F9FAFB] py-16 sm:py-24 border-b border-slate-200/70"
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
             <ScrollReveal>
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div className="space-y-2 max-w-xl">
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5]">
-                    Interactive Engine Preview
+                    Interactive Platform Demo
                   </p>
                   <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
-                    Test how Veyskill structures playback, AI guidance &amp; transitions.
+                    Experience how Veyskill orchestrates flow, clarity &amp; attribution.
                   </h2>
                 </div>
 
@@ -366,7 +373,6 @@ export function HomeClient() {
                   className="flex flex-wrap gap-2"
                 >
                   {SIMULATOR_TABS.map((tab) => {
-                    const Icon = tab.icon;
                     const selected = tab.id === activeTab;
                     return (
                       <button
@@ -375,13 +381,13 @@ export function HomeClient() {
                         role="tab"
                         aria-selected={selected}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`btn-press inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border cursor-pointer ${
+                        className={`btn-press inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border cursor-pointer ${
                           selected
                             ? "bg-[#0B1220] border-[#0B1220] text-white shadow-sm"
                             : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:text-[#0B1220]"
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                        {renderTabIcon(tab.kind)}
                         <span>{tab.label}</span>
                       </button>
                     );
@@ -392,13 +398,13 @@ export function HomeClient() {
 
             <ScrollReveal delayMs={60}>
               <div className="prism-ring-border rounded-[2rem] bg-white border border-slate-200/90 p-6 sm:p-10 shadow-[0_20px_54px_-22px_rgba(11,18,32,0.1)]">
-                {/* TAB 1: INTERACTIVE PLAYLIST DECOMPOSER */}
+                {/* TAB 1: PLAYLIST DECOMPOSER */}
                 {activeTab === "structure" && (
                   <div className="animate-fade-up grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                     <div className="lg:col-span-5 space-y-5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4F46E5]">
-                        <Cpu className="w-4 h-4" aria-hidden="true" />
-                        Click a YouTube source to watch segmentation:
+                      <span className="inline-flex items-center gap-2 text-xs font-bold text-[#4F46E5]">
+                        <VeyskillEngineIcon className="w-4 h-4" />
+                        Select an input architecture below:
                       </span>
                       <div className="flex flex-col gap-2.5">
                         {SPLIT_PRESETS.map((preset) => (
@@ -417,10 +423,10 @@ export function HomeClient() {
                         ))}
                       </div>
                       <Link
-                        href={`/learn/${currentSplit.courseSlug}`}
+                        href="/create"
                         className="group btn-press inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#4F46E5] hover:underline"
                       >
-                        <span>Open Real Course In Studio</span>
+                        <span>Try With Any Public Link in Create Course</span>
                         <ArrowRight
                           className="w-4 h-4 transition-transform group-hover:translate-x-0.5"
                           aria-hidden="true"
@@ -461,13 +467,13 @@ export function HomeClient() {
                   </div>
                 )}
 
-                {/* TAB 2: INTERACTIVE AI CONTEXT DEMO */}
+                {/* TAB 2: CONTEXT AI DEMO */}
                 {activeTab === "tutor" && (
                   <div className="animate-fade-up grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                     <div className="lg:col-span-5 space-y-4">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4F46E5]">
-                        <Sparkles className="w-4 h-4" aria-hidden="true" />
-                        Try clicking a student prompt:
+                      <span className="inline-flex items-center gap-2 text-xs font-bold text-[#4F46E5]">
+                        <VeyskillAiPrismIcon className="w-4 h-4" />
+                        Test contextual prompt grounding:
                       </span>
                       <div className="flex flex-wrap gap-2">
                         {AI_PROMPTS_DEMO.map((p) => (
@@ -486,18 +492,18 @@ export function HomeClient() {
                         ))}
                       </div>
                       <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                        Every answer stays grounded in the exact lecture transcript &amp; module
-                        syllabus, producing direct clickable timestamp citations.
+                        Responses anchor tightly to syllabus timestamps, producing direct
+                        verification jumps instead of off-topic guesses.
                       </p>
                     </div>
 
                     <div className="lg:col-span-7 rounded-2xl bg-[#F9FAFB] border border-slate-200/90 p-5 space-y-4">
                       <div className="flex items-center justify-between text-xs border-b border-slate-200/70 pb-3">
                         <span className="font-semibold text-[#0B1220]">
-                          Student: &quot;{currentAiDemo.chip}&quot;
+                          Prompt: &quot;{currentAiDemo.chip}&quot;
                         </span>
                         <span className="text-[#0D9488] font-mono-code font-bold">
-                          Synced Response
+                          Synced Context
                         </span>
                       </div>
                       <div
@@ -508,7 +514,7 @@ export function HomeClient() {
                           {currentAiDemo.answer}
                         </p>
                         <Link
-                          href={currentAiDemo.href}
+                          href="/explore"
                           className="btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 text-[#4F46E5] text-xs font-mono-code font-bold hover:bg-indigo-100"
                         >
                           <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -519,21 +525,20 @@ export function HomeClient() {
                   </div>
                 )}
 
-                {/* TAB 3: LIVE 3-2-1 BLUR COUNTDOWN INTERACTIVE STAGE */}
+                {/* TAB 3: LIVE 3-2-1 BLUR AUTO-FLOW STAGE (BRANDED SCULPTURE VISUALS) */}
                 {activeTab === "flow" && (
                   <div className="animate-fade-up grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                     <div className="lg:col-span-5 space-y-4">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D9488]">
-                        <Zap className="w-4 h-4" aria-hidden="true" />
-                        Interactive Blur Auto-Advance Playground
+                      <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0D9488]">
+                        <VeyskillFlowLensIcon className="w-4 h-4" />
+                        Interactive Blur Transition Playground
                       </span>
                       <h3 className="font-display font-bold text-2xl text-[#0B1220]">
-                        Watch how Veyskill transitions effortlessly between lectures.
+                        Calm blur handoff replaces chaotic end-screens.
                       </h3>
                       <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                        Zero distracting YouTube end-screen recommendations. When an episode ends,
-                        Veyskill softly frosts the stage and counts down 3 seconds before playing
-                        the next module.
+                        As a lesson wraps up, Veyskill frosts the studio stage, counts calmly down
+                        3 seconds, and transitions straight into the next sequential episode.
                       </p>
                       <div className="flex flex-wrap items-center gap-2.5">
                         <button
@@ -558,16 +563,16 @@ export function HomeClient() {
                     </div>
 
                     <div className="lg:col-span-7">
-                      <div className="relative aspect-video rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 shadow-lg">
+                      <div className="relative aspect-video rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-lg">
                         <Image
                           src={
                             flowPhase === "switched"
-                              ? "https://i.ytimg.com/vi/kCc8FmEb1nY/hqdefault.jpg"
-                              : "https://i.ytimg.com/vi/aircAruvnKk/hqdefault.jpg"
+                              ? "/showcase/banner-os-knowledge.jpg"
+                              : "/showcase/banner-calm-flow.jpg"
                           }
                           alt="Interactive Veyskill studio transition preview"
-                          width={640}
-                          height={360}
+                          width={800}
+                          height={450}
                           unoptimized
                           className={`w-full h-full object-cover transition-all duration-500 ${
                             flowPhase === "blur-countdown" ? "blur-md scale-105 brightness-75" : ""
@@ -576,14 +581,14 @@ export function HomeClient() {
 
                         {flowPhase === "blur-countdown" && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/55 backdrop-blur-md text-white p-6 text-center space-y-3 animate-fade-up">
-                            <div className="relative h-16 w-16 rounded-full border-2 border-white/25 bg-white/10 flex items-center justify-center font-display font-extrabold text-2xl">
+                            <div className="relative h-16 w-16 rounded-full border-2 border-white/30 bg-white/10 flex items-center justify-center font-display font-extrabold text-2xl">
                               {countdownVal}
                             </div>
                             <p className="text-xs uppercase tracking-[0.2em] text-teal-300 font-bold">
                               Starting Up Next Episode
                             </p>
                             <p className="font-display font-bold text-base sm:text-lg">
-                              Let&apos;s Build GPT From Scratch — Andrej Karpathy
+                              Module 02 · Sequential Focus Layer
                             </p>
                             <button
                               type="button"
@@ -599,13 +604,13 @@ export function HomeClient() {
                         {flowPhase === "switched" && (
                           <div className="absolute bottom-3 left-3 right-3 rounded-xl apple-glass px-4 py-2.5 flex items-center justify-between text-xs text-[#0B1220] animate-fade-up">
                             <span className="font-bold text-[#0D9488]">
-                              ✓ Auto-Advanced Seamlessly to Episode 2
+                              ✓ Auto-Advanced Seamlessly to Next Chapter
                             </span>
                             <Link
-                              href="/learn/deep-learning-llms-zero-to-gpt"
+                              href="/explore"
                               className="font-bold text-[#4F46E5] hover:underline"
                             >
-                              Open Full Studio →
+                              Browse Studio Tracks →
                             </Link>
                           </div>
                         )}
@@ -618,16 +623,16 @@ export function HomeClient() {
                 {activeTab === "creators" && (
                   <div className="animate-fade-up grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                     <div className="lg:col-span-5 space-y-4">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D9488]">
-                        <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                        Zero Re-Hosting · Full Monetization Preserved
+                      <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0D9488]">
+                        <VeyskillCredentialCrestIcon className="w-4 h-4" />
+                        Zero Re-Hosting · Official Broadcast Attribution
                       </span>
                       <h3 className="font-display font-bold text-2xl text-[#0B1220]">
-                        Every stream routes strictly through official YouTube embeds.
+                        Every lesson streams natively from official creator embeds.
                       </h3>
                       <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                        Original YouTubers keep 100% of views, ad revenue, and ownership while
-                        gaining full bio attribution cards and direct channel links inside Veyskill.
+                        Original creators preserve 100% of views, channel reach, and ownership
+                        while gaining structured attribution cards beside their lectures.
                       </p>
                       <Link
                         href="/copyright"
@@ -671,90 +676,30 @@ export function HomeClient() {
           </div>
         </section>
 
-        {/* 5. CURATED TRACKS WITH STAGGERED SCROLL REVEAL & TACTILE HOVER */}
-        <section className="bg-white py-16 sm:py-20 border-b border-slate-100">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
-            <ScrollReveal>
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="space-y-1.5">
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0D9488]">
-                    Ready To Study Tracks
-                  </p>
-                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
-                    Curated Deep-Dive Tracks &amp; Interactive Studios
-                  </h2>
-                </div>
-                <Link
-                  href="/explore"
-                  className="group inline-flex items-center gap-1.5 text-sm font-semibold text-[#4F46E5] hover:underline"
-                >
-                  <span>Explore all {CURATED_COURSES.length} tracks</span>
-                  <ArrowRight
-                    className="w-4 h-4 transition-transform group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </Link>
-              </div>
-            </ScrollReveal>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {CURATED_COURSES.slice(0, 4).map((course, idx) => (
-                <ScrollReveal key={course.slug} delayMs={idx * 75}>
-                  <SpotlightTiltCard
-                    maxTiltDeg={3}
-                    className="group h-full rounded-2xl bg-white border border-slate-200/90 overflow-hidden hover:border-[#4F46E5]/50 hover:shadow-[0_20px_44px_-14px_rgba(79,70,229,0.16)]"
-                  >
-                    <Link href={`/learn/${course.slug}`} className="flex flex-col h-full">
-                      <div className="relative aspect-video bg-slate-100 overflow-hidden">
-                        <Image
-                          src={course.thumbnailUrl}
-                          alt={course.title}
-                          width={480}
-                          height={270}
-                          loading="eager"
-                          unoptimized
-                          className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.05]"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
-                        <span className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full apple-glass text-[11px] font-bold text-[#0B1220]">
-                          {course.durationHours}h · {course.level}
-                        </span>
-                      </div>
-                      <div className="p-4 space-y-1.5 flex-1 flex flex-col">
-                        <p className="text-[11px] font-bold text-[#4F46E5] truncate">
-                          {course.categoryLabel}
-                        </p>
-                        <h3 className="font-display font-bold text-sm text-[#0B1220] line-clamp-2 group-hover:text-[#4F46E5] transition-colors">
-                          {course.title}
-                        </h3>
-                        <p className="mt-auto pt-2 text-xs text-[#526071] truncate">
-                          By {course.instructor}
-                        </p>
-                      </div>
-                    </Link>
-                  </SpotlightTiltCard>
-                </ScrollReveal>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 6. ORIGINAL YOUTUBE EDUCATORS SPOTLIGHT */}
-        <section id="creators" className="bg-[#F9FAFB] py-16 sm:py-20 border-b border-slate-200/70">
+        {/* 5. ORIGINAL YOUTUBE EDUCATORS & CREATOR PLEDGE */}
+        <section id="creators" className="bg-white py-16 sm:py-20 border-b border-slate-100">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
             <ScrollReveal>
-              <div className="max-w-3xl space-y-2">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0D9488]">
-                  Creator-First &amp; Copyright Secured
-                </p>
-                <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
-                  Original YouTube Educators — Full Bio &amp; Direct Attribution
-                </h2>
-                <p className="text-sm text-[#526071]">
-                  Veyskill never downloads or mirrors creator videos. Every playback routes straight
-                  from official YouTube embeds so creators receive 100% credit, channel traffic, and
-                  ownership protection.
-                </p>
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div className="max-w-3xl space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0D9488]">
+                    Creator-First &amp; Copyright Secured
+                  </p>
+                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
+                    Educators Credited &amp; Honored Across Veyskill
+                  </h2>
+                  <p className="text-sm text-[#526071]">
+                    Veyskill never downloads or mirrors creator videos. Every playback routes
+                    directly from official YouTube embeds so creators receive full credit, channel
+                    traffic, and ownership protection.
+                  </p>
+                </div>
+                <Link
+                  href="/copyright"
+                  className="text-xs sm:text-sm font-semibold text-[#4F46E5] hover:underline shrink-0"
+                >
+                  2027 Creator Rights Policy →
+                </Link>
               </div>
             </ScrollReveal>
 
@@ -763,27 +708,25 @@ export function HomeClient() {
                 <ScrollReveal key={creator.id} delayMs={idx * 65}>
                   <SpotlightTiltCard
                     maxTiltDeg={3}
-                    className="h-full rounded-2xl bg-white border border-slate-200/90 p-5 hover:border-[#0D9488]/45 hover:shadow-[0_18px_40px_-14px_rgba(13,148,136,0.14)]"
+                    className="h-full rounded-2xl bg-[#F9FAFB]/70 border border-slate-200/90 p-5 hover:bg-white hover:border-[#0D9488]/45 hover:shadow-[0_18px_40px_-14px_rgba(13,148,136,0.14)]"
                   >
                     <div className="h-full space-y-4 flex flex-col justify-between">
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <CreatorAvatar
-                              avatarUrl={creator.avatarUrl}
-                              name={creator.name}
-                              initials={creator.initials}
-                              accentColor={creator.accentColor}
-                              sizeClass="h-11 w-11"
-                            />
-                            <div className="min-w-0">
-                              <h3 className="font-display font-bold text-base text-[#0B1220] truncate">
-                                {creator.name}
-                              </h3>
-                              <p className="text-xs font-medium text-[#0D9488] truncate">
-                                {creator.handleLabel}
-                              </p>
-                            </div>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <CreatorAvatar
+                            avatarUrl={creator.avatarUrl}
+                            name={creator.name}
+                            initials={creator.initials}
+                            accentColor={creator.accentColor}
+                            sizeClass="h-11 w-11"
+                          />
+                          <div className="min-w-0">
+                            <h3 className="font-display font-bold text-base text-[#0B1220] truncate">
+                              {creator.name}
+                            </h3>
+                            <p className="text-xs font-medium text-[#0D9488] truncate">
+                              {creator.handleLabel}
+                            </p>
                           </div>
                         </div>
 
@@ -793,12 +736,12 @@ export function HomeClient() {
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                      <div className="pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2 text-xs">
                         <Link
                           href={`/explore?q=${encodeURIComponent(creator.name.split(" ")[0])}`}
                           className="font-semibold text-[#0B1220] hover:text-[#4F46E5]"
                         >
-                          View Courses →
+                          Browse in Catalog →
                         </Link>
                         <a
                           href={creator.channelUrl}
@@ -817,8 +760,8 @@ export function HomeClient() {
           </div>
         </section>
 
-        {/* 7. CLOSING PHILOSOPHY STRIP */}
-        <section className="relative overflow-hidden bg-white py-16 sm:py-24">
+        {/* 6. CLOSING PHILOSOPHY STRIP */}
+        <section className="relative overflow-hidden bg-[#F9FAFB] py-16 sm:py-24">
           <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
           <ScrollReveal>
             <div className="relative max-w-3xl mx-auto px-4 sm:px-6 text-center space-y-6">
@@ -827,9 +770,9 @@ export function HomeClient() {
                 Built for curiosity. Secured for creators. Designed for mastery.
               </h2>
               <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
-                Open <strong className="text-[#0B1220]">Explore</strong> to start any curated
-                curriculum or launch <strong className="text-[#4F46E5]">Create Course</strong> above
-                to structure a YouTube playlist in seconds.
+                Explore curated curricula inside <strong className="text-[#0B1220]">Explore</strong>{" "}
+                or open <strong className="text-[#4F46E5]">Create Course</strong> above to structure
+                any YouTube playlist in seconds.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <Link
@@ -843,7 +786,7 @@ export function HomeClient() {
                   href="/create"
                   className="btn-press h-11 px-6 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-sm font-semibold inline-flex items-center gap-2"
                 >
-                  <ListVideo className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
+                  <VeyskillEngineIcon className="w-4 h-4" />
                   <span>Convert Playlist</span>
                 </Link>
               </div>

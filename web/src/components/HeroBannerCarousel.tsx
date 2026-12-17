@@ -3,17 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  Layers,
-  Pause,
-  Play,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { SpotlightTiltCard } from "@/components/MotionPrimitives";
+import {
+  VeyskillAiPrismIcon,
+  VeyskillCredentialCrestIcon,
+  VeyskillEngineIcon,
+  VeyskillFlowLensIcon,
+  VeyskillSplitTimelineIcon,
+} from "@/components/VeyskillIcons";
 
 interface BannerSlide {
   id: string;
@@ -23,82 +21,104 @@ interface BannerSlide {
   description: string;
   primaryCta: { label: string; href: string };
   secondaryCta: { label: string; href: string };
-  mainThumb: string;
-  mainTitle: string;
-  mainCreator: string;
-  secondaryThumb: string;
-  secondaryTitle: string;
-  metricPill: string;
+  artSrc: string;
+  artAlt: string;
+  stageBadge: string;
+  stageTitle: string;
+  stageCaption: string;
+  nextLabel: string;
+  nextTitle: string;
+  iconKind: "engine" | "split" | "flow" | "trust";
 }
 
 const BANNER_SLIDES: BannerSlide[] = [
   {
     id: "platform",
     eyebrow: "Veyskill Open Intelligence",
-    headline: "World-Class Learning.",
-    highlight: "Structured From Open Video.",
+    headline: "Knowledge Organized.",
+    highlight: "Human Focus Restored.",
     description:
-      "We organize open university lectures and developer series on YouTube into distraction-controlled curricula with AI tutoring and comprehension verification.",
-    primaryCta: { label: "Explore Catalog", href: "/explore" },
+      "Veyskill is a precision learning studio that transforms scattered public lectures into serene, structured pathways with contextual AI tutoring and verifiable proof of mastery.",
+    primaryCta: { label: "Explore Platform", href: "/explore" },
     secondaryCta: { label: "Create Course", href: "/create" },
-    mainThumb: "https://i.ytimg.com/vi/kCc8FmEb1nY/hqdefault.jpg",
-    mainTitle: "Let's Build GPT From Scratch",
-    mainCreator: "Andrej Karpathy · Verified Embed",
-    secondaryThumb: "https://i.ytimg.com/vi/aircAruvnKk/hqdefault.jpg",
-    secondaryTitle: "Neural Networks Visual Intuition · 3Blue1Brown",
-    metricPill: "Zero Tuition · Structured Studio",
+    artSrc: "/showcase/banner-os-knowledge.jpg",
+    artAlt: "Veyskill stacked luminous frosted glass architectural layers",
+    stageBadge: "2027 Studio Architecture",
+    stageTitle: "Calm Workspace · Zero Distraction",
+    stageCaption: "Built for deep reading, synchronized playback & mastery verification",
+    nextLabel: "Core Pillars",
+    nextTitle: "Auto-Structured Modules · Context AI · Verified Credentials",
+    iconKind: "engine",
   },
   {
-    id: "playlist-engine",
-    eyebrow: "Playlist & Long-Form Splitter",
-    headline: "One Playlist or 4-Hour Talk.",
-    highlight: "Turned Into Sequential Modules.",
+    id: "decomposer",
+    eyebrow: "Playlist & Chapter Engine",
+    headline: "Raw Hours of Video.",
+    highlight: "Split Into Timed Mastery.",
     description:
-      "Paste any YouTube playlist URL or multi-hour deep dive. Veyskill extracts chapter checkpoints automatically and wraps them with active quizzes.",
-    primaryCta: { label: "Create Course Now", href: "/create" },
-    secondaryCta: { label: "Browse Split Tracks", href: "/explore?category=devops-cloud" },
-    mainThumb: "https://i.ytimg.com/vi/X48VuDVv0do/hqdefault.jpg",
-    mainTitle: "Kubernetes & Docker Cloud Track",
-    mainCreator: "TechWorld with Nana · Auto-Segmented",
-    secondaryThumb: "https://i.ytimg.com/vi/3c-iBn73dDE/hqdefault.jpg",
-    secondaryTitle: "Docker 3-Hour Course → 8 Study Parts",
-    metricPill: "Playlist + Long Video Ready",
+      "Paste any multi-hour lecture or sequential playlist. Veyskill decomposes monolithic recordings into 20-minute interactive chapters complete with synced checkpoints.",
+    primaryCta: { label: "Open Course Builder", href: "/create" },
+    secondaryCta: { label: "Browse Catalog", href: "/explore" },
+    artSrc: "/showcase/banner-splitter-architecture.jpg",
+    artAlt: "Crystal prism splitting light beams into sequential structured blocks",
+    stageBadge: "1-Paste Decomposer",
+    stageTitle: "Instant Playlist & Long-Form Parsing",
+    stageCaption: "Automatic module sequencing & timestamp extraction in seconds",
+    nextLabel: "Pipeline Mode",
+    nextTitle: "Sequential Episodes · Bounded Study Blocks · Quiz Synthesis",
+    iconKind: "split",
   },
   {
     id: "autoflow",
-    eyebrow: "Unbroken Study Flow",
-    headline: "Seamless Auto-Play.",
-    highlight: "Calm 3-Second Transitions.",
+    eyebrow: "Unbroken Study Continuity",
+    headline: "Zero Feed Clutter.",
+    highlight: "Fluid 3-Second Transitions.",
     description:
-      "Stay completely immersed in your material. As each module concludes, the frame softly blurs with a quiet countdown before launching the next lecture.",
-    primaryCta: { label: "Open Studio Demo", href: "/learn/deep-learning-llms-zero-to-gpt" },
-    secondaryCta: { label: "Explore All Tracks", href: "/explore" },
-    mainThumb: "https://i.ytimg.com/vi/8mAITcNt710/hqdefault.jpg",
-    mainTitle: "Harvard CS50 University Foundations",
-    mainCreator: "David J. Malan · freeCodeCamp Archive",
-    secondaryThumb: "https://i.ytimg.com/vi/RBSGKlAvoiM/hqdefault.jpg",
-    secondaryTitle: "Google Engineer Data Structures Track",
-    metricPill: "Auto-Start · Blur Countdown",
+      "Stay locked in your flow state without recommendation rabbit holes. Lessons launch smoothly and frost into a quiet 3-second countdown before the next chapter begins.",
+    primaryCta: { label: "Preview Live Engine", href: "#engine-simulator" },
+    secondaryCta: { label: "Explore Tracks", href: "/explore" },
+    artSrc: "/showcase/banner-calm-flow.jpg",
+    artAlt: "Translucent optical lens diffusing calm indigo and teal rings",
+    stageBadge: "Calm Auto-Flow",
+    stageTitle: "Optical Blur Handoff Layer",
+    stageCaption: "Sub-300ms spring ergonomics & slow-network resilient loading",
+    nextLabel: "Adaptive Layer",
+    nextTitle: "Context-Aware Tutor · Synchronized Scrubber Citations",
+    iconKind: "flow",
   },
   {
-    id: "creators",
-    eyebrow: "Built Respecting Creators",
-    headline: "Full Creator Credit.",
-    highlight: "Official YouTube Broadcasts.",
+    id: "integrity",
+    eyebrow: "Creator-First & Verified",
+    headline: "Creators Honored 100%.",
+    highlight: "Skills Proven Cryptographically.",
     description:
-      "Every lesson streams strictly from YouTube's official embed with visible creator biographies and direct channel links—never re-hosted, always attributed.",
+      "Every stream runs directly through official YouTube embeds—never downloaded or mirrored—while learners earn deterministic SHA-256 credentials at 70%+ quiz mastery.",
     primaryCta: { label: "Meet Featured Creators", href: "#creators" },
-    secondaryCta: { label: "Explore Catalog", href: "/explore" },
-    mainThumb: "https://i.ytimg.com/vi/bMknfKXIFA8/hqdefault.jpg",
-    mainTitle: "Modern React & Full-Stack Systems",
-    mainCreator: "Bob Ziroll & Per Harald Borgen · freeCodeCamp",
-    secondaryThumb: "https://i.ytimg.com/vi/HXV3zeQKqGY/hqdefault.jpg",
-    secondaryTitle: "SQL & Relational Database Foundations",
-    metricPill: "100% Creator Attributed",
+    secondaryCta: { label: "Creator Rights (2027)", href: "/copyright" },
+    artSrc: "/showcase/banner-verified-trust.jpg",
+    artAlt: "Faceted crystal crest interlocked with titanium rings",
+    stageBadge: "Verified Trust Seal",
+    stageTitle: "Direct Channel Credit · SHA-256 Proof",
+    stageCaption: "Full creator bios, zero re-hosting, and verifiable digital certificates",
+    nextLabel: "Trust Guarantee",
+    nextTitle: "Official Embeds · 2027 Privacy & DMCA Safe Harbor",
+    iconKind: "trust",
   },
 ];
 
-// Progressive soft boundary resistance (Apple Design §9)
+function renderStageIcon(kind: BannerSlide["iconKind"]) {
+  switch (kind) {
+    case "engine":
+      return <VeyskillEngineIcon className="w-4 h-4 shrink-0" />;
+    case "split":
+      return <VeyskillSplitTimelineIcon className="w-4 h-4 shrink-0" />;
+    case "flow":
+      return <VeyskillFlowLensIcon className="w-4 h-4 shrink-0" />;
+    case "trust":
+      return <VeyskillCredentialCrestIcon className="w-4 h-4 shrink-0" />;
+  }
+}
+
 function rubberband(overshoot: number, dimension: number, constant = 0.45): number {
   return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
 }
@@ -117,14 +137,13 @@ export function HeroBannerCarousel() {
     lastX: 0,
     lastTime: 0,
     velocityPxPerSec: 0,
-    pointerId: -1,
   });
 
   useEffect(() => {
     if (paused || isDragging) return;
     const timer = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % BANNER_SLIDES.length);
-    }, 5500);
+    }, 6000);
     return () => clearInterval(timer);
   }, [paused, isDragging]);
 
@@ -143,7 +162,6 @@ export function HeroBannerCarousel() {
       lastX: e.clientX,
       lastTime: performance.now(),
       velocityPxPerSec: 0,
-      pointerId: e.pointerId,
     };
   };
 
@@ -152,7 +170,6 @@ export function HeroBannerCarousel() {
     if (!d.active) return;
 
     const rawDelta = e.clientX - d.startX;
-    // 10px hysteresis before capturing horizontal swipe cleanly
     if (!d.committed) {
       if (Math.abs(rawDelta) < 10) return;
       d.committed = true;
@@ -173,10 +190,7 @@ export function HeroBannerCarousel() {
     const width = viewportRef.current?.clientWidth || 1000;
     const atStartEdge = activeIndex === 0 && rawDelta > 0;
     const atEndEdge = activeIndex === BANNER_SLIDES.length - 1 && rawDelta < 0;
-    const clampedOffset =
-      atStartEdge || atEndEdge ? rubberband(rawDelta, width) : rawDelta;
-
-    setDragOffsetPx(clampedOffset);
+    setDragOffsetPx(atStartEdge || atEndEdge ? rubberband(rawDelta, width) : rawDelta);
   };
 
   const handlePointerEnd = () => {
@@ -188,7 +202,6 @@ export function HeroBannerCarousel() {
 
     if (!wasCommitted) return;
 
-    // Apple momentum projection: current + (v / 1000) * decel / (1 - decel) scaled softly
     const projected = dragOffsetPx + (d.velocityPxPerSec / 1000) * 180;
     const threshold = 95;
 
@@ -204,14 +217,13 @@ export function HeroBannerCarousel() {
 
   return (
     <section
-      aria-label="Featured Veyskill showcase banners"
+      aria-label="Veyskill flagship overview banners"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
       className="relative overflow-hidden bg-white pt-6 pb-10 sm:pt-10 sm:pb-14 border-b border-slate-100"
     >
-      {/* Ambient White Architectural Grid & Slow Aurora Light Blooms */}
       <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
       <div
         aria-hidden="true"
@@ -224,7 +236,7 @@ export function HeroBannerCarousel() {
       />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
-        {/* Draggable Luminous Showcase Viewport */}
+        {/* Gesture-Driven Flagship Veyskill Brand Stage */}
         <div
           ref={viewportRef}
           onPointerDown={handlePointerDown}
@@ -250,13 +262,10 @@ export function HeroBannerCarousel() {
                   key={slide.id}
                   className="w-full shrink-0 p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
                 >
-                  {/* Left Editorial Typography Block */}
+                  {/* Left Brand Editorial Block */}
                   <div className="lg:col-span-6 space-y-5">
-                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200/90 text-xs font-semibold text-slate-700">
-                      <span className="relative flex h-2 w-2" aria-hidden="true">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0EA597] opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0D9488]" />
-                      </span>
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200/90 text-xs font-semibold text-[#0B1220]">
+                      {renderStageIcon(slide.iconKind)}
                       <span>{slide.eyebrow}</span>
                     </div>
 
@@ -292,19 +301,19 @@ export function HeroBannerCarousel() {
                     </div>
                   </div>
 
-                  {/* Right Cursor-Tracked 3D Tilt Hardware Stage */}
+                  {/* Right Bespoke Studio Sculpture Stage */}
                   <div className="lg:col-span-6 relative">
                     <SpotlightTiltCard
                       maxTiltDeg={3.5}
-                      className="rounded-2xl apple-glass border border-white/90 p-3.5 shadow-[0_24px_48px_-14px_rgba(11,18,32,0.16)]"
+                      className="rounded-3xl apple-glass border border-white/90 p-3.5 shadow-[0_24px_54px_-14px_rgba(79,70,229,0.16)]"
                     >
                       <div className="space-y-3">
-                        <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900">
+                        <div className="relative aspect-video rounded-2xl overflow-hidden bg-white border border-slate-100">
                           <Image
-                            src={slide.mainThumb}
-                            alt={slide.mainTitle}
-                            width={640}
-                            height={360}
+                            src={slide.artSrc}
+                            alt={slide.artAlt}
+                            width={800}
+                            height={450}
                             loading="eager"
                             unoptimized
                             draggable={false}
@@ -312,71 +321,56 @@ export function HeroBannerCarousel() {
                               isCurrent ? "animate-ken-burns" : ""
                             }`}
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent" />
 
-                          {/* Top Floating Glass Telemetry Row */}
+                          {/* Top Apple Glass Telemetry Pill */}
                           <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full apple-glass text-[11px] font-bold text-[#0B1220]">
-                              <ShieldCheck className="w-3.5 h-3.5 text-[#0D9488]" aria-hidden="true" />
-                              <span>{slide.metricPill}</span>
+                              {renderStageIcon(slide.iconKind)}
+                              <span>{slide.stageBadge}</span>
                             </span>
 
-                            {/* Live Audio/Stream Waveform Bars */}
                             <span
                               aria-hidden="true"
-                              className="h-7 px-2.5 rounded-full bg-slate-950/55 backdrop-blur-md border border-white/15 inline-flex items-center gap-0.5"
+                              className="h-7 px-2.5 rounded-full apple-glass inline-flex items-center gap-1"
                             >
-                              {[0, 140, 280, 90].map((delay, barIdx) => (
-                                <span
-                                  key={barIdx}
-                                  className="w-0.5 h-3 bg-emerald-400 rounded-full origin-bottom"
-                                  style={{
-                                    animation: `eqPulse 1.1s ease-in-out ${delay}ms infinite`,
-                                  }}
-                                />
-                              ))}
+                              <span className="relative flex h-1.5 w-1.5">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0D9488] opacity-75" />
+                                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#0D9488]" />
+                              </span>
+                              <span className="text-[10px] font-mono-code font-bold text-[#0B1220]">
+                                2027
+                              </span>
                             </span>
                           </div>
 
                           <div className="absolute bottom-3 left-3.5 right-3.5 text-white flex items-end justify-between gap-3">
                             <div className="min-w-0">
                               <p className="font-display font-bold text-sm sm:text-base truncate">
-                                {slide.mainTitle}
+                                {slide.stageTitle}
                               </p>
-                              <p className="text-xs text-slate-200 truncate">{slide.mainCreator}</p>
+                              <p className="text-xs text-slate-100/90 truncate">
+                                {slide.stageCaption}
+                              </p>
                             </div>
-                            <span className="h-9 w-9 rounded-full bg-white/95 text-[#0B1220] inline-flex items-center justify-center shrink-0 shadow-sm">
-                              <Play className="w-4 h-4 fill-[#0B1220] ml-0.5" aria-hidden="true" />
-                            </span>
                           </div>
                         </div>
 
-                        {/* Floating Secondary Auto-Queue Capsule */}
-                        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/90 border border-slate-200/80 p-2.5">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <Image
-                              src={slide.secondaryThumb}
-                              alt={slide.secondaryTitle}
-                              width={96}
-                              height={54}
-                              loading="eager"
-                              unoptimized
-                              draggable={false}
-                              className="w-16 aspect-video rounded-lg object-cover bg-slate-200 shrink-0"
-                            />
+                        {/* Floating Architecture Pill Capsule */}
+                        <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#F9FAFB]/90 border border-slate-200/80 px-3.5 py-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <VeyskillAiPrismIcon className="w-5 h-5 shrink-0" />
                             <div className="min-w-0">
-                              <p className="text-[11px] font-bold text-[#4F46E5] flex items-center gap-1">
-                                <Layers className="w-3 h-3" aria-hidden="true" />
-                                <span>Up Next in Flow</span>
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-[#4F46E5]">
+                                {slide.nextLabel}
                               </p>
                               <p className="text-xs font-semibold text-[#0B1220] truncate">
-                                {slide.secondaryTitle}
+                                {slide.nextTitle}
                               </p>
                             </div>
                           </div>
                           <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 text-[#4F46E5] text-[11px] font-bold shrink-0">
-                            <Sparkles className="w-3 h-3" aria-hidden="true" />
-                            AI Synced
+                            Veyskill OS
                           </span>
                         </div>
                       </div>
@@ -388,7 +382,7 @@ export function HeroBannerCarousel() {
           </div>
         </div>
 
-        {/* Interactive Tab Pills + Timed Auto-Progress Indicator */}
+        {/* Interactive Slide Selector Pills */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Banner slides">
             {BANNER_SLIDES.map((s, idx) => {
@@ -413,7 +407,7 @@ export function HeroBannerCarousel() {
                       aria-hidden="true"
                       className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-[#4F46E5] to-[#0EA597] origin-left"
                       style={{
-                        animation: paused ? "none" : "progressFill 5.5s linear forwards",
+                        animation: paused ? "none" : "progressFill 6s linear forwards",
                       }}
                     />
                   )}
@@ -424,7 +418,7 @@ export function HeroBannerCarousel() {
 
           <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
             <span className="hidden lg:inline text-[11px] font-medium text-slate-400 pr-1">
-              Drag or click to switch
+              Drag or click to explore
             </span>
             <button
               type="button"

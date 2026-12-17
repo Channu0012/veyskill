@@ -1,12 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Filter, PlusCircle, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import { RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CourseCard } from "@/components/CourseCard";
+import {
+  VeyskillCompassIcon,
+  VeyskillEngineIcon,
+  VeyskillSparkIcon,
+} from "@/components/VeyskillIcons";
 import { CATEGORIES, CURATED_COURSES } from "@/data/courses";
 import {
   computeCourseCompletion,
@@ -86,29 +92,55 @@ function ExploreInner({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9FAFB]">
+    <div className="min-h-screen flex flex-col bg-white">
       <Navbar initialQuery={query} />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-        {/* Header & Search */}
-        <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B1220]">
-                Explore Structured Open Courses
-              </h1>
-              <p className="text-sm text-[#526071] mt-1">
-                Browse curated tracks or convert any public YouTube playlist or long-form lecture.
-              </p>
+      <main className="relative flex-1 overflow-hidden">
+        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-80" />
+        <div className="relative max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-7">
+          {/* Header & Multi-Facet Filter Bar */}
+          <div className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-6 sm:p-8 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div className="lg:col-span-8 space-y-2.5">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F9FAFB] border border-slate-200 text-xs font-semibold text-[#4F46E5]">
+                  <VeyskillCompassIcon className="w-4 h-4" />
+                  Structured Learning Catalog
+                </span>
+                <h1 className="font-display font-extrabold text-2xl sm:text-4xl text-[#0B1220] tracking-tight">
+                  Explore Open Video Curricula
+                </h1>
+                <p className="text-sm text-[#526071] max-w-2xl">
+                  Browse structured tracks across AI, Cloud, Engineering, and Design—or convert any
+                  public YouTube link in one click.
+                </p>
+                <div className="pt-1">
+                  <Link
+                    href="/create"
+                    className="btn-press inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs sm:text-sm font-semibold shadow-xs"
+                  >
+                    <VeyskillEngineIcon className="w-4 h-4" />
+                    <span>Import Playlist / Video</span>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="hidden lg:block lg:col-span-4">
+                <div className="relative aspect-video rounded-2xl overflow-hidden border border-slate-200/80 bg-white shadow-sm">
+                  <Image
+                    src="/showcase/banner-enterprise-scale.jpg"
+                    alt="Veyskill structured curriculum grid"
+                    width={480}
+                    height={270}
+                    loading="eager"
+                    unoptimized
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full apple-glass text-[10px] font-mono-code font-bold text-[#0B1220]">
+                    {courses.length} Tracks Ready
+                  </span>
+                </div>
+              </div>
             </div>
-            <Link
-              href="/create"
-              className="btn-press inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold shrink-0"
-            >
-              <PlusCircle className="w-4 h-4" aria-hidden="true" />
-              <span>Import Playlist / Video</span>
-            </Link>
-          </div>
 
           {/* Category Chips */}
           <div className="flex flex-wrap gap-2">
@@ -144,7 +176,7 @@ function ExploreInner({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter by keyword or skill..."
                 aria-label="Filter catalog keyword"
-                className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#0056D2]"
+                className="w-full h-10 pl-9 pr-3 rounded-full border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
               />
             </div>
 
@@ -152,7 +184,7 @@ function ExploreInner({
               value={level}
               onChange={(e) => setLevel(e.target.value as DifficultyLevel | "All")}
               aria-label="Filter by difficulty level"
-              className="h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:border-[#0056D2]"
+              className="h-10 px-3.5 rounded-full border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
             >
               <option value="All">Level: All Levels</option>
               <option value="Beginner">Beginner</option>
@@ -164,7 +196,7 @@ function ExploreInner({
               value={format}
               onChange={(e) => setFormat(e.target.value as CourseFormat | "All")}
               aria-label="Filter by format"
-              className="h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:border-[#0056D2]"
+              className="h-10 px-3.5 rounded-full border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
             >
               <option value="All">Format: All Tracks</option>
               <option value="Full Course">Full Course</option>
@@ -176,7 +208,7 @@ function ExploreInner({
               value={durationFilter}
               onChange={(e) => setDurationFilter(e.target.value as "all" | "short" | "deep")}
               aria-label="Filter by duration"
-              className="h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:border-[#0056D2]"
+              className="h-10 px-3.5 rounded-full border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
             >
               <option value="all">Duration: Any Length</option>
               <option value="short">Under 10 Hours</option>
@@ -187,7 +219,7 @@ function ExploreInner({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as "rating" | "hours-asc" | "hours-desc")}
               aria-label="Sort catalog"
-              className="h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:border-[#0056D2]"
+              className="h-10 px-3.5 rounded-full border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
             >
               <option value="rating">Sort: Most Popular</option>
               <option value="hours-asc">Sort: Shortest First</option>
@@ -199,9 +231,9 @@ function ExploreInner({
         {/* Results Meta */}
         <div className="flex items-center justify-between text-sm text-slate-600">
           <div className="inline-flex items-center gap-2 font-medium">
-            <SlidersHorizontal className="w-4 h-4 text-[#0056D2]" aria-hidden="true" />
+            <SlidersHorizontal className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
             <span>
-              Showing <strong className="text-slate-900">{filtered.length}</strong> of{" "}
+              Showing <strong className="text-[#0B1220]">{filtered.length}</strong> of{" "}
               {courses.length} structured courses
             </span>
           </div>
@@ -209,7 +241,7 @@ function ExploreInner({
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0056D2] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] hover:underline cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               Reset all filters
@@ -253,14 +285,14 @@ function ExploreInner({
             })}
           </div>
         ) : (
-          <div className="rounded-2xl bg-white border border-slate-200 p-10 text-center space-y-4">
-            <div className="h-12 w-12 rounded-full bg-slate-100 text-slate-500 inline-flex items-center justify-center mx-auto">
-              <Filter className="w-5 h-5" aria-hidden="true" />
+          <div className="rounded-3xl bg-[#F9FAFB] border border-slate-200 p-10 text-center space-y-4">
+            <div className="h-12 w-12 rounded-2xl bg-white border border-slate-200 inline-flex items-center justify-center mx-auto">
+              <VeyskillSparkIcon className="w-6 h-6" />
             </div>
-            <h2 className="font-display font-bold text-xl text-slate-900">
+            <h2 className="font-display font-bold text-xl text-[#0B1220]">
               No matching catalog courses found
             </h2>
-            <p className="text-sm text-slate-600 max-w-md mx-auto">
+            <p className="text-sm text-[#526071] max-w-md mx-auto">
               Need a niche tutorial or conference talk? Paste any YouTube link into our instant
               Course Builder to study it with AI assistance and graded quizzes.
             </p>
@@ -268,19 +300,20 @@ function ExploreInner({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="btn-press px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 cursor-pointer"
+                className="btn-press px-5 py-2.5 rounded-full border border-slate-200 bg-white text-sm font-semibold text-[#0B1220] cursor-pointer"
               >
                 Clear Filters
               </button>
               <Link
                 href="/create"
-                className="btn-press px-4 py-2 rounded-lg bg-[#0056D2] text-white text-sm font-semibold"
+                className="btn-press px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold"
               >
                 Build From YouTube URL
               </Link>
             </div>
           </div>
         )}
+        </div>
       </main>
 
       <Footer />

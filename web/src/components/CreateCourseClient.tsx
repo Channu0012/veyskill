@@ -8,16 +8,19 @@ import {
   ArrowRight,
   CheckCircle2,
   Layers,
-  ListVideo,
   Loader2,
   Play,
-  PlayCircle,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
+import {
+  VeyskillAiPrismIcon,
+  VeyskillCredentialCrestIcon,
+  VeyskillPlayOrbIcon,
+  VeyskillSplitTimelineIcon,
+} from "@/components/VeyskillIcons";
 import { getAllLessonsCount } from "@/data/courses";
 import { resolveCreatorAttribution } from "@/data/creators";
 import { getCustomCourses, saveCustomCourse } from "@/lib/storage";
@@ -142,8 +145,8 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           {/* Luminous Prism Focused Builder Card */}
           <section className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-6 sm:p-10 space-y-6">
           <div className="space-y-3 text-center max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-semibold text-[#4F46E5]">
-              <ListVideo className="w-3.5 h-3.5" aria-hidden="true" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-[#4F46E5] shadow-2xs">
+              <VeyskillSplitTimelineIcon className="w-4 h-4" />
               <span>Simple Course &amp; Playlist Studio</span>
             </div>
             <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#0B1220] tracking-tight">
@@ -158,7 +161,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           <form onSubmit={(e) => void handleBuildCourse(e)} className="space-y-4">
             <div className="rounded-2xl bg-white border border-slate-200 p-2 shadow-xs flex flex-col sm:flex-row gap-2 focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-indigo-500/15">
               <div className="flex-1 flex items-center gap-2.5 pl-3">
-                <PlayCircle className="w-5 h-5 text-[#4F46E5] shrink-0" aria-hidden="true" />
+                <VeyskillPlayOrbIcon className="w-5 h-5 shrink-0" />
                 <input
                   type="text"
                   value={url}
@@ -184,7 +187,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    <VeyskillAiPrismIcon className="w-4 h-4" />
                     <span>Create Course</span>
                   </>
                 )}
@@ -280,6 +283,38 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             )}
           </form>
         </section>
+
+        {/* Architectural How-It-Splits Visual Showcase when no course generated yet */}
+        {!createdCourse && !loading && (
+          <section className="rounded-3xl bg-[#F9FAFB] border border-slate-200/80 p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+            <div className="md:col-span-5">
+              <div className="relative aspect-video rounded-2xl overflow-hidden bg-white border border-slate-200/90 shadow-xs">
+                <Image
+                  src="/showcase/banner-splitter-architecture.jpg"
+                  alt="Veyskill course splitter prism architecture"
+                  width={480}
+                  height={270}
+                  loading="eager"
+                  unoptimized
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+            <div className="md:col-span-7 space-y-3">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D9488]">
+                <VeyskillCredentialCrestIcon className="w-4 h-4" />
+                <span>Automated Decomposition &amp; Creator Credit</span>
+              </div>
+              <h2 className="font-display font-bold text-lg sm:text-xl text-[#0B1220]">
+                Playlists keep sequence. Marathon videos split cleanly.
+              </h2>
+              <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
+                Any video &gt;= 35 minutes is partitioned into ~20-minute interactive chapters with
+                auto-advancing transitions, AI explanations, and full YouTuber attribution.
+              </p>
+            </div>
+          </section>
+        )}
 
         {/* Live Generated Course Preview */}
         {createdCourse && (

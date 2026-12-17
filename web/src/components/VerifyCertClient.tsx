@@ -4,18 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Award,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
   Printer,
   ShieldAlert,
-  ShieldCheck,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { VeyskillLogo } from "@/components/VeyskillLogo";
+import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
 import { findCertificateById } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
 import type { IssuedCertificate } from "@/lib/types";
@@ -61,7 +60,7 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
           <div className="flex justify-center gap-3 pt-2">
             <Link
               href="/verify/VEY-2027-DL01-KARPATHY"
-              className="btn-press px-4 py-2 rounded-lg bg-[#0056D2] text-white text-xs font-semibold"
+              className="btn-press px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold"
             >
               Inspect Verified Example
             </Link>
@@ -105,19 +104,19 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F7FA]">
+    <div className="min-h-screen flex flex-col bg-[#F9FAFB]">
       <Navbar />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
         {/* Top Employer Verification Banner */}
-        <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl bg-emerald-50 border border-emerald-200 px-5 py-3.5">
+        <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-teal-50/90 border border-teal-200 px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <ShieldCheck className="w-6 h-6 text-emerald-700 shrink-0" aria-hidden="true" />
+            <VeyskillCredentialCrestIcon className="w-6 h-6 shrink-0" />
             <div>
-              <p className="text-sm font-bold text-emerald-950">
-                Authentic VEYSKILL Open Certificate Verified
+              <p className="text-sm font-bold text-[#0B1220]">
+                Authentic Veyskill Open Certificate Verified
               </p>
-              <p className="text-xs text-emerald-800">
+              <p className="text-xs text-teal-900">
                 Completed full curriculum &amp; graded assessments (&gt;= 70% threshold ·{" "}
                 {cert.averageScore}% achieved).
               </p>
@@ -126,7 +125,7 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
 
           <Link
             href="/certificates"
-            className="text-xs font-semibold text-emerald-900 hover:underline inline-flex items-center gap-1 shrink-0"
+            className="text-xs font-semibold text-[#0D9488] hover:underline inline-flex items-center gap-1 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Certificate Vault
@@ -134,8 +133,8 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
         </div>
 
         {/* Printable Diploma Frame */}
-        <article className="print-only-full rounded-2xl bg-white border-2 border-slate-300 shadow-lg p-6 sm:p-12 relative overflow-hidden">
-          <div className="absolute inset-3 border border-blue-900/15 rounded-xl pointer-events-none" />
+        <article className="print-only-full prism-ring-border rounded-3xl bg-white border border-slate-200 shadow-lg p-6 sm:p-12 relative overflow-hidden">
+          <div className="absolute inset-3 border border-indigo-900/10 rounded-2xl pointer-events-none" />
 
           <div className="relative z-10 space-y-8">
             {/* Header Row */}
@@ -146,8 +145,8 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
                   Verified Open-Learning Credential · Issued {formattedDate}
                 </p>
               </div>
-              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold self-start">
-                <Award className="w-4 h-4" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-teal-50 border border-teal-200 text-[#0D9488] text-xs font-bold self-start">
+                <VeyskillCredentialCrestIcon className="w-4 h-4" />
                 <span>PASS VERIFIED · {cert.averageScore}%</span>
               </div>
             </div>
@@ -157,19 +156,19 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
               <p className="text-xs uppercase tracking-widest font-semibold text-slate-500">
                 This certifies that
               </p>
-              <h1 className="font-certificate font-bold text-3xl sm:text-5xl text-[#0A2540]">
+              <h1 className="font-certificate font-bold text-3xl sm:text-5xl text-[#0B1220]">
                 {cert.learnerName}
               </h1>
-              <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
+              <p className="text-sm sm:text-base text-[#526071] max-w-2xl leading-relaxed">
                 has successfully completed the structured lecture curriculum, interactive comprehension
                 checkpoints, and graded mastery assessments for:
               </p>
-              <h2 className="font-certificate font-bold text-xl sm:text-3xl text-[#0056D2] leading-snug">
+              <h2 className="font-certificate font-bold text-xl sm:text-3xl text-[#4F46E5] leading-snug">
                 {cert.courseTitle}
               </h2>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-[#526071]">
                 Curated Open Instruction By:{" "}
-                <strong className="text-slate-900">{cert.instructor}</strong> ·{" "}
+                <strong className="text-[#0B1220]">{cert.instructor}</strong> ·{" "}
                 <span className="tabular-nums">{cert.totalHours} study hours</span>
               </p>
             </div>
@@ -183,7 +182,7 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
                 {cert.skills.map((skill) => (
                   <span
                     key={skill}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F0F6FF] border border-blue-200 text-xs font-semibold text-[#0056D2]"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-semibold text-[#4F46E5]"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     {skill}
@@ -256,7 +255,7 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
 
           <Link
             href={`/courses/${cert.courseSlug}`}
-            className="text-xs font-semibold text-[#0056D2] hover:underline"
+            className="text-xs font-semibold text-[#4F46E5] hover:underline"
           >
             Inspect Course Syllabus
           </Link>
