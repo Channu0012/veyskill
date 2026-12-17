@@ -1,0 +1,295 @@
+import { CURATED_COURSES, VERIFIED_DEMO_CERTIFICATES } from "@/data/courses";
+import type { Course, CourseProgress, IssuedCertificate } from "@/lib/types";
+
+const STORAGE_KEYS = {
+  learnerName: "veyskill_learner_name_v1",
+  progressMap: "veyskill_progress_v1",
+  certificates: "veyskill_certificates_v1",
+  customCourses: "veyskill_custom_courses_v1",
+} as const;
+
+let storageRevision = 0;
+const listeners = new Set<() => void>();
+
+export function emitStorageChange(): void {
+  storageRevision += 1;
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+export function getStorageRevision(): number {
+  return storageRevision;
+}
+
+export function subscribeStorage(listener: () => void): () => void {
+  listeners.add(listener);
+  if (typeof window !== "undefined") {
+    const onNativeStorage = () => {
+      storageRevision += 1;
+      listener();
+    };
+    window.addEventListener("storage", onNativeStorage);
+    return () => {
+      listeners.delete(listener);
+      window.removeEventListener("storage", onNativeStorage);
+    };
+  }
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function safeBrowserWindow(): boolean {
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  if (!safeBrowserWindow()) return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson<T>(key: string, value: T): void {
+  if (!safeBrowserWindow()) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    emitStorageChange();
+  } catch {
+    // Ignore storage quota / private-mode write failures
+  }
+}
+
+export function getLearnerName(): string {
+  if (!safeBrowserWindow()) return "Open Scholar";
+  const stored = window.localStorage.getItem(STORAGE_KEYS.learnerName);
+  return stored && stored.trim().length > 0 ? stored.trim() : "Open Scholar";
+}
+
+export function setLearnerName(name: string): void {
+  if (!safeBrowserWindow()) return;
+  const clean = name.trim();
+  if (clean.length > 0) {
+    window.localStorage.setItem(STORAGE_KEYS.learnerName, clean);
+    emitStorageChange();
+  }
+}
+
+export function getCustomCourses(): Course[] {
+  return readJson<Course[]>(STORAGE_KEYS.customCourses, []);
+}
+
+export function saveCustomCourse(course: Course): void {
+  const existing = getCustomCourses().filter((item) => item.slug !== course.slug);
+  writeJson(STORAGE_KEYS.customCourses, [course, ...existing]);
+}
+
+export function getAllAvailableCourses(): Course[] {
+  return [...getCustomCourses(), ...CURATED_COURSES];
+}
+
+export function findCourseBySlug(slug: string): Course | undefined {
+  return getAllAvailableCourses().find((course) => course.slug === slug);
+}
+
+export function getAllProgressMap(): Record<string, CourseProgress> {
+  return readJson<Record<string, CourseProgress>>(STORAGE_KEYS.progressMap, {});
+}
+
+export function getCourseProgress(slug: string): CourseProgress {
+  const map = getAllProgressMap();
+  return (
+    map[slug] ?? {
+      completedLessonIds: [],
+      quizScores: {},
+      notesByLesson: {},
+      updatedAt: new Date().toISOString(),
+    }
+  );
+}
+
+function saveCourseProgress(slug: string, progress: CourseProgress): CourseProgress {
+  const map = getAllProgressMap();
+  const next: CourseProgress = {
+    ...progress,
+    updatedAt: new Date().toISOString(),
+  };
+  map[slug] = next;
+  writeJson(STORAGE_KEYS.progressMap, map);
+  return next;
+}
+
+export function setLastVisitedLesson(slug: string, lessonId: string): CourseProgress {
+  const current = getCourseProgress(slug);
+  if (current.lastLessonId === lessonId) return current;
+  return saveCourseProgress(slug, { ...current, lastLessonId: lessonId });
+}
+
+export function toggleLessonCompleted(
+  slug: string,
+  lessonId: string,
+  forceComplete?: boolean
+): CourseProgress {
+  const current = getCourseProgress(slug);
+  const exists = current.completedLessonIds.includes(lessonId);
+  const shouldBeDone = forceComplete ?? !exists;
+  const completedLessonIds = shouldBeDone
+    ? exists
+      ? current.completedLessonIds
+      : [...current.completedLessonIds, lessonId]
+    : current.completedLessonIds.filter((id) => id !== lessonId);
+  return saveCourseProgress(slug, { ...current, completedLessonIds, lastLessonId: lessonId });
+}
+
+export function recordLessonQuizScore(
+  slug: string,
+  lessonId: string,
+  scorePercent: number
+): CourseProgress {
+  const current = getCourseProgress(slug);
+  const prevBest = current.quizScores[lessonId] ?? 0;
+  const bestScore = Math.max(prevBest, Math.round(scorePercent));
+  const completedLessonIds =
+    bestScore >= 70 && !current.completedLessonIds.includes(lessonId)
+      ? [...current.completedLessonIds, lessonId]
+      : current.completedLessonIds;
+
+  return saveCourseProgress(slug, {
+    ...current,
+    completedLessonIds,
+    quizScores: {
+      ...current.quizScores,
+      [lessonId]: bestScore,
+    },
+    lastLessonId: lessonId,
+  });
+}
+
+export function saveLessonNote(slug: string, lessonId: string, note: string): CourseProgress {
+  const current = getCourseProgress(slug);
+  return saveCourseProgress(slug, {
+    ...current,
+    notesByLesson: {
+      ...current.notesByLesson,
+      [lessonId]: note,
+    },
+  });
+}
+
+export function computeCourseCompletion(
+  course: Course,
+  progress: CourseProgress
+): {
+  totalLessons: number;
+  completedLessons: number;
+  passedQuizzes: number;
+  averageQuizScore: number;
+  percentComplete: number;
+  eligibleForCertificate: boolean;
+} {
+  const lessons = course.modules.flatMap((m) => m.lessons);
+  const totalLessons = lessons.length;
+  const completedLessons = lessons.filter((l) =>
+    progress.completedLessonIds.includes(l.id)
+  ).length;
+
+  const scores = lessons
+    .map((l) => progress.quizScores[l.id])
+    .filter((s): s is number => typeof s === "number");
+
+  const passedQuizzes = lessons.filter((l) => (progress.quizScores[l.id] ?? 0) >= 70).length;
+  const averageQuizScore =
+    scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+
+  const percentComplete =
+    totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100);
+
+  const eligibleForCertificate =
+    totalLessons > 0 && passedQuizzes === totalLessons && completedLessons === totalLessons;
+
+  return {
+    totalLessons,
+    completedLessons,
+    passedQuizzes,
+    averageQuizScore,
+    percentComplete,
+    eligibleForCertificate,
+  };
+}
+
+export function getEarnedCertificates(): IssuedCertificate[] {
+  return readJson<IssuedCertificate[]>(STORAGE_KEYS.certificates, []);
+}
+
+export function findCertificateById(certId: string): IssuedCertificate | undefined {
+  const earned = getEarnedCertificates().find((c) => c.certId === certId);
+  if (earned) return earned;
+  return VERIFIED_DEMO_CERTIFICATES[certId];
+}
+
+export async function sha256Hex(input: string): Promise<string> {
+  if (typeof window !== "undefined" && window.crypto?.subtle) {
+    const data = new TextEncoder().encode(input);
+    const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  let h1 = 0xdeadbeef ^ input.length;
+  let h2 = 0x41c6ce57 ^ input.length;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0)
+    .toString(16)
+    .padStart(8, "0")}`.repeat(4);
+}
+
+export async function issueCourseCertificate(
+  course: Course,
+  learnerName: string,
+  averageScore: number
+): Promise<IssuedCertificate> {
+  const existing = getEarnedCertificates().find((c) => c.courseSlug === course.slug);
+  const cleanName = learnerName.trim() || "Open Scholar";
+  if (existing && existing.learnerName === cleanName && existing.averageScore >= averageScore) {
+    return existing;
+  }
+
+  const slugTag = course.slug
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(0, 6)
+    .toUpperCase();
+  const payload = `VEYSKILL|${course.slug}|${cleanName}|${averageScore}|${course.instructor}`;
+  const sha256Hash = await sha256Hex(payload);
+  const certId = `VEY-2027-${slugTag}-${sha256Hash.slice(0, 6).toUpperCase()}`;
+
+  const now = new Date();
+  const normalizedIso =
+    now.getUTCFullYear() < 2027 ? "2027-01-15T12:00:00.000Z" : now.toISOString();
+
+  const cert: IssuedCertificate = {
+    certId,
+    sha256Hash,
+    courseSlug: course.slug,
+    courseTitle: course.title,
+    instructor: course.instructor,
+    learnerName: cleanName,
+    issuedAt: normalizedIso,
+    averageScore: Math.max(70, Math.round(averageScore)),
+    totalHours: course.durationHours,
+    skills: course.skills.slice(0, 5),
+    verifyPath: `/verify/${certId}`,
+  };
+
+  const next = [cert, ...getEarnedCertificates().filter((c) => c.courseSlug !== course.slug)];
+  writeJson(STORAGE_KEYS.certificates, next);
+  return cert;
+}

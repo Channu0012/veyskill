@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+web/node_modules/
+.pnp
+.pnp.*
+
+# Next.js Build Outputs
+.next/
+web/.next/
+out/
+web/out/
+build/
+
+# Vercel Deployment Metadata
+.vercel/
+web/.vercel/
+
+# Environment Secrets (template allowed)
+.env
+.env.*
+!.env.example
+!web/.env.example
+
+# Local Toolchains & Nested Upstream Checkouts
+.tools/
+rea/
+
+# OS, Editor & Diagnostics
+.DS_Store
+Thumbs.db
+*.pem
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.tsbuildinfo
+web/next-env.d.ts
