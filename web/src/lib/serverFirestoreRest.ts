@@ -122,6 +122,33 @@ async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise
   }
 }
 
+async function setFsDocStatus(
+  docPath: string,
+  data: Record<string, unknown>
+): Promise<{ ok: boolean; status: number }> {
+  if (!PROJECT_ID) return { ok: false, status: 500 };
+  try {
+    const fields: Record<string, FirestoreValue> = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined) fields[k] = toFsValue(v);
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch(docUrl(docPath), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields }),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    return { ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
+
 async function listFsCollection<T>(colPath: string): Promise<T[]> {
   if (!PROJECT_ID) return [];
   try {
@@ -249,5 +276,31 @@ export async function saveCloudUserState(state: CloudUserState): Promise<boolean
   return setFsDoc(
     `users/${encodeURIComponent(state.uid)}`,
     state as unknown as Record<string, unknown>
+  );
+}
+
+export interface CloudAuthAccount {
+  accountKey: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  photoUrl?: string;
+  passwordHash?: string;
+  provider: "google-oauth" | "email";
+  hasPassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getCloudAccount(accountKey: string): Promise<CloudAuthAccount | null> {
+  return getFsDoc<CloudAuthAccount>(`accounts/${encodeURIComponent(accountKey)}`);
+}
+
+export async function saveCloudAccount(
+  account: CloudAuthAccount
+): Promise<{ ok: boolean; status: number }> {
+  return setFsDocStatus(
+    `accounts/${encodeURIComponent(account.accountKey)}`,
+    account as unknown as Record<string, unknown>
   );
 }

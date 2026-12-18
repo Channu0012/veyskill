@@ -30,11 +30,21 @@ service cloud.firestore {
       allow write: if request.resource.data.keys().hasAll(['sourceId', 'updatedAt']);
     }
 
-    // Per-user state keyed by Google Cloud OAuth subject ID (no collection listing allowed)
-    match /users/{uid} {
-      allow get: if uid.matches('^google_[0-9]+$');
+    // Server-verified Google Cloud OAuth & Email account records keyed by SHA-256 email digest
+    match /accounts/{accountKey} {
+      allow get: if accountKey.matches('^[a-f0-9]{32}$');
       allow list: if false;
-      allow create, update: if uid.matches('^google_[0-9]+$')
+      allow create, update: if accountKey.matches('^[a-f0-9]{32}$')
+        && request.resource.data.accountKey == accountKey
+        && request.resource.data.keys().hasAll(['accountKey', 'uid', 'email', 'displayName', 'provider', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Per-user learning state keyed by Google Cloud OAuth or verified Email UID (no enumeration)
+    match /users/{uid} {
+      allow get: if uid.matches('^(google_[0-9]+|email_[a-f0-9]{16})$');
+      allow list: if false;
+      allow create, update: if uid.matches('^(google_[0-9]+|email_[a-f0-9]{16})$')
         && request.resource.data.uid == uid
         && request.resource.data.keys().hasAll(['uid', 'email', 'progressMap', 'updatedAt']);
       allow delete: if false;

@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  accountKeyForEmail,
   createSignedSessionToken,
   exchangeGoogleAuthCode,
   OAUTH_STATE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
 } from "@/lib/authSession";
+import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
+import type { CloudAuthAccount } from "@/lib/serverFirestoreRest";
+import type { VeyskillUser } from "@/lib/types";
 
 const COOKIE_MAX_AGE = 14 * 24 * 60 * 60;
 
@@ -32,6 +36,40 @@ function parseStateCookie(raw?: string): StoredOAuthState | null {
   }
 }
 
+async function unifyGoogleUserAccount(
+  oauthUser: VeyskillUser,
+  hostname: string
+): Promise<VeyskillUser> {
+  const existing = await findAccountByEmail(oauthUser.email, hostname);
+  const nowIso = new Date().toISOString();
+  const unifiedUid = existing?.uid || oauthUser.uid;
+  const displayName = existing?.displayName || oauthUser.displayName;
+  const photoUrl = oauthUser.photoUrl || existing?.photoUrl;
+
+  const account: CloudAuthAccount = {
+    accountKey: existing?.accountKey || accountKeyForEmail(oauthUser.email),
+    uid: unifiedUid,
+    email: oauthUser.email,
+    displayName,
+    photoUrl,
+    passwordHash: existing?.passwordHash,
+    provider: existing?.provider || "google-oauth",
+    hasPassword: Boolean(existing?.hasPassword),
+    createdAt: existing?.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+
+  await persistAccount(account, hostname);
+
+  return {
+    uid: unifiedUid,
+    email: oauthUser.email,
+    displayName,
+    photoUrl,
+    provider: "google-oauth",
+  };
+}
+
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code") || "";
   const state = request.nextUrl.searchParams.get("state") || "";
@@ -51,8 +89,8 @@ export async function GET(request: NextRequest) {
     return failRes;
   }
 
-  const user = await exchangeGoogleAuthCode(code, stored.redirectUri);
-  if (!user) {
+  const rawGoogleUser = await exchangeGoogleAuthCode(code, stored.redirectUri);
+  if (!rawGoogleUser) {
     const failRes = NextResponse.redirect(
       new URL(`${returnTo}?auth_error=oauth_exchange_failed`, request.nextUrl.origin)
     );
@@ -60,6 +98,7 @@ export async function GET(request: NextRequest) {
     return failRes;
   }
 
+  const user = await unifyGoogleUserAccount(rawGoogleUser, request.nextUrl.hostname);
   const sessionToken = createSignedSessionToken(user);
   const okRes = NextResponse.redirect(new URL(returnTo, request.nextUrl.origin));
   okRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
@@ -91,17 +130,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const user = await exchangeGoogleAuthCode(
+    const rawGoogleUser = await exchangeGoogleAuthCode(
       code,
       body.redirectUri?.trim() || stored.redirectUri
     );
-    if (!user) {
+    if (!rawGoogleUser) {
       return NextResponse.json(
         { ok: false, error: "Google token exchange failed." },
         { status: 401 }
       );
     }
 
+    const user = await unifyGoogleUserAccount(rawGoogleUser, request.nextUrl.hostname);
     const sessionToken = createSignedSessionToken(user);
     const res = NextResponse.json({
       ok: true,

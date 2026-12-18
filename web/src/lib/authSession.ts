@@ -26,6 +26,34 @@ function signPayload(payloadB64: string): string {
     .digest("base64url");
 }
 
+export function accountKeyForEmail(email: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(email.trim().toLowerCase(), "utf8")
+    .digest("hex")
+    .slice(0, 32);
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash?: string | null): boolean {
+  if (!storedHash || !storedHash.includes(":")) return false;
+  const [salt, originalHex] = storedHash.split(":");
+  if (!salt || !originalHex) return false;
+  try {
+    const derivedBuf = crypto.scryptSync(password, salt, 64);
+    const originalBuf = Buffer.from(originalHex, "hex");
+    if (derivedBuf.length !== originalBuf.length) return false;
+    return crypto.timingSafeEqual(derivedBuf, originalBuf);
+  } catch {
+    return false;
+  }
+}
+
 export function createSignedSessionToken(user: VeyskillUser): string {
   const payload: SignedSessionPayload = {
     user,
@@ -114,7 +142,7 @@ export async function exchangeGoogleAuthCode(
         if (profile.sub && profile.email) {
           return {
             uid: `google_${profile.sub}`,
-            email: profile.email,
+            email: profile.email.trim().toLowerCase(),
             displayName: profile.name?.trim() || profile.email.split("@")[0],
             photoUrl: profile.picture,
             provider: "google-oauth",

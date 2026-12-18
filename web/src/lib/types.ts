@@ -144,7 +144,7 @@ export interface VeyskillUser {
   email: string;
   displayName: string;
   photoUrl?: string;
-  provider: "google-oauth";
+  provider: "google-oauth" | "email";
 }
 
 export interface TeamPathway {

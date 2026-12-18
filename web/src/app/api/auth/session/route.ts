@@ -1,8 +1,22 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionUser, SESSION_COOKIE_NAME } from "@/lib/authSession";
+import { findAccountByEmail } from "@/lib/accountStore";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const user = await getServerSessionUser();
+  if (!user) {
+    return NextResponse.json({ ok: true, user: null });
+  }
+
+  if (request.nextUrl.searchParams.get("details") === "1") {
+    const account = await findAccountByEmail(user.email, request.nextUrl.hostname);
+    return NextResponse.json({
+      ok: true,
+      user,
+      hasPassword: Boolean(account?.hasPassword),
+    });
+  }
+
   return NextResponse.json({ ok: true, user });
 }
 

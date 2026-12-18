@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Cloud,
   Compass,
+  LayoutDashboard,
   Loader2,
   LogIn,
   LogOut,
@@ -43,7 +44,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     [rev]
   );
 
-  const { user, cloudSyncing, openAuthModal, signOut } = useVeyskillAuth();
+  const { user, cloudSyncing, signOut } = useVeyskillAuth();
   const [searchTerm, setSearchTerm] = useState(initialQuery);
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchingNav, setSearchingNav] = useState(false);
@@ -466,6 +467,17 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                           type="button"
                           onClick={() => {
                             setAccountMenuOpen(false);
+                            navigateTo("/account");
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2 text-[#0B1220] cursor-pointer"
+                        >
+                          <LayoutDashboard className="w-3.5 h-3.5 text-[#4F46E5]" />
+                          My Learning Hub
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
                             navigateTo("/certificates");
                           }}
                           className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2 text-[#0B1220] cursor-pointer"
@@ -500,15 +512,15 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   )}
                 </>
               ) : (
-                <button
-                  type="button"
+                <Link
+                  href="/login"
                   data-testid="nav-signin-button"
-                  onClick={openAuthModal}
-                  className="inline-flex items-center gap-1.5 py-1.5 text-sm font-semibold text-slate-600 hover:text-[#4F46E5] transition-colors whitespace-nowrap cursor-pointer"
+                  onClick={() => dispatchNavigationStart()}
+                  className="inline-flex items-center gap-1.5 py-1.5 text-sm font-semibold text-slate-600 hover:text-[#4F46E5] transition-colors whitespace-nowrap"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Sign in</span>
-                </button>
+                </Link>
               )}
             </div>
 
@@ -564,27 +576,42 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 Create Course (Playlist / Video)
               </Link>
               {user ? (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setMobileOpen(false);
-                    await signOut();
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                >
-                  Sign out ({user.displayName})
-                </button>
+                <>
+                  <Link
+                    href="/account"
+                    onClick={() => setMobileOpen(false)}
+                    className="px-3.5 py-2.5 rounded-lg text-[#0B1220] hover:bg-slate-100"
+                  >
+                    My Learning Hub ({user.displayName})
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMobileOpen(false);
+                      await signOut();
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    Sign out
+                  </button>
+                </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    openAuthModal();
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg text-[#0B1220] hover:bg-slate-100 cursor-pointer"
-                >
-                  Sign in with Google
-                </button>
+                <>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="px-3.5 py-2.5 rounded-lg text-[#0B1220] hover:bg-slate-100"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/signup"
+                    onClick={() => setMobileOpen(false)}
+                    className="px-3.5 py-2.5 rounded-lg text-[#4F46E5] hover:bg-indigo-50"
+                  >
+                    Create Account
+                  </Link>
+                </>
               )}
             </div>
           </div>

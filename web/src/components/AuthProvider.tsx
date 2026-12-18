@@ -8,7 +8,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { X, ShieldCheck, Cloud, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { X, ShieldCheck, Cloud, Sparkles, CheckCircle2, AlertCircle, Mail } from "lucide-react";
 import { initFirebaseAnalytics } from "@/lib/firebase";
 import {
   fetchUserBundleFromCloud,
@@ -33,7 +34,8 @@ interface AuthContextValue {
   authError: string | null;
   openAuthModal: () => void;
   closeAuthModal: () => void;
-  signInWithGoogle: () => void;
+  signInWithGoogle: (returnTo?: string) => void;
+  applyAuthenticatedUser: (user: VeyskillUser) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -51,6 +53,7 @@ export function useVeyskillAuth(): AuthContextValue {
       openAuthModal: () => {},
       closeAuthModal: () => {},
       signInWithGoogle: () => {},
+      applyAuthenticatedUser: async () => {},
       signOut: async () => {},
     };
   }
@@ -86,6 +89,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const applyAuthenticatedUser = useCallback(
+    async (signedUser: VeyskillUser) => {
+      setUser(signedUser);
+      setAuthError(null);
+      setAuthModalOpen(false);
+      await hydrateCloudForUser(signedUser);
+    },
+    [hydrateCloudForUser]
+  );
+
   useEffect(() => {
     let active = true;
 
@@ -101,7 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(
           oauthErr === "access_denied"
             ? "Google sign-in was cancelled."
-            : "Google Cloud OAuth could not complete. Ensure your redirect URI matches Google Cloud Console."
+            : "Google Cloud OAuth could not complete. Verify your authorized redirect URI."
         );
         url.searchParams.delete("auth_error");
         window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -137,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setAuthError(data.error);
           }
         } catch {
-          // Continue to session check below
+          // Continue to session check
         }
       }
 
@@ -161,7 +174,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateCloudForUser]);
 
-  // Real-time background Firestore sync via signed Google OAuth session whenever learning changes
+  // Real-time background Firestore sync via signed session cookie
   useEffect(() => {
     if (!user) return;
     return subscribeStorage(() => {
@@ -172,11 +185,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [user]);
 
-  const signInWithGoogle = useCallback(() => {
+  const signInWithGoogle = useCallback((customReturnTo?: string) => {
     if (typeof window === "undefined") return;
     setAuthError(null);
     setRedirecting(true);
-    const returnTo = window.location.pathname || "/";
+    const returnTo =
+      customReturnTo && customReturnTo.startsWith("/") && !customReturnTo.startsWith("//")
+        ? customReturnTo
+        : window.location.pathname || "/account";
     const oauthEndpoint = new URL("/api/auth/google", window.location.origin);
     oauthEndpoint.searchParams.set("returnTo", returnTo);
     window.location.assign(oauthEndpoint.toString());
@@ -208,6 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         openAuthModal,
         closeAuthModal,
         signInWithGoogle,
+        applyAuthenticatedUser,
         signOut,
       }}
     >
@@ -233,18 +250,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 border border-indigo-200/80 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#4F46E5] mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Google Cloud Identity
+              Veyskill Identity
             </div>
 
             <h2
               id="veyskill-auth-title"
               className="text-2xl font-extrabold text-[#0B1220] tracking-tight"
             >
-              Sync your mastery across devices
+              Sign in or create an account
             </h2>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Sign in directly with Google Cloud OAuth 2.0 to persist courses, timestamped
-              notes, concept defenses, and global SHA-256 credentials inside Firebase storage.
+              Sync courses, timestamped notes, concept defenses, and global SHA-256
+              credentials inside Firebase Cloud storage.
             </p>
 
             <div className="mt-4 space-y-2 rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600">
@@ -258,7 +275,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Signed HttpOnly session verified via Google Cloud OAuth</span>
+                <span>Signed HttpOnly sessions via Google Cloud OAuth &amp; scrypt</span>
               </div>
             </div>
 
@@ -269,11 +286,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            <div className="mt-5">
+            <div className="mt-5 space-y-2.5">
               <button
                 type="button"
                 disabled={redirecting}
-                onClick={signInWithGoogle}
+                onClick={() => signInWithGoogle()}
                 data-testid="google-oauth-signin"
                 className="btn-press w-full h-11 rounded-full bg-[#0B1220] hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60"
               >
@@ -297,6 +314,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 </svg>
                 {redirecting ? "Redirecting to Google..." : "Continue with Google"}
               </button>
+
+              <Link
+                href="/login"
+                onClick={closeAuthModal}
+                className="w-full h-10 rounded-full border border-slate-200 hover:bg-slate-50 text-[#0B1220] text-xs font-semibold flex items-center justify-center gap-2"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#4F46E5]" />
+                <span>Sign in with Email or Create Account</span>
+              </Link>
             </div>
           </div>
         </div>
