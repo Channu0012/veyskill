@@ -1,0 +1,54 @@
+import crypto from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { OAUTH_STATE_COOKIE_NAME } from "@/lib/authSession";
+
+function safeReturnTo(raw?: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
+  return raw;
+}
+
+function resolveGoogleRedirectUri(request: NextRequest): string {
+  const configured = process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim();
+  if (configured) return configured;
+
+  const host = request.headers.get("host") || request.nextUrl.host;
+  if (host === "www.veyskill.in" || host === "veyskill.in") {
+    return "https://www.veyskill.in/";
+  }
+  return `${request.nextUrl.origin}/api/auth/google/callback`;
+}
+
+export async function GET(request: NextRequest) {
+  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
+  const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"));
+
+  if (!clientId) {
+    return NextResponse.redirect(
+      new URL(`${returnTo}?auth_error=missing_oauth_client`, request.nextUrl.origin)
+    );
+  }
+
+  const state = crypto.randomBytes(24).toString("base64url");
+  const redirectUri = resolveGoogleRedirectUri(request);
+
+  const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  authUrl.searchParams.set("client_id", clientId);
+  authUrl.searchParams.set("redirect_uri", redirectUri);
+  authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("scope", "openid email profile");
+  authUrl.searchParams.set("state", state);
+  authUrl.searchParams.set("prompt", "select_account");
+  authUrl.searchParams.set("access_type", "online");
+
+  const stateCookiePayload = JSON.stringify({ state, redirectUri, returnTo });
+  const res = NextResponse.redirect(authUrl.toString());
+  res.cookies.set(OAUTH_STATE_COOKIE_NAME, stateCookiePayload, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 10 * 60,
+  });
+
+  return res;
+}

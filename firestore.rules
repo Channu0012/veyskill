@@ -1,0 +1,75 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Publicly verifiable SHA-256 credentials issued by Veyskill assessment checks
+    match /certificates/{certId} {
+      allow read: if true;
+      allow create, update: if certId.matches('^VEY-2027-[A-Z0-9-]+$')
+        && request.resource.data.keys().hasAll(['certId', 'sha256Hash', 'courseSlug', 'learnerName', 'averageScore', 'issuedAt'])
+        && request.resource.data.averageScore >= 70
+        && request.resource.data.averageScore <= 100
+        && request.resource.data.learnerName is string
+        && request.resource.data.learnerName.size() >= 2
+        && request.resource.data.learnerName.size() <= 100;
+      allow delete: if false;
+    }
+
+    // Public shareable structured courses generated from YouTube URLs
+    match /courses/{slug} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['slug', 'title', 'instructor', 'primaryYoutubeId', 'modules'])
+        && request.resource.data.slug == slug
+        && request.resource.data.title is string;
+      allow delete: if false;
+    }
+
+    // Shared transcript & chapter intelligence cache keyed by YouTube Video/List ID
+    match /course_cache/{cacheKey} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['sourceId', 'updatedAt']);
+    }
+
+    // Private per-user learning progress, quiz grades, defense records, and study notes
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /progress/{courseSlug} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /custom_courses/{courseSlug} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // B2B Assignable Team Skill Pathways (shareable by link)
+    match /team_paths/{teamId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['teamId', 'teamName', 'courseSlugs', 'createdAt'])
+        && request.resource.data.teamName is string
+        && request.resource.data.teamName.size() >= 2;
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow read, write: if true;
+      }
+    }
+
+    // Verified Creator Partner Portal requests & channel attribution ledger
+    match /creator_requests/{ticketId} {
+      allow read: if isSignedIn();
+      allow create: if request.resource.data.keys().hasAll(['ticketId', 'channelUrl', 'contactEmail', 'createdAt'])
+        && request.resource.data.channelUrl is string;
+      allow update, delete: if false;
+    }
+  }
+}

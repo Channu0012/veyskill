@@ -39,6 +39,8 @@ export interface Lesson {
   summary: string;
   chapters: ChapterTimestamp[];
   quiz: QuizQuestion[];
+  transcriptSegments?: TranscriptSegment[];
+  defensePrompt?: string;
 }
 
 export interface Module {
@@ -87,9 +89,20 @@ export interface CareerTrack {
   courseSlugs: string[];
 }
 
+export interface ConceptDefenseRecord {
+  prompt: string;
+  responseText: string;
+  score: number;
+  passed: boolean;
+  feedback: string;
+  matchedConcepts: string[];
+  evaluatedAt: string;
+}
+
 export interface CourseProgress {
   completedLessonIds: string[];
   quizScores: Record<string, number>;
+  defenseByLesson?: Record<string, ConceptDefenseRecord>;
   notesByLesson: Record<string, string>;
   lastLessonId?: string;
   updatedAt: string;
@@ -107,6 +120,8 @@ export interface IssuedCertificate {
   totalHours: number;
   skills: string[];
   verifyPath: string;
+  assessmentMethod?: "checkpoints-plus-defense" | "checkpoints";
+  ownerUid?: string;
 }
 
 export interface TutorMessage {
@@ -115,4 +130,49 @@ export interface TutorMessage {
   content: string;
   citations?: string[];
   timestamp: string;
+}
+
+export interface TranscriptSegment {
+  startSeconds: number;
+  durationSeconds: number;
+  timeLabel: string;
+  text: string;
+}
+
+export interface VeyskillUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoUrl?: string;
+  provider: "firebase-google" | "google-oauth";
+}
+
+export interface TeamPathway {
+  teamId: string;
+  teamName: string;
+  organizationDomain?: string;
+  leadName: string;
+  courseSlugs: string[];
+  targetScore: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeamMemberProgress {
+  memberId: string;
+  name: string;
+  email?: string;
+  completedSlugs: string[];
+  averageScore: number;
+  lastActiveAt: string;
+}
+
+export interface CreatorPartnerRequest {
+  ticketId: string;
+  channelUrl: string;
+  contactEmail: string;
+  requestType: "opt-out" | "dmca" | "attribution-update" | "partner-join";
+  details: string;
+  status: "queued" | "verified";
+  createdAt: string;
 }

@@ -1,5 +1,15 @@
 import { NextResponse } from "next/server";
 import { FEATURED_CREATORS } from "@/data/creators";
+import {
+  getCachedCourseImport,
+  saveCachedCourseImport,
+  saveCloudCourse,
+} from "@/lib/serverFirestoreRest";
+import {
+  extractTranscriptKeyConcepts,
+  fetchYoutubeTranscript,
+  sliceTranscriptForWindow,
+} from "@/lib/youtubeTranscript";
 import type {
   CategoryId,
   ChapterTimestamp,
@@ -8,6 +18,7 @@ import type {
   Lesson,
   Module,
   QuizQuestion,
+  TranscriptSegment,
 } from "@/lib/types";
 
 interface ImportPayload {
@@ -364,6 +375,7 @@ async function fetchCreatorAvatarUrl(
 async function fetchWatchVideoDetails(videoId: string): Promise<{
   lengthSeconds: number;
   description: string;
+  watchHtml: string;
 } | null> {
   try {
     const res = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
@@ -387,7 +399,7 @@ async function fetchWatchVideoDetails(videoId: string): Promise<{
     };
     const lengthSeconds = Number.parseInt(player.videoDetails?.lengthSeconds ?? "0", 10) || 0;
     const description = player.videoDetails?.shortDescription ?? "";
-    return { lengthSeconds, description };
+    return { lengthSeconds, description, watchHtml: html };
   } catch {
     return null;
   }
@@ -515,6 +527,29 @@ function buildSegmentedLongVideoLessons(
   return lessons;
 }
 
+function attachTranscriptGrounding(
+  modules: Module[],
+  transcript: TranscriptSegment[],
+  extractedConcepts: string[]
+): Module[] {
+  const focusPair = extractedConcepts.slice(0, 2).join(" & ");
+  return modules.map((mod) => ({
+    ...mod,
+    lessons: mod.lessons.map((lesson) => {
+      const start = lesson.startSeconds ?? 0;
+      const end = lesson.endSeconds ?? start + lesson.durationMinutes * 60;
+      const sliced = sliceTranscriptForWindow(transcript, start, end);
+      return {
+        ...lesson,
+        ...(sliced.length > 0 ? { transcriptSegments: sliced } : {}),
+        defensePrompt: focusPair
+          ? `Explain in your own words how "${lesson.title}" connects ${focusPair} and when edge-case failures occur.`
+          : `Explain in your own words the core mechanism behind "${lesson.title}" and why boundary verification matters.`,
+      };
+    }),
+  }));
+}
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as ImportPayload;
@@ -530,6 +565,20 @@ export async function POST(req: Request) {
         },
         { status: 400 }
       );
+    }
+
+    const cacheKey = `${listId ? `pl_${listId}` : `vid_${videoId}`}_${body.level ?? "default"}_${body.category ?? "auto"}`;
+    const cached = await getCachedCourseImport(cacheKey);
+    if (cached?.course?.slug) {
+      return NextResponse.json({
+        ok: true,
+        importType: cached.importType,
+        episodeCount: cached.episodeCount,
+        moduleCount: cached.moduleCount,
+        transcriptSegmentsCount: cached.transcriptSegments?.length ?? 0,
+        course: cached.course,
+        cached: true,
+      });
     }
 
     // MODE 1: Full Public Playlist Import (?list=...)
@@ -583,7 +632,29 @@ export async function POST(req: Request) {
           });
         }
 
-        const creatorAvatarUrl = await fetchCreatorAvatarUrl(primary.authorUrl, authorName);
+        const [creatorAvatarUrl, primaryTranscript] = await Promise.all([
+          fetchCreatorAvatarUrl(primary.authorUrl, authorName),
+          fetchYoutubeTranscript(primary.videoId),
+        ]);
+        const extractedConcepts = extractTranscriptKeyConcepts(
+          primaryTranscript,
+          playlist.playlistTitle,
+          6
+        );
+        const groundedSkills = Array.from(
+          new Set([
+            ...skills,
+            ...extractedConcepts
+              .slice(0, 2)
+              .map((c) => c.charAt(0).toUpperCase() + c.slice(1)),
+          ])
+        ).slice(0, 6);
+        const groundedModules = attachTranscriptGrounding(
+          modules,
+          primaryTranscript,
+          extractedConcepts
+        );
+
         const totalMinutes = playlist.entries.length * 25;
         const course: Course = {
           slug,
@@ -603,24 +674,39 @@ export async function POST(req: Request) {
           learnersCount: "Imported Playlist",
           thumbnailUrl: primary.thumbnailUrl,
           primaryYoutubeId: primary.videoId,
-          skills,
+          skills: groundedSkills,
           outcomes: [
             `Complete all ${playlist.entries.length} sequential lectures from "${playlist.playlistTitle}" cleanly without algorithmic distractions`,
-            "Reinforce each module with AI Study Tutor explanations and checkpoint quizzes",
+            "Reinforce each module with AI Study Tutor explanations, checkpoint quizzes, and concept defenses",
           ],
           prerequisites: ["Self-paced — auto-advances smoothly across the entire playlist"],
           verifiedYoutubeUrl: canonicalUrl,
           isCustomImported: true,
-          modules,
+          modules: groundedModules,
         };
 
-        return NextResponse.json({
+        const responsePayload = {
           ok: true,
-          importType: "playlist",
+          importType: "playlist" as const,
           episodeCount: playlist.entries.length,
-          moduleCount: modules.length,
+          moduleCount: groundedModules.length,
+          transcriptSegmentsCount: primaryTranscript.length,
           course,
-        });
+        };
+        void Promise.allSettled([
+          saveCachedCourseImport(cacheKey, {
+            sourceId: cacheKey,
+            importType: "playlist",
+            episodeCount: playlist.entries.length,
+            moduleCount: groundedModules.length,
+            transcriptSegments: primaryTranscript,
+            course,
+            updatedAt: new Date().toISOString(),
+          }),
+          saveCloudCourse(course),
+        ]);
+
+        return NextResponse.json(responsePayload);
       }
 
       if (!videoId) {
@@ -739,7 +825,24 @@ export async function POST(req: Request) {
     const totalHours =
       totalSeconds > 0 ? Math.max(1, Math.round((totalSeconds / 3600) * 10) / 10) : 1;
 
-    const creatorAvatarUrl = await fetchCreatorAvatarUrl(oembed.author_url, authorName);
+    const [creatorAvatarUrl, transcript] = await Promise.all([
+      fetchCreatorAvatarUrl(oembed.author_url, authorName),
+      fetchYoutubeTranscript(activeVideoId, watchDetails?.watchHtml),
+    ]);
+    const extractedConcepts = extractTranscriptKeyConcepts(transcript, title, 6);
+    const enrichedSkills = Array.from(
+      new Set([
+        ...skills,
+        ...extractedConcepts
+          .slice(0, 2)
+          .map((c) => c.charAt(0).toUpperCase() + c.slice(1)),
+      ])
+    ).slice(0, 6);
+    const groundedModules = attachTranscriptGrounding(
+      modules,
+      transcript,
+      extractedConcepts
+    );
 
     const course: Course = {
       slug,
@@ -763,24 +866,25 @@ export async function POST(req: Request) {
       learnersCount: isLongFormat ? `${episodeCount}-Part Track` : "Focused Track",
       thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${activeVideoId}/hqdefault.jpg`,
       primaryYoutubeId: activeVideoId,
-      skills,
+      skills: enrichedSkills,
       outcomes: [
         `Master "${title}" step-by-step across structured checkpoints`,
-        "Use AI Study Tutor clarification without leaving the flow",
-        "Validate understanding via graded module quizzes",
+        "Use AI Study Tutor transcript clarification without leaving the flow",
+        "Validate understanding via graded quizzes and Concept Defense",
       ],
       prerequisites: ["Follow sequentially — player auto-advances between parts cleanly"],
       verifiedYoutubeUrl: canonicalWatchUrl,
       isCustomImported: true,
-      modules,
+      modules: groundedModules,
     };
 
-    return NextResponse.json({
+    const singleResponse = {
       ok: true,
       importType,
       episodeCount,
-      moduleCount: modules.length,
+      moduleCount: groundedModules.length,
       durationSeconds: totalSeconds,
+      transcriptSegmentsCount: transcript.length,
       course,
       oembed: {
         videoId: activeVideoId,
@@ -789,7 +893,21 @@ export async function POST(req: Request) {
         authorUrl: oembed.author_url ?? canonicalWatchUrl,
         thumbnailUrl: course.thumbnailUrl,
       },
-    });
+    };
+    void Promise.allSettled([
+      saveCachedCourseImport(cacheKey, {
+        sourceId: cacheKey,
+        importType,
+        episodeCount,
+        moduleCount: groundedModules.length,
+        transcriptSegments: transcript,
+        course,
+        updatedAt: new Date().toISOString(),
+      }),
+      saveCloudCourse(course),
+    ]);
+
+    return NextResponse.json(singleResponse);
   } catch (err) {
     return NextResponse.json(
       {

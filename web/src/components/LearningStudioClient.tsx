@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -16,21 +16,26 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
+  Sparkles,
   Sun,
+  Users,
 } from "lucide-react";
 import { AskVeyskillDrawer } from "@/components/AskVeyskillDrawer";
+import { useVeyskillAuth } from "@/components/AuthProvider";
 import { CreatorAttributionCard } from "@/components/CreatorAttributionCard";
 import { VeyskillYouTubePlayer } from "@/components/VeyskillYouTubePlayer";
 import {
   VeyskillCredentialCrestIcon,
   VeyskillQuizNodeIcon,
 } from "@/components/VeyskillIcons";
+import { persistCertificateToCloud, subscribeCoursePresence } from "@/lib/cloudClient";
 import {
   computeCourseCompletion,
   findCourseBySlug,
   getCourseProgress,
   getLearnerName,
   issueCourseCertificate,
+  recordConceptDefense,
   recordLessonQuizScore,
   saveLessonNote,
   setLastVisitedLesson,
@@ -38,7 +43,7 @@ import {
   toggleLessonCompleted,
 } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
-import type { Course, CourseProgress, Lesson } from "@/lib/types";
+import type { ConceptDefenseRecord, Course, CourseProgress, Lesson } from "@/lib/types";
 
 interface LearningStudioClientProps {
   slug: string;
@@ -83,9 +88,23 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
     percent: number;
   } | null>(null);
 
-  // Certificate claiming state
+  // Certificate & Concept Defense state
+  const { user } = useVeyskillAuth();
   const [learnerNameOverride, setLearnerNameOverride] = useState<string | null>(null);
   const [claimingCert, setClaimingCert] = useState<boolean>(false);
+  const [defenseInput, setDefenseInput] = useState<string>("");
+  const [submittingDefense, setSubmittingDefense] = useState<boolean>(false);
+  const [defenseError, setDefenseError] = useState<string | null>(null);
+  const [liveLearners, setLiveLearners] = useState<number>(1);
+
+  const courseSlugForPresence = course?.slug ?? "";
+  useEffect(() => {
+    if (!courseSlugForPresence) return;
+    const sessionId = `vs_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    return subscribeCoursePresence(courseSlugForPresence, sessionId, (count) => {
+      setLiveLearners(count);
+    });
+  }, [courseSlugForPresence]);
 
   const learnerNameInput =
     learnerNameOverride ?? (rev >= 0 ? getLearnerName() : "Open Scholar");
@@ -116,6 +135,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
     setSelectedAnswers({});
     setQuizSubmitted(false);
     setLastQuizResult(null);
+    setDefenseError(null);
     if (course) {
       setLastVisitedLesson(course.slug, lessonId);
     }
@@ -204,16 +224,61 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
     setLastQuizResult(null);
   };
 
+  const handleSubmitDefense = async () => {
+    const trimmed = defenseInput.trim();
+    if (!trimmed || submittingDefense) return;
+    setDefenseError(null);
+    setSubmittingDefense(true);
+    try {
+      const res = await fetch("/api/assess-defense", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          courseTitle: course.title,
+          lessonTitle: activeLesson.title,
+          lessonSummary: activeLesson.summary,
+          skills: course.skills,
+          chapters: activeLesson.chapters,
+          transcriptSegments: activeLesson.transcriptSegments,
+          prompt: activeLesson.defensePrompt,
+          responseText: trimmed,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        record?: ConceptDefenseRecord;
+        error?: string;
+      };
+      if (!res.ok || !data.record) {
+        setDefenseError(data.error || "Unable to evaluate explanation right now.");
+        return;
+      }
+      recordConceptDefense(course.slug, activeLesson.id, data.record);
+    } catch {
+      setDefenseError("Network error while evaluating concept defense.");
+    } finally {
+      setSubmittingDefense(false);
+    }
+  };
+
   const handleClaimCertificate = async () => {
     if (!completion.eligibleForCertificate || claimingCert) return;
     setClaimingCert(true);
     try {
       setLearnerName(learnerNameInput);
+      const hasDefense = course.modules.some((m) =>
+        m.lessons.some((l) => Boolean(safeProgress.defenseByLesson?.[l.id]?.passed))
+      );
       const cert = await issueCourseCertificate(
         course,
         learnerNameInput,
-        Math.max(70, completion.averageQuizScore)
+        Math.max(70, completion.averageQuizScore),
+        {
+          assessmentMethod: hasDefense ? "checkpoints-plus-defense" : "checkpoints",
+          ownerUid: user?.uid,
+        }
       );
+      await persistCertificateToCloud(cert, user?.uid);
       router.push(cert.verifyPath);
     } finally {
       setClaimingCert(false);
@@ -277,6 +342,16 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
 
         {/* Right Controls */}
         <div className="flex items-center gap-2.5 shrink-0">
+          <span
+            title="Live learners synced in this studio via Firebase Realtime Database"
+            className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+              darkMode ? "bg-slate-800 text-teal-300" : "bg-teal-50 text-[#0D9488]"
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="tabular-nums">{liveLearners} live</span>
+          </span>
+
           <div className="hidden md:flex flex-col items-end min-w-[140px]">
             <span className="text-xs font-semibold tabular-nums">
               {completion.completedLessons}/{completion.totalLessons} done · {completion.passedQuizzes}/
@@ -584,6 +659,43 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                       </button>
                     ))}
                   </div>
+
+                  {activeLesson.transcriptSegments &&
+                    activeLesson.transcriptSegments.length > 0 && (
+                      <div className="pt-3 border-t border-slate-200/20 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <h3 className="font-display font-bold text-sm">
+                            Synced Lecture Transcript ({activeLesson.transcriptSegments.length} captions)
+                          </h3>
+                          <span className="text-[11px] font-semibold text-[#0D9488]">
+                            Click line to seek
+                          </span>
+                        </div>
+                        <div
+                          className={`max-h-56 overflow-y-auto rounded-xl border p-2.5 space-y-1.5 ${
+                            darkMode
+                              ? "bg-slate-950/60 border-slate-800"
+                              : "bg-slate-50/80 border-slate-200"
+                          }`}
+                        >
+                          {activeLesson.transcriptSegments.map((seg, sIdx) => (
+                            <button
+                              key={`${seg.startSeconds}-${sIdx}`}
+                              type="button"
+                              onClick={() => jumpToSeconds(seg.startSeconds)}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-start gap-2.5 transition-colors cursor-pointer ${
+                                darkMode ? "hover:bg-slate-800" : "hover:bg-white"
+                              }`}
+                            >
+                              <span className="font-mono-code font-bold text-[#4F46E5] shrink-0">
+                                {seg.timeLabel}
+                              </span>
+                              <span className={mutedText}>{seg.text}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                 </div>
               )}
 
@@ -730,6 +842,104 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                       </div>
                     )}
                   </div>
+
+                  {/* EXPLAIN-BACK CONCEPT DEFENSE GATE */}
+                  {(() => {
+                    const defenseRecord = safeProgress.defenseByLesson?.[activeLesson.id];
+                    return (
+                      <div
+                        data-testid="concept-defense-card"
+                        className={`mt-6 rounded-2xl border p-4 sm:p-5 space-y-3 ${
+                          darkMode
+                            ? "border-indigo-500/30 bg-indigo-950/20"
+                            : "border-indigo-200/80 bg-indigo-50/40"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
+                            <h4 className="font-display font-bold text-sm">
+                              Proof-of-Work: Explain-Back Concept Defense
+                            </h4>
+                          </div>
+                          {defenseRecord && (
+                            <span
+                              data-testid="concept-defense-badge"
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                defenseRecord.passed
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-amber-100 text-amber-800"
+                              }`}
+                            >
+                              Defense {defenseRecord.score}% ·{" "}
+                              {defenseRecord.passed ? "Verified" : "Revise"}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className={`text-xs leading-relaxed ${mutedText}`}>
+                          {activeLesson.defensePrompt ||
+                            `Explain in 1–3 sentences how "${activeLesson.title}" works cleanly without copy-pasting, and why edge-case testing prevents silent failure.`}
+                        </p>
+
+                        <textarea
+                          rows={3}
+                          data-testid="concept-defense-input"
+                          value={defenseInput}
+                          onChange={(e) => setDefenseInput(e.target.value)}
+                          placeholder="In your own words: describe the core mechanism, design trade-off, or failure boundary..."
+                          className={`w-full p-3 rounded-xl border text-xs sm:text-sm focus:outline-none focus:border-[#4F46E5] ${
+                            darkMode
+                              ? "bg-slate-950 border-slate-700 text-slate-100"
+                              : "bg-white border-slate-300 text-slate-900"
+                          }`}
+                        />
+
+                        {defenseError && (
+                          <p className="text-xs font-medium text-rose-600">{defenseError}</p>
+                        )}
+
+                        {defenseRecord && (
+                          <div
+                            className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                              darkMode
+                                ? "bg-slate-900 border-slate-800 text-slate-200"
+                                : "bg-white border-slate-200 text-slate-700"
+                            }`}
+                          >
+                            <p className="font-medium leading-relaxed">{defenseRecord.feedback}</p>
+                            {defenseRecord.matchedConcepts.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {defenseRecord.matchedConcepts.map((c) => (
+                                  <span
+                                    key={c}
+                                    className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] font-semibold text-[11px]"
+                                  >
+                                    #{c}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            data-testid="submit-concept-defense"
+                            disabled={submittingDefense || !defenseInput.trim()}
+                            onClick={() => void handleSubmitDefense()}
+                            className="btn-press h-9 px-4 rounded-full bg-[#4F46E5] hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {submittingDefense ? "Evaluating Defense..." : "Evaluate Concept Defense"}
+                          </button>
+                          <span className="text-[11px] text-slate-500">
+                            Verified defenses stamp your credential audit badge
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -792,6 +1002,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
             lessonSummary={activeLesson.summary}
             chapters={activeLesson.chapters}
             quiz={activeLesson.quiz}
+            transcriptSegments={activeLesson.transcriptSegments}
             onJumpToTimeLabel={(label) => jumpToSeconds(parseTimeLabelToSeconds(label))}
           />
         </div>

@@ -6,6 +6,7 @@ import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/jetbrains-mono";
 import { NavigationProgressBar } from "@/components/NavigationProgressBar";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -25,11 +26,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased bg-white">
       <body className="min-h-full flex flex-col bg-white text-[#0B1220] selection:bg-indigo-100 selection:text-indigo-950">
-        <Suspense fallback={null}>
-          <NavigationProgressBar />
-        </Suspense>
-        {children}
-        <CookieConsentBanner />
+        <AuthProvider>
+          <Suspense fallback={null}>
+            <NavigationProgressBar />
+          </Suspense>
+          {children}
+          <CookieConsentBanner />
+        </AuthProvider>
       </body>
     </html>
   );

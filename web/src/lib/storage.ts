@@ -1,5 +1,10 @@
 import { CURATED_COURSES, VERIFIED_DEMO_CERTIFICATES } from "@/data/courses";
-import type { Course, CourseProgress, IssuedCertificate } from "@/lib/types";
+import type {
+  ConceptDefenseRecord,
+  Course,
+  CourseProgress,
+  IssuedCertificate,
+} from "@/lib/types";
 
 const STORAGE_KEYS = {
   learnerName: "veyskill_learner_name_v1",
@@ -170,6 +175,98 @@ export function recordLessonQuizScore(
   });
 }
 
+export function recordConceptDefense(
+  slug: string,
+  lessonId: string,
+  defense: ConceptDefenseRecord
+): CourseProgress {
+  const current = getCourseProgress(slug);
+  const completedLessonIds =
+    defense.passed && !current.completedLessonIds.includes(lessonId)
+      ? [...current.completedLessonIds, lessonId]
+      : current.completedLessonIds;
+
+  const prevScore = current.quizScores[lessonId] ?? 0;
+  const boostedScore = defense.passed ? Math.max(prevScore, defense.score) : prevScore;
+
+  return saveCourseProgress(slug, {
+    ...current,
+    completedLessonIds,
+    quizScores: {
+      ...current.quizScores,
+      ...(boostedScore > 0 ? { [lessonId]: boostedScore } : {}),
+    },
+    defenseByLesson: {
+      ...(current.defenseByLesson ?? {}),
+      [lessonId]: defense,
+    },
+    lastLessonId: lessonId,
+  });
+}
+
+export function mergeCloudProgressMap(
+  cloudMap: Record<string, CourseProgress>
+): Record<string, CourseProgress> {
+  const localMap = getAllProgressMap();
+  const merged: Record<string, CourseProgress> = { ...localMap };
+
+  for (const [slug, cloud] of Object.entries(cloudMap)) {
+    const local = merged[slug];
+    if (!local) {
+      merged[slug] = cloud;
+      continue;
+    }
+
+    const completedSet = new Set([
+      ...local.completedLessonIds,
+      ...cloud.completedLessonIds,
+    ]);
+    const quizScores: Record<string, number> = { ...cloud.quizScores };
+    for (const [lid, score] of Object.entries(local.quizScores)) {
+      quizScores[lid] = Math.max(quizScores[lid] ?? 0, score);
+    }
+
+    const defenseByLesson = {
+      ...(cloud.defenseByLesson ?? {}),
+      ...(local.defenseByLesson ?? {}),
+    };
+
+    const notesByLesson = {
+      ...cloud.notesByLesson,
+      ...local.notesByLesson,
+    };
+
+    const latestTs =
+      new Date(cloud.updatedAt).getTime() > new Date(local.updatedAt).getTime()
+        ? cloud.updatedAt
+        : local.updatedAt;
+
+    merged[slug] = {
+      completedLessonIds: Array.from(completedSet),
+      quizScores,
+      defenseByLesson,
+      notesByLesson,
+      lastLessonId: local.lastLessonId || cloud.lastLessonId,
+      updatedAt: latestTs,
+    };
+  }
+
+  writeJson(STORAGE_KEYS.progressMap, merged);
+  return merged;
+}
+
+export function importCloudCourses(cloudCourses: Course[]): void {
+  if (cloudCourses.length === 0) return;
+  const local = getCustomCourses();
+  const bySlug = new Map<string, Course>();
+  for (const item of [...cloudCourses, ...local]) {
+    if (!bySlug.has(item.slug)) {
+      bySlug.set(item.slug, item);
+    }
+  }
+  writeJson(STORAGE_KEYS.customCourses, Array.from(bySlug.values()));
+}
+
 export function saveLessonNote(slug: string, lessonId: string, note: string): CourseProgress {
   const current = getCourseProgress(slug);
   return saveCourseProgress(slug, {
@@ -255,11 +352,21 @@ export async function sha256Hex(input: string): Promise<string> {
 export async function issueCourseCertificate(
   course: Course,
   learnerName: string,
-  averageScore: number
+  averageScore: number,
+  options?: {
+    assessmentMethod?: "checkpoints-plus-defense" | "checkpoints";
+    ownerUid?: string;
+  }
 ): Promise<IssuedCertificate> {
   const existing = getEarnedCertificates().find((c) => c.courseSlug === course.slug);
   const cleanName = learnerName.trim() || "Open Scholar";
-  if (existing && existing.learnerName === cleanName && existing.averageScore >= averageScore) {
+  if (
+    existing &&
+    existing.learnerName === cleanName &&
+    existing.averageScore >= averageScore &&
+    (!options?.assessmentMethod ||
+      existing.assessmentMethod === options.assessmentMethod)
+  ) {
     return existing;
   }
 
@@ -287,6 +394,8 @@ export async function issueCourseCertificate(
     totalHours: course.durationHours,
     skills: course.skills.slice(0, 5),
     verifyPath: `/verify/${certId}`,
+    assessmentMethod: options?.assessmentMethod ?? "checkpoints",
+    ...(options?.ownerUid ? { ownerUid: options.ownerUid } : {}),
   };
 
   const next = [cert, ...getEarnedCertificates().filter((c) => c.courseSlug !== course.slug)];

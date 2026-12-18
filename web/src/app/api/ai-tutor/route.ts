@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { ChapterTimestamp, QuizQuestion } from "@/lib/types";
+import type { ChapterTimestamp, QuizQuestion, TranscriptSegment } from "@/lib/types";
 
 interface TutorRequestBody {
   courseTitle?: string;
@@ -7,6 +7,7 @@ interface TutorRequestBody {
   lessonSummary?: string;
   chapters?: ChapterTimestamp[];
   quiz?: QuizQuestion[];
+  transcriptSegments?: TranscriptSegment[];
   message?: string;
   history?: { role: "user" | "assistant"; content: string }[];
 }
@@ -93,6 +94,23 @@ function buildGroundedReply(payload: TutorRequestBody): {
     };
   }
 
+  const transcriptSegments = payload.transcriptSegments ?? [];
+  const matchedTranscript = transcriptSegments.find((seg) =>
+    lower
+      .split(/\s+/)
+      .filter((w) => w.length >= 4)
+      .some((word) => seg.text.toLowerCase().includes(word))
+  );
+  if (matchedTranscript) {
+    return {
+      reply:
+        `Directly from the lecture transcript at **[${matchedTranscript.timeLabel}]** in **${lessonTitle}**:\n\n` +
+        `"${matchedTranscript.text}"\n\n` +
+        `Notice how this moment anchors the surrounding concept${chapters[0] ? ` (${chapters[0].label})` : ""}. Want a 1-question check on this exact segment?`,
+      citations: [matchedTranscript.timeLabel],
+    };
+  }
+
   if (quiz.length > 0) {
     const matchedQuiz = quiz.find((q) =>
       lower
@@ -139,12 +157,18 @@ export async function POST(req: Request) {
       .map((c) => `[${c.timeLabel}] ${c.label}: ${c.takeaway}`)
       .join("\n");
 
+    const transcriptText = (body.transcriptSegments ?? [])
+      .slice(0, 12)
+      .map((s) => `[${s.timeLabel}] ${s.text}`)
+      .join("\n");
+
     const systemPrompt = [
-      "You are the Veyskill AI Study Tutor inside an intentional Coursera-inspired YouTube learning studio.",
+      "You are the Veyskill AI Study Tutor inside an intentional structured YouTube learning studio.",
       `Active Course: ${body.courseTitle ?? "VEYSKILL Course"}`,
       `Active Lesson: ${body.lessonTitle ?? "Current Lecture"}`,
       body.lessonSummary ? `Lesson Summary: ${body.lessonSummary}` : "",
       chapterText ? `Verified Chapter Timestamps:\n${chapterText}` : "",
+      transcriptText ? `YouTube Lecture Transcript Excerpt:\n${transcriptText}` : "",
       "Respond concisely (under 140 words), cite relevant [MM:SS] timestamps when helpful, never invent fake URLs, and guide the learner Socratic-style.",
     ]
       .filter(Boolean)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Printer,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -26,9 +27,31 @@ interface VerifyCertClientProps {
 
 export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps) {
   const rev = useStorageRevision();
-  const checked = Boolean(initialCert) || rev >= 0;
-  const cert = initialCert ?? (rev >= 0 ? findCertificateById(certId) ?? null : null);
+  const [cloudCert, setCloudCert] = useState<IssuedCertificate | null>(initialCert);
+  const [cloudLookupDone, setCloudLookupDone] = useState<boolean>(Boolean(initialCert));
+  const localCert = rev >= 0 ? findCertificateById(certId) ?? null : null;
+  const cert = initialCert ?? cloudCert ?? localCert;
+  const checked = Boolean(cert) || (rev >= 0 && cloudLookupDone);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (initialCert || localCert) return;
+    let active = true;
+    fetch(`/api/certificates?certId=${encodeURIComponent(certId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; cert?: IssuedCertificate } | null) => {
+        if (active && data?.ok && data.cert) {
+          setCloudCert(data.cert);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setCloudLookupDone(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [certId, initialCert, localCert]);
 
   if (!cert && !checked) {
     return (
@@ -179,6 +202,12 @@ export function VerifyCertClient({ certId, initialCert }: VerifyCertClientProps)
                 Demonstrated Competencies
               </p>
               <div className="flex flex-wrap gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  {cert.assessmentMethod === "checkpoints-plus-defense"
+                    ? "Verified Quiz Checkpoints + AI Concept Defense"
+                    : "Verified Module Checkpoints & Curriculum Completion"}
+                </span>
                 {cert.skills.map((skill) => (
                   <span
                     key={skill}

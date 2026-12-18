@@ -1,0 +1,232 @@
+import type {
+  Course,
+  CreatorPartnerRequest,
+  IssuedCertificate,
+  TeamMemberProgress,
+  TeamPathway,
+  TranscriptSegment,
+} from "@/lib/types";
+
+const PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "veyskill-app";
+const API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
+
+interface FirestoreValue {
+  stringValue?: string;
+  integerValue?: string;
+  doubleValue?: number;
+  booleanValue?: boolean;
+  nullValue?: null;
+  arrayValue?: { values?: FirestoreValue[] };
+  mapValue?: { fields?: Record<string, FirestoreValue> };
+}
+
+interface FirestoreDocResponse {
+  name?: string;
+  fields?: Record<string, FirestoreValue>;
+}
+
+function toFsValue(val: unknown): FirestoreValue {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === "string") return { stringValue: val };
+  if (typeof val === "boolean") return { booleanValue: val };
+  if (typeof val === "number") {
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map((item) => toFsValue(item)) } };
+  }
+  if (typeof val === "object") {
+    const fields: Record<string, FirestoreValue> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) {
+        fields[k] = toFsValue(v);
+      }
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val) };
+}
+
+function fromFsValue(val?: FirestoreValue): unknown {
+  if (!val) return undefined;
+  if ("stringValue" in val) return val.stringValue;
+  if ("booleanValue" in val) return val.booleanValue;
+  if ("integerValue" in val) return Number(val.integerValue);
+  if ("doubleValue" in val) return val.doubleValue;
+  if ("nullValue" in val) return null;
+  if ("arrayValue" in val) {
+    return (val.arrayValue?.values ?? []).map((v) => fromFsValue(v));
+  }
+  if ("mapValue" in val) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val.mapValue?.fields ?? {})) {
+      out[k] = fromFsValue(v);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function docUrl(docPath: string): string {
+  const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    PROJECT_ID
+  )}/databases/(default)/documents/${docPath}`;
+  return API_KEY ? `${base}?key=${encodeURIComponent(API_KEY)}` : base;
+}
+
+async function getFsDoc<T>(docPath: string): Promise<T | null> {
+  if (!PROJECT_ID) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    const res = await fetch(docUrl(docPath), {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const json = (await res.json()) as FirestoreDocResponse;
+    if (!json.fields) return null;
+    const obj: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(json.fields)) {
+      obj[k] = fromFsValue(v);
+    }
+    return obj as T;
+  } catch {
+    return null;
+  }
+}
+
+async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise<boolean> {
+  if (!PROJECT_ID) return false;
+  try {
+    const fields: Record<string, FirestoreValue> = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined) fields[k] = toFsValue(v);
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    const res = await fetch(docUrl(docPath), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields }),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function listFsCollection<T>(colPath: string): Promise<T[]> {
+  if (!PROJECT_ID) return [];
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    const res = await fetch(docUrl(colPath), {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const json = (await res.json()) as { documents?: FirestoreDocResponse[] };
+    return (json.documents ?? []).map((doc) => {
+      const obj: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(doc.fields ?? {})) {
+        obj[k] = fromFsValue(v);
+      }
+      return obj as T;
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function getCloudCertificate(certId: string): Promise<IssuedCertificate | null> {
+  return getFsDoc<IssuedCertificate>(`certificates/${encodeURIComponent(certId)}`);
+}
+
+export async function saveCloudCertificate(cert: IssuedCertificate): Promise<boolean> {
+  return setFsDoc(
+    `certificates/${encodeURIComponent(cert.certId)}`,
+    cert as unknown as Record<string, unknown>
+  );
+}
+
+export async function getCloudCourse(slug: string): Promise<Course | null> {
+  return getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`);
+}
+
+export async function saveCloudCourse(course: Course): Promise<boolean> {
+  return setFsDoc(
+    `courses/${encodeURIComponent(course.slug)}`,
+    course as unknown as Record<string, unknown>
+  );
+}
+
+export interface CachedSyllabusPayload {
+  sourceId: string;
+  transcriptSegments?: TranscriptSegment[];
+  course: Course;
+  importType: "playlist" | "long-video-playlist" | "single-video";
+  episodeCount: number;
+  moduleCount: number;
+  updatedAt: string;
+}
+
+export async function getCachedCourseImport(
+  cacheKey: string
+): Promise<CachedSyllabusPayload | null> {
+  return getFsDoc<CachedSyllabusPayload>(`course_cache/${encodeURIComponent(cacheKey)}`);
+}
+
+export async function saveCachedCourseImport(
+  cacheKey: string,
+  payload: CachedSyllabusPayload
+): Promise<boolean> {
+  return setFsDoc(
+    `course_cache/${encodeURIComponent(cacheKey)}`,
+    payload as unknown as Record<string, unknown>
+  );
+}
+
+export async function getCloudTeamPathway(teamId: string): Promise<TeamPathway | null> {
+  return getFsDoc<TeamPathway>(`team_paths/${encodeURIComponent(teamId)}`);
+}
+
+export async function saveCloudTeamPathway(team: TeamPathway): Promise<boolean> {
+  return setFsDoc(
+    `team_paths/${encodeURIComponent(team.teamId)}`,
+    team as unknown as Record<string, unknown>
+  );
+}
+
+export async function listCloudTeamMembers(teamId: string): Promise<TeamMemberProgress[]> {
+  return listFsCollection<TeamMemberProgress>(
+    `team_paths/${encodeURIComponent(teamId)}/members`
+  );
+}
+
+export async function saveCloudTeamMember(
+  teamId: string,
+  member: TeamMemberProgress
+): Promise<boolean> {
+  return setFsDoc(
+    `team_paths/${encodeURIComponent(teamId)}/members/${encodeURIComponent(member.memberId)}`,
+    member as unknown as Record<string, unknown>
+  );
+}
+
+export async function saveCloudCreatorRequest(req: CreatorPartnerRequest): Promise<boolean> {
+  return setFsDoc(
+    `creator_requests/${encodeURIComponent(req.ticketId)}`,
+    req as unknown as Record<string, unknown>
+  );
+}
+
+export async function listCloudCreatorRequests(): Promise<CreatorPartnerRequest[]> {
+  return listFsCollection<CreatorPartnerRequest>("creator_requests");
+}

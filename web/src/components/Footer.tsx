@@ -80,6 +80,11 @@ export function Footer() {
               </Link>
             </li>
             <li>
+              <Link href="/creators" className="hover:text-[#4F46E5] transition-colors">
+                Creator Partner Portal
+              </Link>
+            </li>
+            <li>
               <Link
                 href="/verify/VEY-2027-DL01-KARPATHY"
                 className="hover:text-[#4F46E5] transition-colors"

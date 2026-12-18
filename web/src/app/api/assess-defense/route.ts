@@ -1,0 +1,200 @@
+import { NextResponse } from "next/server";
+import type { ChapterTimestamp, ConceptDefenseRecord, TranscriptSegment } from "@/lib/types";
+import { extractTranscriptKeyConcepts } from "@/lib/youtubeTranscript";
+
+interface AssessDefenseRequest {
+  courseTitle?: string;
+  lessonTitle?: string;
+  lessonSummary?: string;
+  skills?: string[];
+  chapters?: ChapterTimestamp[];
+  transcriptSegments?: TranscriptSegment[];
+  prompt?: string;
+  responseText?: string;
+}
+
+const STOP = new Set([
+  "about", "after", "these", "those", "which", "where", "there", "their", "while",
+  "through", "using", "before", "build", "lesson", "module", "course", "system",
+  "architecture", "video", "youtube", "explain", "would", "could", "should",
+  "because", "within", "without", "first", "second", "third", "core", "concepts",
+]);
+
+function extractTargetVocabulary(payload: AssessDefenseRequest): string[] {
+  const pool = new Set<string>();
+
+  for (const skill of payload.skills ?? []) {
+    for (const tok of skill.toLowerCase().split(/[^a-z0-9]+/)) {
+      if (tok.length >= 4 && !STOP.has(tok)) pool.add(tok);
+    }
+  }
+  for (const ch of payload.chapters ?? []) {
+    for (const tok of `${ch.label} ${ch.takeaway}`.toLowerCase().split(/[^a-z0-9]+/)) {
+      if (tok.length >= 4 && !STOP.has(tok)) pool.add(tok);
+    }
+  }
+  for (const tok of (payload.lessonSummary ?? "").toLowerCase().split(/[^a-z0-9]+/)) {
+    if (tok.length >= 4 && !STOP.has(tok)) pool.add(tok);
+  }
+  for (const concept of extractTranscriptKeyConcepts(
+    payload.transcriptSegments ?? [],
+    payload.lessonTitle ?? "",
+    6
+  )) {
+    pool.add(concept.toLowerCase());
+  }
+
+  return Array.from(pool).slice(0, 14);
+}
+
+function deterministicEvaluate(payload: AssessDefenseRequest): ConceptDefenseRecord {
+  const rawResponse = (payload.responseText ?? "").trim();
+  const normalized = rawResponse.toLowerCase();
+  const words = normalized.split(/\s+/).filter(Boolean);
+  const targetVocab = extractTargetVocabulary(payload);
+
+  const matchedConcepts = targetVocab.filter((concept) => {
+    const stem = concept.slice(0, Math.max(4, concept.length - 1));
+    return normalized.includes(concept) || normalized.includes(stem);
+  });
+
+  if (words.length < 6 || rawResponse.length < 24) {
+    const sampleConcepts = targetVocab.slice(0, 3).join(", ") || "core mechanism and boundary trade-offs";
+    return {
+      prompt:
+        payload.prompt ||
+        `Explain in your own words how "${payload.lessonTitle ?? "this lesson"}" works and when it breaks.`,
+      responseText: rawResponse,
+      score: 38,
+      passed: false,
+      matchedConcepts,
+      feedback: `Your defense needs more technical substance (write at least 1–2 concrete sentences). Try explaining the mechanism behind ${sampleConcepts} and what fails on edge cases.`,
+      evaluatedAt: new Date().toISOString(),
+    };
+  }
+
+  const hasReasoning =
+    /\b(because|so that|therefore|which means|prevents|avoids|when|if|instead|tradeoff|trade-off|scale|verify|edge|without|before|after)\b/i.test(
+      rawResponse
+    );
+  const lengthPts = words.length >= 22 ? 28 : words.length >= 12 ? 22 : 14;
+  const conceptRatio =
+    targetVocab.length > 0 ? matchedConcepts.length / Math.min(4, targetVocab.length) : 0.7;
+  const conceptPts = Math.min(48, Math.round(conceptRatio * 46));
+  const reasoningPts = hasReasoning ? 20 : 10;
+
+  const score = Math.min(98, Math.max(42, lengthPts + conceptPts + reasoningPts));
+  const passed = score >= 70;
+  const displayMatched = matchedConcepts.slice(0, 5);
+  const missingHint = targetVocab.find((c) => !matchedConcepts.includes(c));
+
+  const feedback = passed
+    ? `Solid defense (${score}%). You accurately synthesized ${
+        displayMatched.length > 0 ? displayMatched.join(", ") : "the lesson mechanics"
+      }${hasReasoning ? " with clear causal reasoning" : ""}.`
+    : `Close (${score}%). Expand slightly on how causal steps interact${
+        missingHint ? ` — especially touching on "${missingHint}"` : ""
+      } — to pass the 70% Concept Defense bar.`;
+
+  return {
+    prompt:
+      payload.prompt ||
+      `Explain in your own words how "${payload.lessonTitle ?? "this lesson"}" works and why boundary verification matters.`,
+    responseText: rawResponse,
+    score,
+    passed,
+    matchedConcepts: displayMatched,
+    feedback,
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json()) as AssessDefenseRequest;
+    const responseText = (body.responseText ?? "").trim();
+
+    if (!responseText) {
+      return NextResponse.json(
+        { ok: false, error: "Please write your Concept Defense explanation before submitting." },
+        { status: 400 }
+      );
+    }
+
+    const transcriptExcerpt = (body.transcriptSegments ?? [])
+      .slice(0, 10)
+      .map((s) => `[${s.timeLabel}] ${s.text}`)
+      .join("\n");
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (geminiKey && responseText.length >= 20) {
+      try {
+        const prompt = `Evaluate this learner's Concept Defense written explanation concisely and strictly.
+Course: ${body.courseTitle ?? "Veyskill Course"}
+Lesson: ${body.lessonTitle ?? "Lesson"}
+Summary: ${body.lessonSummary ?? ""}
+Chapters: ${(body.chapters ?? []).map((c) => `${c.timeLabel} ${c.label}: ${c.takeaway}`).join(" | ")}
+${transcriptExcerpt ? `Transcript Excerpt:\n${transcriptExcerpt}` : ""}
+Learner Explanation: """${responseText}"""
+
+Respond strictly in JSON: {"score": number 0-100, "passed": boolean (true if >=70), "matchedConcepts": string[], "feedback": string (2 sentences max)}.`;
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: "application/json" },
+            }),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: { content?: { parts?: { text?: string }[] } }[];
+          };
+          const rawJson = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (rawJson) {
+            const parsed = JSON.parse(rawJson) as {
+              score?: number;
+              passed?: boolean;
+              matchedConcepts?: string[];
+              feedback?: string;
+            };
+            if (typeof parsed.score === "number" && parsed.feedback) {
+              const score = Math.max(0, Math.min(100, Math.round(parsed.score)));
+              const record: ConceptDefenseRecord = {
+                prompt:
+                  body.prompt ||
+                  `Explain in your own words how "${body.lessonTitle ?? "this lesson"}" works.`,
+                responseText,
+                score,
+                passed: parsed.passed ?? score >= 70,
+                matchedConcepts: Array.isArray(parsed.matchedConcepts)
+                  ? parsed.matchedConcepts.slice(0, 5)
+                  : [],
+                feedback: parsed.feedback,
+                evaluatedAt: new Date().toISOString(),
+              };
+              return NextResponse.json({ ok: true, mode: "gemini-defense", record });
+            }
+          }
+        }
+      } catch {
+        // Fall through cleanly to deterministic rubric evaluation
+      }
+    }
+
+    const record = deterministicEvaluate(body);
+    return NextResponse.json({ ok: true, mode: "rubric-defense", record });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Defense evaluation failed",
+      },
+      { status: 500 }
+    );
+  }
+}

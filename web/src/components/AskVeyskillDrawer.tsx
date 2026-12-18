@@ -3,7 +3,12 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Clock, Send, X } from "lucide-react";
 import { VeyskillAiPrismIcon } from "@/components/VeyskillIcons";
-import type { ChapterTimestamp, QuizQuestion, TutorMessage } from "@/lib/types";
+import type {
+  ChapterTimestamp,
+  QuizQuestion,
+  TranscriptSegment,
+  TutorMessage,
+} from "@/lib/types";
 
 interface AskVeyskillDrawerProps {
   courseTitle: string;
@@ -11,6 +16,7 @@ interface AskVeyskillDrawerProps {
   lessonSummary: string;
   chapters: ChapterTimestamp[];
   quiz: QuizQuestion[];
+  transcriptSegments?: TranscriptSegment[];
   mode?: "panel" | "drawer";
   isOpen?: boolean;
   onClose?: () => void;
@@ -31,6 +37,7 @@ export function AskVeyskillDrawer({
   lessonSummary,
   chapters,
   quiz,
+  transcriptSegments,
   mode = "panel",
   isOpen = true,
   onClose,
@@ -85,6 +92,7 @@ export function AskVeyskillDrawer({
           lessonSummary,
           chapters,
           quiz,
+          transcriptSegments,
           message: trimmed,
           history: nextHistory.map((m) => ({ role: m.role, content: m.content })),
         }),

@@ -1,0 +1,24 @@
+{
+  "rules": {
+    "live_presence": {
+      "$courseSlug": {
+        ".read": true,
+        "$sessionId": {
+          ".write": "newData.hasChildren(['updatedAt']) || !newData.exists()"
+        }
+      }
+    },
+    "course_metrics": {
+      "$courseSlug": {
+        ".read": true,
+        ".write": "newData.child('views').isNumber() || !newData.exists()"
+      }
+    },
+    "team_activity": {
+      "$teamId": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}

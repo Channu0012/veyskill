@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, CheckCircle2, Layers, Users } from "lucide-react";
+import { CURATED_COURSES } from "@/data/courses";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ScrollReveal, SpotlightTiltCard } from "@/components/MotionPrimitives";
@@ -61,10 +63,21 @@ function renderPillarIcon(kind: (typeof REVENUE_PILLARS)[number]["kind"]) {
 }
 
 export default function BusinessMonetizationPage() {
+  const router = useRouter();
   const [seats, setSeats] = useState<number>(50);
   const [companyEmail, setCompanyEmail] = useState("");
   const [teamNote, setTeamNote] = useState("");
   const [pilotRequested, setPilotRequested] = useState(false);
+
+  const [teamName, setTeamName] = useState("");
+  const [leadName, setLeadName] = useState("");
+  const [orgDomain, setOrgDomain] = useState("");
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>([
+    CURATED_COURSES[0]?.slug ?? "deep-learning-llms-zero-to-hero",
+    CURATED_COURSES[1]?.slug ?? "system-design-distributed",
+  ]);
+  const [creatingTeam, setCreatingTeam] = useState(false);
+  const [teamError, setTeamError] = useState<string | null>(null);
 
   const legacyCostPerYear = seats * 399;
   const veyskillCostPerYear = seats * 18 * 12;
@@ -75,6 +88,61 @@ export default function BusinessMonetizationPage() {
     e.preventDefault();
     if (!companyEmail.trim()) return;
     setPilotRequested(true);
+  };
+
+  const toggleCourseSlug = (slug: string) => {
+    setSelectedSlugs((prev) =>
+      prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug].slice(0, 6)
+    );
+  };
+
+  const handlePublishTeamWorkspace = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!teamName.trim() || creatingTeam) return;
+    setCreatingTeam(true);
+    setTeamError(null);
+    try {
+      const res = await fetch("/api/teams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teamName: teamName.trim(),
+          leadName: leadName.trim() || "Engineering Lead",
+          organizationDomain: orgDomain.trim(),
+          courseSlugs: selectedSlugs,
+          targetScore: 80,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        team?: { teamId: string; [key: string]: unknown };
+        initialMember?: { [key: string]: unknown };
+        workspaceUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.team || !data.workspaceUrl) {
+        setTeamError(data.error || "Unable to create shareable workspace.");
+        return;
+      }
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem("veyskill_teams_v1");
+          const map = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+          map[data.team.teamId] = {
+            team: data.team,
+            members: data.initialMember ? [data.initialMember] : [],
+          };
+          window.localStorage.setItem("veyskill_teams_v1", JSON.stringify(map));
+        } catch {
+          // Ignore storage error
+        }
+      }
+      router.push(data.workspaceUrl);
+    } catch {
+      setTeamError("Network error while creating workspace.");
+    } finally {
+      setCreatingTeam(false);
+    }
   };
 
   return (
@@ -410,6 +478,130 @@ export default function BusinessMonetizationPage() {
                 </form>
               )}
             </div>
+          </div>
+        </section>
+
+        {/* Interactive Assignable Team Pathway Workspace Builder */}
+        <section id="workspace-builder" className="py-14 bg-white border-t border-slate-100">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5 space-y-4">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0D9488]">
+                <Layers className="w-4 h-4" />
+                Live Assignable Workspaces
+              </div>
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
+                Launch A Shareable Team Onboarding Pathway
+              </h2>
+              <p className="text-sm text-[#526071] leading-relaxed">
+                Bundle curated engineering and design tracks into a single live team URL stored in
+                Cloud Firestore. Share the link with engineers so everyone syncs assessment
+                scores and verified completion badges on one board.
+              </p>
+              <p className="text-xs text-slate-500">
+                Includes automated 20% YouTube Educator attribution split across assigned tracks.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handlePublishTeamWorkspace}
+              data-testid="team-workspace-builder"
+              className="lg:col-span-7 rounded-3xl border border-slate-200 bg-[#F9FAFB] p-6 sm:p-7 space-y-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-1">
+                  <label
+                    htmlFor="team-name-input"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Team Name
+                  </label>
+                  <input
+                    id="team-name-input"
+                    type="text"
+                    required
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    placeholder="Core AI Platform"
+                    className="w-full h-10 px-3.5 rounded-full border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#4F46E5]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="lead-name-input"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Team Lead
+                  </label>
+                  <input
+                    id="lead-name-input"
+                    type="text"
+                    value={leadName}
+                    onChange={(e) => setLeadName(e.target.value)}
+                    placeholder="Alex Rivera"
+                    className="w-full h-10 px-3.5 rounded-full border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#4F46E5]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="org-domain-input"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Company Domain
+                  </label>
+                  <input
+                    id="org-domain-input"
+                    type="text"
+                    value={orgDomain}
+                    onChange={(e) => setOrgDomain(e.target.value)}
+                    placeholder="acme.dev"
+                    className="w-full h-10 px-3.5 rounded-full border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#4F46E5]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Assign Verified Courses ({selectedSlugs.length} selected)
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {CURATED_COURSES.slice(0, 6).map((course) => {
+                    const picked = selectedSlugs.includes(course.slug);
+                    return (
+                      <button
+                        key={course.slug}
+                        type="button"
+                        onClick={() => toggleCourseSlug(course.slug)}
+                        className={`text-left px-3.5 py-2.5 rounded-2xl border text-xs transition-colors cursor-pointer ${
+                          picked
+                            ? "border-[#4F46E5] bg-indigo-50/70 text-[#0B1220] font-semibold"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                        }`}
+                      >
+                        <p className="truncate">{course.title}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {course.instructor} · {course.durationHours}h
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {teamError && (
+                <p className="text-xs font-semibold text-rose-600">{teamError}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={creatingTeam || !teamName.trim()}
+                data-testid="publish-team-workspace"
+                className="btn-press w-full h-11 rounded-full bg-[#4F46E5] hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+              >
+                {creatingTeam
+                  ? "Publishing Live Team Workspace..."
+                  : "Publish Shareable Team Pathway →"}
+              </button>
+            </form>
           </div>
         </section>
       </main>
