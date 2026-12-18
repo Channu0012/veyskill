@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { useVeyskillAuth } from "@/components/AuthProvider";
+import { useVeyskillAuth } from "@/lib/authContext";
 import {
   computeCourseCompletion,
   getAllAvailableCourses,

@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/source-sans-3";
 import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/jetbrains-mono";
-import { NavigationProgressBar } from "@/components/NavigationProgressBar";
-import { CookieConsentBanner } from "@/components/CookieConsentBanner";
-import { AuthProvider } from "@/components/AuthProvider";
+import RootClientShell from "@/components/RootClientShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,17 +19,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html lang="en" className="h-full antialiased bg-white">
       <body className="min-h-full flex flex-col bg-white text-[#0B1220] selection:bg-indigo-100 selection:text-indigo-950">
-        <AuthProvider>
-          <Suspense fallback={null}>
-            <NavigationProgressBar />
-          </Suspense>
-          {children}
-          <CookieConsentBanner />
-        </AuthProvider>
+        <RootClientShell>{children}</RootClientShell>
       </body>
     </html>
   );

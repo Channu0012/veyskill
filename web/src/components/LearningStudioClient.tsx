@@ -21,7 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { AskVeyskillDrawer } from "@/components/AskVeyskillDrawer";
-import { useVeyskillAuth } from "@/components/AuthProvider";
+import { useVeyskillAuth } from "@/lib/authContext";
 import { CreatorAttributionCard } from "@/components/CreatorAttributionCard";
 import { VeyskillYouTubePlayer } from "@/components/VeyskillYouTubePlayer";
 import {

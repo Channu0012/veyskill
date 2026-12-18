@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const webRoot = path.resolve(import.meta.dirname, "..");
+const rawWebRoot = path.resolve(import.meta.dirname, "..");
+const webRoot = realpathSync.native ? realpathSync.native(rawWebRoot) : realpathSync(rawWebRoot);
+process.chdir(webRoot);
 const [subcommand = "dev", ...restArgs] = process.argv.slice(2);
 
 const hasHostFlag =
@@ -48,6 +50,14 @@ const child = spawn(process.execPath, args, {
   env,
   stdio: "inherit",
 });
+
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    if (!child.killed) {
+      child.kill(sig);
+    }
+  });
+}
 
 child.on("exit", (code, signal) => {
   if (signal) {

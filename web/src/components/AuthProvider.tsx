@@ -1,16 +1,14 @@
 "use client";
 
 import React, {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
 } from "react";
 import Link from "next/link";
 import { X, ShieldCheck, Cloud, Sparkles, CheckCircle2, AlertCircle, Mail } from "lucide-react";
-import { initFirebaseAnalytics } from "@/lib/firebase";
+import { AuthContext } from "@/lib/authContext";
 import {
   fetchUserBundleFromCloud,
   syncUserBundleToCloud,
@@ -25,40 +23,6 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import type { VeyskillUser } from "@/lib/types";
-
-interface AuthContextValue {
-  user: VeyskillUser | null;
-  authLoading: boolean;
-  cloudSyncing: boolean;
-  authModalOpen: boolean;
-  authError: string | null;
-  openAuthModal: () => void;
-  closeAuthModal: () => void;
-  signInWithGoogle: (returnTo?: string) => void;
-  applyAuthenticatedUser: (user: VeyskillUser) => Promise<void>;
-  signOut: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
-
-export function useVeyskillAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    return {
-      user: null,
-      authLoading: false,
-      cloudSyncing: false,
-      authModalOpen: false,
-      authError: null,
-      openAuthModal: () => {},
-      closeAuthModal: () => {},
-      signInWithGoogle: () => {},
-      applyAuthenticatedUser: async () => {},
-      signOut: async () => {},
-    };
-  }
-  return ctx;
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<VeyskillUser | null>(null);
@@ -103,7 +67,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
 
     async function bootstrapSession() {
-      initFirebaseAnalytics().catch(() => {});
+      import("@/lib/firebase")
+        .then(({ initFirebaseAnalytics }) => initFirebaseAnalytics())
+        .catch(() => {});
 
       const url = new URL(window.location.href);
       const code = url.searchParams.get("code");

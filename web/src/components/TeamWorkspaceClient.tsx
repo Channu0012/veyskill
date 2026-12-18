@@ -16,7 +16,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
-import { useVeyskillAuth } from "@/components/AuthProvider";
+import { useVeyskillAuth } from "@/lib/authContext";
 import { resolveCreatorAttribution } from "@/data/creators";
 import { CURATED_COURSES } from "@/data/courses";
 import {

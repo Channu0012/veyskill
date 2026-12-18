@@ -19,7 +19,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { VeyskillLogo } from "@/components/VeyskillLogo";
-import { useVeyskillAuth } from "@/components/AuthProvider";
+import { useVeyskillAuth } from "@/lib/authContext";
 import type { VeyskillUser } from "@/lib/types";
 
 interface AuthPageClientProps {
