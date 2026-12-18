@@ -98,6 +98,37 @@ export function resolveCreatorAttribution(
   course: Course,
   lesson?: Lesson
 ): CreatorProfile {
+  if (lesson?.authorName) {
+    const cleanLessonAuthor = lesson.authorName.trim();
+    const matchedFeatured = FEATURED_CREATORS.find(
+      (c) =>
+        cleanLessonAuthor.toLowerCase().includes(c.name.split(" ")[0].toLowerCase()) ||
+        (lesson.authorUrl ?? "").toLowerCase().includes(c.handleLabel.replace("@", "").toLowerCase())
+    );
+    if (matchedFeatured) return matchedFeatured;
+
+    const words = cleanLessonAuthor.split(/\s+/).filter(Boolean);
+    const initials =
+      words.length >= 2
+        ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+        : cleanLessonAuthor.slice(0, 2).toUpperCase();
+
+    return {
+      id: `creator-${lesson.id}`,
+      name: cleanLessonAuthor,
+      handleLabel:
+        lesson.authorUrl && lesson.authorUrl.includes("@")
+          ? `@${lesson.authorUrl.split("@")[1]}`
+          : "YouTube Educator",
+      channelUrl: lesson.authorUrl || `https://www.youtube.com/watch?v=${lesson.youtubeId}`,
+      avatarUrl: lesson.authorAvatarUrl || course.creatorAvatarUrl,
+      specialty: course.categoryLabel,
+      bio: `Original public video by ${cleanLessonAuthor}, embedded directly from YouTube's official player with full channel attribution.`,
+      accentColor: "#0EA597",
+      initials,
+    };
+  }
+
   const videoId = lesson?.youtubeId ?? course.primaryYoutubeId;
   const lessonTitleLower = (lesson?.title ?? "").toLowerCase();
 

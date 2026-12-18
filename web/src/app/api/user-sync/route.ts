@@ -1,26 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionUser } from "@/lib/authSession";
 import {
+  computeDateKey,
+  computeUserXpFromProgress,
+  evaluateStreakTransition,
+  readLocalRankings,
+  writeLocalRanking,
+} from "@/lib/ranking";
+import {
+  getCloudRanking,
   getCloudUserState,
+  listCloudRankings,
+  saveCloudRanking,
   saveCloudUserState,
   type CloudUserState,
 } from "@/lib/serverFirestoreRest";
-import type { Course, CourseProgress } from "@/lib/types";
+import { sortAndComputeStandings } from "@/lib/ranking";
+import type { Course, CourseProgress, StudentRankingEntry } from "@/lib/types";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const user = await getServerSessionUser();
   if (!user) {
     return NextResponse.json(
-      { ok: false, error: "Google Cloud OAuth session required." },
+      { ok: false, error: "Sign in to sync learning progress across devices." },
       { status: 401 }
     );
   }
 
-  const state = await getCloudUserState(user.uid);
+  const [state, ranking] = await Promise.all([
+    getCloudUserState(user.uid),
+    getCloudRanking(user.uid),
+  ]);
+
+  const hostname = request.nextUrl.hostname;
+  const allRankings = await listCloudRankings();
+  const merged = allRankings.length > 0 ? allRankings : readLocalRankings(hostname);
+  const standings = sortAndComputeStandings(merged, user.uid);
+
   return NextResponse.json({
     ok: true,
     progressMap: state?.progressMap ?? {},
     customCourses: Array.isArray(state?.customCourses) ? state.customCourses : [],
+    streakState: state?.streakState ?? null,
+    anonymousRank: Boolean(state?.anonymousRank ?? ranking?.anonymousRank),
+    standings: {
+      myRank: standings.myRank,
+      totalLearners: standings.totalLearners,
+      percentile: standings.percentile,
+      xpToNextRank: standings.xpToNextRank,
+      myEntry: standings.myEntry,
+    },
   });
 }
 
@@ -28,7 +57,7 @@ export async function POST(request: NextRequest) {
   const user = await getServerSessionUser();
   if (!user) {
     return NextResponse.json(
-      { ok: false, error: "Google Cloud OAuth session required." },
+      { ok: false, error: "Sign in to sync learning progress across devices." },
       { status: 401 }
     );
   }
@@ -37,22 +66,121 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       progressMap?: Record<string, CourseProgress>;
       customCourses?: Course[];
+      certificatesCount?: number;
+      tzOffsetMinutes?: number;
+      anonymousRank?: boolean;
     };
+
+    const hostname = request.nextUrl.hostname;
+    const prevState = await getCloudUserState(user.uid);
+    const prevRank = await getCloudRanking(user.uid);
+
+    const nextProgressMap: Record<string, CourseProgress> =
+      body.progressMap && typeof body.progressMap === "object" ? body.progressMap : {};
+    const nextCourses = Array.isArray(body.customCourses)
+      ? body.customCourses.slice(0, 40)
+      : [];
+
+    const prevCertCount = prevRank?.certificatesCount ?? 0;
+    const incomingCertCount =
+      typeof body.certificatesCount === "number"
+        ? Math.max(prevCertCount, Math.round(body.certificatesCount))
+        : prevCertCount;
+
+    const prevXpSnapshot = computeUserXpFromProgress(
+      prevState?.progressMap ?? {},
+      prevCertCount,
+      prevState?.streakState?.currentDays ?? 0
+    );
+    const rawNewSnapshot = computeUserXpFromProgress(
+      nextProgressMap,
+      incomingCertCount,
+      0
+    );
+
+    const hasNewActivity =
+      rawNewSnapshot.completedLessons > prevXpSnapshot.completedLessons ||
+      rawNewSnapshot.passedQuizzes > prevXpSnapshot.passedQuizzes ||
+      rawNewSnapshot.defensesPassed > prevXpSnapshot.defensesPassed ||
+      incomingCertCount > prevCertCount;
+
+    const todayKey = computeDateKey(body.tzOffsetMinutes);
+    const nextStreak = evaluateStreakTransition(
+      prevState?.streakState,
+      hasNewActivity,
+      todayKey
+    );
+
+    const finalXpSnapshot = computeUserXpFromProgress(
+      nextProgressMap,
+      incomingCertCount,
+      nextStreak.currentDays
+    );
+
+    const anonymousRank =
+      typeof body.anonymousRank === "boolean"
+        ? body.anonymousRank
+        : Boolean(prevState?.anonymousRank ?? prevRank?.anonymousRank);
+
+    const nowIso = new Date().toISOString();
 
     const payload: CloudUserState = {
       uid: user.uid,
       email: user.email,
       displayName: user.displayName,
-      progressMap:
-        body.progressMap && typeof body.progressMap === "object" ? body.progressMap : {},
-      customCourses: Array.isArray(body.customCourses)
-        ? body.customCourses.slice(0, 40)
-        : [],
-      updatedAt: new Date().toISOString(),
+      progressMap: nextProgressMap,
+      customCourses: nextCourses,
+      streakState: nextStreak,
+      xpTotal: finalXpSnapshot.totalXp,
+      anonymousRank,
+      updatedAt: nowIso,
     };
 
-    const persisted = await saveCloudUserState(payload);
-    return NextResponse.json({ ok: true, persisted });
+    const rankingEntry: StudentRankingEntry = {
+      uid: user.uid,
+      displayName: user.displayName,
+      photoUrl: user.photoUrl,
+      anonymousRank,
+      totalXp: finalXpSnapshot.totalXp,
+      completedLessons: finalXpSnapshot.completedLessons,
+      passedQuizzes: finalXpSnapshot.passedQuizzes,
+      defensesPassed: finalXpSnapshot.defensesPassed,
+      certificatesCount: finalXpSnapshot.certificatesCount,
+      currentStreakDays: nextStreak.currentDays,
+      longestStreakDays: nextStreak.longestDays,
+      lastActiveDate: nextStreak.lastActiveDate,
+      updatedAt: nowIso,
+    };
+
+    const [persistedUser, persistedRank] = await Promise.all([
+      saveCloudUserState(payload),
+      saveCloudRanking(rankingEntry),
+    ]);
+
+    if (!persistedRank) {
+      writeLocalRanking(rankingEntry, hostname);
+    }
+
+    const cloudRankings = await listCloudRankings();
+    const pool = cloudRankings.length > 0 ? cloudRankings : readLocalRankings(hostname);
+    if (!pool.some((r) => r.uid === rankingEntry.uid)) {
+      pool.push(rankingEntry);
+    }
+    const standings = sortAndComputeStandings(pool, user.uid);
+
+    return NextResponse.json({
+      ok: true,
+      persisted: persistedUser && persistedRank,
+      streakState: nextStreak,
+      anonymousRank,
+      ranking: standings.myEntry ?? rankingEntry,
+      standings: {
+        myRank: standings.myRank,
+        totalLearners: standings.totalLearners,
+        percentile: standings.percentile,
+        xpToNextRank: standings.xpToNextRank,
+      },
+    });
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to serialize user sync state." },

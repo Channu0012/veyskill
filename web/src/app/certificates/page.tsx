@@ -193,10 +193,10 @@ export default function CertificatesPage() {
           </section>
         )}
 
-        {/* Public Registry Samples */}
+        {/* Format Verification Examples */}
         <section className="space-y-4">
           <h2 className="font-display font-bold text-xl text-slate-900">
-            Live Public Registry Examples (Inspect Employer View)
+            Certificate Format Examples (Preview Employer View)
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {sampleList.map((cert) => (
@@ -207,7 +207,7 @@ export default function CertificatesPage() {
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                     <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                    <span>Public Sample Credential</span>
+                    <span>Verification Format Preview</span>
                   </div>
                   <h3 className="font-certificate font-bold text-lg text-slate-900">
                     {cert.courseTitle}

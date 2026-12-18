@@ -1,55 +1,112 @@
 "use client";
 
-import type { Course, CourseProgress, IssuedCertificate } from "@/lib/types";
+import type { StandingsSummary } from "@/lib/authContext";
+import type {
+  Course,
+  CourseProgress,
+  IssuedCertificate,
+  StreakState,
+  StudentRankingEntry,
+} from "@/lib/types";
 
 function safeSlugKey(input: string): string {
   return input.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
 }
 
-export async function fetchUserBundleFromCloud(): Promise<{
+export interface UserCloudBundle {
   progressMap: Record<string, CourseProgress>;
   customCourses: Course[];
-}> {
+  streakState: StreakState | null;
+  anonymousRank: boolean;
+  standings: StandingsSummary | null;
+}
+
+export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 3000);
     const res = await fetch("/api/user-sync", {
       signal: controller.signal,
       cache: "no-store",
     });
     clearTimeout(timer);
-    if (!res.ok) return { progressMap: {}, customCourses: [] };
+    if (!res.ok) {
+      return {
+        progressMap: {},
+        customCourses: [],
+        streakState: null,
+        anonymousRank: false,
+        standings: null,
+      };
+    }
     const data = (await res.json()) as {
       ok?: boolean;
       progressMap?: Record<string, CourseProgress>;
       customCourses?: Course[];
+      streakState?: StreakState | null;
+      anonymousRank?: boolean;
+      standings?: StandingsSummary | null;
     };
     return {
       progressMap: data.progressMap ?? {},
       customCourses: Array.isArray(data.customCourses) ? data.customCourses : [],
+      streakState: data.streakState ?? null,
+      anonymousRank: Boolean(data.anonymousRank),
+      standings: data.standings ?? null,
     };
   } catch {
-    return { progressMap: {}, customCourses: [] };
+    return {
+      progressMap: {},
+      customCourses: [],
+      streakState: null,
+      anonymousRank: false,
+      standings: null,
+    };
   }
 }
 
 export async function syncUserBundleToCloud(
   progressMap: Record<string, CourseProgress>,
-  customCourses: Course[]
-): Promise<boolean> {
+  customCourses: Course[],
+  certificatesCount = 0
+): Promise<{
+  ok: boolean;
+  streakState?: StreakState | null;
+  standings?: StandingsSummary | null;
+  ranking?: StudentRankingEntry | null;
+}> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const tzOffsetMinutes =
+      typeof Date !== "undefined" ? new Date().getTimezoneOffset() : 0;
     const res = await fetch("/api/user-sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ progressMap, customCourses }),
+      body: JSON.stringify({
+        progressMap,
+        customCourses,
+        certificatesCount,
+        tzOffsetMinutes,
+      }),
       signal: controller.signal,
     });
     clearTimeout(timer);
-    return res.ok;
+    if (!res.ok) return { ok: false };
+    const data = (await res.json()) as {
+      ok?: boolean;
+      streakState?: StreakState | null;
+      standings?: StandingsSummary | null;
+      ranking?: StudentRankingEntry | null;
+    };
+    return {
+      ok: Boolean(data.ok),
+      streakState: data.streakState ?? null,
+      standings: data.standings ?? null,
+      ranking: data.ranking ?? null,
+    };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
@@ -142,6 +199,65 @@ export function subscribeCoursePresence(
       }
     } catch {
       if (!disposed) onCountChange(1);
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    if (cleanupInner) {
+      cleanupInner();
+      cleanupInner = null;
+    }
+  };
+}
+
+export function subscribeLeaderboardLive(
+  onUpdate: (entries: StudentRankingEntry[]) => void
+): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  let disposed = false;
+  let cleanupInner: (() => void) | null = null;
+
+  void (async () => {
+    try {
+      const [{ getRealtimeDb }, { onValue, ref }] = await Promise.all([
+        import("@/lib/firebase"),
+        import("firebase/database"),
+      ]);
+
+      if (disposed) return;
+      const rtdb = getRealtimeDb();
+      if (!rtdb) return;
+
+      const boardRef = ref(rtdb, "leaderboard_live");
+      const unsubscribe = onValue(
+        boardRef,
+        (snapshot) => {
+          if (disposed) return;
+          const raw = snapshot.val() as Record<string, StudentRankingEntry> | null;
+          if (!raw) return;
+          const entries = Object.values(raw).filter(
+            (e) => Boolean(e?.uid) && typeof e.totalXp === "number"
+          );
+          if (entries.length > 0) {
+            onUpdate(entries);
+          }
+        },
+        () => {
+          // Non-blocking fallback handled by REST /api/rankings
+        }
+      );
+
+      cleanupInner = () => unsubscribe();
+      if (disposed) {
+        cleanupInner();
+        cleanupInner = null;
+      }
+    } catch {
+      // Ignore RTDB offline errors cleanly
     }
   })();
 

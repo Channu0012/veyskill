@@ -11,7 +11,13 @@
     "course_metrics": {
       "$courseSlug": {
         ".read": true,
-        ".write": "newData.child('views').isNumber() || !newData.exists()"
+        ".write": "newData.hasChildren(['updatedAt']) || !newData.exists()"
+      }
+    },
+    "leaderboard_live": {
+      ".read": true,
+      "$uid": {
+        ".write": "(newData.hasChildren(['uid', 'displayName', 'totalXp', 'currentStreakDays', 'updatedAt']) && newData.child('totalXp').isNumber() && newData.child('totalXp').val() >= 0 && newData.child('currentStreakDays').isNumber() && newData.child('currentStreakDays').val() >= 0) || !newData.exists()"
       }
     },
     "team_activity": {

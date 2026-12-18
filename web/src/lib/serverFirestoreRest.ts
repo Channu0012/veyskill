@@ -1,8 +1,11 @@
 import type {
   Course,
   CourseProgress,
+  CourseReview,
   CreatorPartnerRequest,
   IssuedCertificate,
+  StreakState,
+  StudentRankingEntry,
   TeamMemberProgress,
   TeamPathway,
   TranscriptSegment,
@@ -10,6 +13,10 @@ import type {
 
 const PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "veyskill-app";
 const API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
+const RTDB_BASE = (
+  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
+  `https://${PROJECT_ID}-default-rtdb.asia-southeast1.firebasedatabase.app`
+).replace(/\/+$/, "");
 
 interface FirestoreValue {
   stringValue?: string;
@@ -188,6 +195,10 @@ export async function getCloudCourse(slug: string): Promise<Course | null> {
   return getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`);
 }
 
+export async function listCloudCourses(): Promise<Course[]> {
+  return listFsCollection<Course>("courses");
+}
+
 export async function saveCloudCourse(course: Course): Promise<boolean> {
   return setFsDoc(
     `courses/${encodeURIComponent(course.slug)}`,
@@ -265,6 +276,9 @@ export interface CloudUserState {
   displayName: string;
   progressMap: Record<string, CourseProgress>;
   customCourses: Course[];
+  streakState?: StreakState;
+  xpTotal?: number;
+  anonymousRank?: boolean;
   updatedAt: string;
 }
 
@@ -276,6 +290,52 @@ export async function saveCloudUserState(state: CloudUserState): Promise<boolean
   return setFsDoc(
     `users/${encodeURIComponent(state.uid)}`,
     state as unknown as Record<string, unknown>
+  );
+}
+
+export async function listCloudRankings(): Promise<StudentRankingEntry[]> {
+  return listFsCollection<StudentRankingEntry>("rankings");
+}
+
+export async function getCloudRanking(uid: string): Promise<StudentRankingEntry | null> {
+  return getFsDoc<StudentRankingEntry>(`rankings/${encodeURIComponent(uid)}`);
+}
+
+export async function saveCloudRanking(entry: StudentRankingEntry): Promise<boolean> {
+  const savedFs = await setFsDoc(
+    `rankings/${encodeURIComponent(entry.uid)}`,
+    entry as unknown as Record<string, unknown>
+  );
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1600);
+    await fetch(`${RTDB_BASE}/leaderboard_live/${encodeURIComponent(entry.uid)}.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(entry),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+  } catch {
+    // Non-blocking real-time mirror
+  }
+
+  return savedFs;
+}
+
+export async function listCloudCourseReviews(slug: string): Promise<CourseReview[]> {
+  return listFsCollection<CourseReview>(`courses/${encodeURIComponent(slug)}/reviews`);
+}
+
+export async function saveCloudCourseReview(
+  slug: string,
+  review: CourseReview
+): Promise<boolean> {
+  return setFsDoc(
+    `courses/${encodeURIComponent(slug)}/reviews/${encodeURIComponent(review.uid)}`,
+    review as unknown as Record<string, unknown>
   );
 }
 

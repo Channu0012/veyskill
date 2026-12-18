@@ -1,18 +1,31 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { VeyskillUser } from "@/lib/types";
+import type { StreakState, StudentRankingEntry, VeyskillUser } from "@/lib/types";
+
+export interface StandingsSummary {
+  myRank: number | null;
+  totalLearners: number;
+  percentile: number | null;
+  xpToNextRank: number | null;
+  myEntry?: (StudentRankingEntry & { rank?: number; publicName?: string }) | null;
+}
 
 export interface AuthContextValue {
   user: VeyskillUser | null;
   authLoading: boolean;
   cloudSyncing: boolean;
+  streakState: StreakState | null;
+  standings: StandingsSummary | null;
+  anonymousRank: boolean;
   authModalOpen: boolean;
   authError: string | null;
   openAuthModal: () => void;
   closeAuthModal: () => void;
   signInWithGoogle: (returnTo?: string) => void;
   applyAuthenticatedUser: (user: VeyskillUser) => Promise<void>;
+  refreshAccountSync: () => Promise<void>;
+  toggleAnonymousRank: (nextAnonymous: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -25,12 +38,17 @@ export function useVeyskillAuth(): AuthContextValue {
       user: null,
       authLoading: false,
       cloudSyncing: false,
+      streakState: null,
+      standings: null,
+      anonymousRank: false,
       authModalOpen: false,
       authError: null,
       openAuthModal: () => {},
       closeAuthModal: () => {},
       signInWithGoogle: () => {},
       applyAuthenticatedUser: async () => {},
+      refreshAccountSync: async () => {},
+      toggleAnonymousRank: async () => {},
       signOut: async () => {},
     };
   }

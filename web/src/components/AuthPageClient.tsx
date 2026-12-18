@@ -210,17 +210,17 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                   <div className="space-y-1.5">
                     <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-[#0B1220]">
                       {mode === "signup"
-                        ? "Create your Veyskill account"
+                        ? "Create your account"
                         : mode === "recovery"
-                        ? "Account access help"
-                        : "Welcome back to Veyskill"}
+                        ? "Reset or find sign-in access"
+                        : "Sign in to Veyskill"}
                     </h1>
                     <p className="text-sm text-slate-600">
                       {mode === "signup"
-                        ? "Sync structured playlists, concept defenses, and SHA-256 credentials across every device."
+                        ? "Keep your courses, study streak, rank, and certificates together across all devices."
                         : mode === "recovery"
-                        ? "Verify how your account signs in or restore Google access."
-                        : "Pick up right where you paused with synced chapters and verification badges."}
+                        ? "See which sign-in method your email uses or jump back in with Google."
+                        : "Continue your courses, keep your streak going, and track your live rank."}
                     </p>
                   </div>
 
@@ -443,13 +443,18 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
 
                   <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <span>
-                      {mode === "signup" ? "Already registered?" : "New to Veyskill?"}{" "}
-                      <Link
-                        href={mode === "signup" ? "/login" : "/signup"}
-                        className="font-semibold text-[#4F46E5] hover:underline"
+                      {mode === "signup" ? "Already have an account?" : "New to Veyskill?"}{" "}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode(mode === "signup" ? "signin" : "signup");
+                          setErrorMsg(null);
+                          setRecoveryInfo(null);
+                        }}
+                        className="font-semibold text-[#4F46E5] hover:underline cursor-pointer"
                       >
                         {mode === "signup" ? "Sign in" : "Create an account"}
-                      </Link>
+                      </button>
                     </span>
                     <span>
                       <Link href="/terms" className="hover:text-[#0B1220]">
@@ -474,16 +479,15 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
             </div>
 
             <h2 className="font-display font-extrabold text-3xl sm:text-4xl leading-[1.1] tracking-tight text-[#0B1220]">
-              Your Open Video Portfolio,{" "}
+              Your learning progress,{" "}
               <span className="bg-gradient-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent">
-                Cryptographically Verified.
+                synced and verified.
               </span>
             </h2>
 
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              Every quiz, Concept Defense, playlist course, and study note automatically
-              merges into your unified cloud profile stored cleanly in Google Cloud &amp;
-              Firebase.
+              Your lessons, notes, daily streak, student rank, and certificates stay updated in
+              real time across desktop and mobile.
             </p>
 
             {/* Interactive Live Certificate Preview Card */}

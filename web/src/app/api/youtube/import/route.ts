@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { FEATURED_CREATORS } from "@/data/creators";
 import {
@@ -22,7 +23,13 @@ import type {
 } from "@/lib/types";
 
 interface ImportPayload {
+  action?: "inspect" | "build";
+  mode?: "playlist" | "long-video" | "multi-creator";
   url?: string;
+  urls?: string[];
+  customTitle?: string;
+  customSummary?: string;
+  coverThumbnailUrl?: string;
   category?: CategoryId;
   level?: DifficultyLevel;
 }
@@ -43,8 +50,8 @@ interface PlaylistEntry {
 
 const YOUTUBE_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 const PLAYLIST_ID_REGEX = /^[a-zA-Z0-9_-]{10,}$/;
-const LONG_VIDEO_THRESHOLD_SECONDS = 35 * 60; // 35 minutes
-const TARGET_SEGMENT_SECONDS = 20 * 60; // 20 minutes per auto-split module lesson
+const LONG_VIDEO_THRESHOLD_SECONDS = 35 * 60;
+const TARGET_SEGMENT_SECONDS = 20 * 60;
 
 function decodeXmlEntities(text: string): string {
   return text
@@ -65,6 +72,21 @@ function formatSeconds(sec: number): string {
     return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function sanitizeCoverThumbnail(raw?: string): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  if (/^https:\/\/[a-zA-Z0-9.-]+/.test(trimmed) && trimmed.length <= 600) {
+    return trimmed;
+  }
+  if (
+    /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed) &&
+    trimmed.length <= 320_000
+  ) {
+    return trimmed;
+  }
+  return undefined;
 }
 
 function extractYoutubeIdentifiers(rawInput: string): {
@@ -106,7 +128,11 @@ function extractYoutubeIdentifiers(rawInput: string): {
       }
       const parts = parsed.pathname.split("/").filter(Boolean);
       const markerIndex = parts.findIndex((p) => ["embed", "shorts", "live", "v"].includes(p));
-      if (markerIndex !== -1 && parts[markerIndex + 1] && YOUTUBE_ID_REGEX.test(parts[markerIndex + 1])) {
+      if (
+        markerIndex !== -1 &&
+        parts[markerIndex + 1] &&
+        YOUTUBE_ID_REGEX.test(parts[markerIndex + 1])
+      ) {
         return { videoId: parts[markerIndex + 1], listId };
       }
       if (listId) {
@@ -120,7 +146,10 @@ function extractYoutubeIdentifiers(rawInput: string): {
   }
 }
 
-function inferCategoryFromTitle(title: string, explicit?: CategoryId): { id: CategoryId; label: string } {
+function inferCategoryFromTitle(
+  title: string,
+  explicit?: CategoryId
+): { id: CategoryId; label: string } {
   const lower = title.toLowerCase();
   if (explicit) {
     const labels: Record<CategoryId, string> = {
@@ -162,12 +191,12 @@ function slugifyTitle(title: string, suffix: string): string {
 
 function buildSkillsFromTitle(title: string, category: CategoryId): string[] {
   const commonByCategory: Record<CategoryId, string[]> = {
-    "ai-ml": ["AI Architecture", "Model Intuition", "Training Pipelines", "Transformers & Backprop"],
-    "computer-science": ["Algorithmic Thinking", "Complexity Bounds", "Systems Fundamentals", "Memory Models"],
-    "software-dev": ["Clean Architecture", "API Integration", "Debugging Patterns", "Production Code"],
-    "devops-cloud": ["Containers", "Cloud Infrastructure", "Service Reliability", "Observability"],
-    "data-science": ["Exploratory Analysis", "Quantitative Reasoning", "Query Design", "Validation"],
-    "design-ux": ["Visual Hierarchy", "User Flows", "Accessibility", "Component Systems"],
+    "ai-ml": ["Model Intuition", "Training Loops", "Transformers", "Backpropagation"],
+    "computer-science": ["Algorithms", "Memory Models", "Complexity", "Data Structures"],
+    "software-dev": ["System Design", "APIs", "Debugging", "Clean Code"],
+    "devops-cloud": ["Containers", "Orchestration", "Networking", "Reliability"],
+    "data-science": ["Data Analysis", "SQL Queries", "Statistics", "Validation"],
+    "design-ux": ["Visual Hierarchy", "User Flows", "Accessibility", "Components"],
   };
 
   const titleTokens = title
@@ -191,52 +220,62 @@ function buildLessonQuiz(
   lessonTitle: string,
   authorName: string,
   skills: string[],
-  anchorTimeLabel: string
+  anchorTimeLabel: string,
+  chapters: ChapterTimestamp[] = []
 ): QuizQuestion[] {
-  const primaryTopic = skills[0] ?? "the core architecture";
-  const secondaryTopic = skills[1] ?? "practical system design";
+  const primaryTopic = skills[0] ?? "core principles";
+  const secondaryTopic = skills[1] ?? "real-world examples";
+  const firstChapter = chapters[0];
+  const secondChapter = chapters[1];
 
   return [
     {
       id: `${lessonIdPrefix}-q1`,
-      prompt: `After studying "${lessonTitle}" (${authorName}), what best demonstrates active mastery of ${primaryTopic}?`,
+      prompt: firstChapter
+        ? `In "${lessonTitle}", what does ${authorName} establish around [${firstChapter.timeLabel}] ("${firstChapter.label}")?`
+        : `After watching "${lessonTitle}" (${authorName}), what best proves you actually understood ${primaryTopic}?`,
       options: [
-        "Rebuilding the core mechanism from scratch and predicting edge-case outputs without peeking",
-        "Watching at 2.5x speed passively without pausing for retrieval",
-        "Memorizing slide headings without testing concrete inputs",
-        "Skipping foundational motivation to copy final boilerplates",
+        firstChapter
+          ? `The foundational intuition for "${firstChapter.label}" before stepping into details`
+          : `Being able to rebuild the example from scratch and explain why each step behaves cleanly`,
+        "Skipping straight past the explanation to copy code without testing assumptions",
+        "Playing the clip muted at top speed without checking examples",
+        "Assuming every edge case matches the simplest sample input",
       ],
       correctIndex: 0,
-      explanation:
-        "Active reconstruction and prediction lock in deep architectural mental models far better than passive viewing.",
-      timestampRef: anchorTimeLabel,
+      explanation: firstChapter
+        ? `${firstChapter.takeaway} Anchoring that mental model early prevents confusion later.`
+        : `Hands-on reconstruction turns passive watching into durable ${primaryTopic} fluency.`,
+      timestampRef: firstChapter?.timeLabel ?? anchorTimeLabel,
     },
     {
       id: `${lessonIdPrefix}-q2`,
-      prompt: `When combining ${primaryTopic} with ${secondaryTopic} cleanly, which diagnostic habit prevents silent regressions?`,
+      prompt: secondChapter
+        ? `When "${lessonTitle}" moves into "${secondChapter.label}" [${secondChapter.timeLabel}], which habit keeps ${primaryTopic} reliable?`
+        : `When connecting ${primaryTopic} with ${secondaryTopic}, which check catches bugs early?`,
       options: [
-        "Verifying boundary inputs and assertions on a minimal test case before scaling",
-        "Removing all error handling so execution appears clean",
-        "Evaluating metrics solely on training examples",
-        "Hardcoding one happy-path fixture",
+        "Testing small inputs and edge cases before scaling the approach",
+        "Deleting assertions whenever intermediate values look unexpected",
+        "Relying only on one sample test without checking boundary behavior",
+        "Ignoring warning states until final integration",
       ],
       correctIndex: 0,
       explanation:
-        "Tight verification on edge-case boundaries exposes subtle logical gaps before complexity compounds.",
-      timestampRef: anchorTimeLabel,
+        "Testing minimal examples and boundary conditions early exposes flaws before code or math gets complex.",
+      timestampRef: secondChapter?.timeLabel ?? anchorTimeLabel,
     },
     {
       id: `${lessonIdPrefix}-q3`,
-      prompt: `How does Veyskill verify readiness across multi-part sessions for "${lessonTitle}"?`,
+      prompt: `Which next step turns this lesson from "${authorName}" into long-term skill mastery?`,
       options: [
-        "Completing the sequential session and clearing the comprehension checkpoint at >= 70%",
-        "Clicking skip immediately at second zero",
-        "Opening duplicate tabs simultaneously",
-        "Paying an upgrade paywall fee",
+        "Explain the main idea in your own words and finish the checkpoint quiz cleanly",
+        "Jump randomly to unrelated videos without finishing the current module",
+        "Skip note-taking and practice examples completely",
+        "Memorize definitions word-for-word without running an example",
       ],
       correctIndex: 0,
       explanation:
-        "Every structured module checks sequential comprehension while keeping open learning accessible to everyone.",
+        "Putting concepts into your own words and testing recall right after finishing locks in comprehension.",
       timestampRef: anchorTimeLabel,
     },
   ];
@@ -256,7 +295,9 @@ async function fetchPlaylistFromYoutube(listId: string): Promise<{
     const xml = await res.text();
     const feedHeader = xml.split("<entry>")[0] ?? xml;
     const titleMatch = feedHeader.match(/<title>([\s\S]*?)<\/title>/);
-    const playlistTitle = titleMatch ? decodeXmlEntities(titleMatch[1].trim()) : `YouTube Playlist (${listId})`;
+    const playlistTitle = titleMatch
+      ? decodeXmlEntities(titleMatch[1].trim())
+      : `YouTube Playlist (${listId})`;
 
     const entryBlocks = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)];
     const entries: PlaylistEntry[] = [];
@@ -273,7 +314,9 @@ async function fetchPlaylistFromYoutube(listId: string): Promise<{
           videoId: vid,
           title: tMatch ? decodeXmlEntities(tMatch[1].trim()) : `Episode (${vid})`,
           authorName: aNameMatch ? decodeXmlEntities(aNameMatch[1].trim()) : "YouTube Educator",
-          authorUrl: aUriMatch ? decodeXmlEntities(aUriMatch[1].trim()) : `https://www.youtube.com/playlist?list=${listId}`,
+          authorUrl: aUriMatch
+            ? decodeXmlEntities(aUriMatch[1].trim())
+            : `https://www.youtube.com/playlist?list=${listId}`,
           thumbnailUrl: thumbMatch?.[1] ?? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
         });
       }
@@ -312,7 +355,6 @@ function parseDescriptionTimestamps(description: string, totalSeconds: number): 
     }
   }
 
-  // Deduplicate ascending timestamps
   const unique: ParsedTimestamp[] = [];
   let lastSec = -1;
   for (const item of found.sort((a, b) => a.seconds - b.seconds)) {
@@ -332,7 +374,7 @@ async function fetchCreatorAvatarUrl(
   if (normalizedUrl && normalizedUrl.includes("youtube.com/")) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
+      const timer = setTimeout(() => controller.abort(), 5000);
       const res = await fetch(normalizedUrl, {
         signal: controller.signal,
         headers: {
@@ -359,7 +401,7 @@ async function fetchCreatorAvatarUrl(
         }
       }
     } catch {
-      // Fallback below if channel fetch timed out or blocked
+      // Fallback below
     }
   }
 
@@ -405,6 +447,79 @@ async function fetchWatchVideoDetails(videoId: string): Promise<{
   }
 }
 
+async function fetchVideoPreviewMeta(videoId: string): Promise<{
+  videoId: string;
+  title: string;
+  authorName: string;
+  authorUrl: string;
+  authorAvatarUrl?: string;
+  thumbnailUrl: string;
+  durationMinutes: number;
+  chapters: ChapterTimestamp[];
+  transcript: TranscriptSegment[];
+} | null> {
+  const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+  const [oembedRes, watchDetails] = await Promise.all([
+    fetch(oembedUrl, {
+      headers: { "User-Agent": "Veyskill-CourseBuilder/2.0" },
+      next: { revalidate: 3600 },
+    }),
+    fetchWatchVideoDetails(videoId),
+  ]);
+  if (!oembedRes.ok) return null;
+
+  const oembed = (await oembedRes.json()) as {
+    title?: string;
+    author_name?: string;
+    author_url?: string;
+    thumbnail_url?: string;
+  };
+  const title = oembed.title?.trim() || `YouTube Lecture (${videoId})`;
+  const authorName = oembed.author_name?.trim() || "YouTube Educator";
+  const authorUrl = oembed.author_url?.trim() || canonicalUrl;
+  const totalSeconds = watchDetails?.lengthSeconds ?? 0;
+  const durationMinutes = totalSeconds > 0 ? Math.max(5, Math.round(totalSeconds / 60)) : 25;
+
+  const parsedChapters = parseDescriptionTimestamps(
+    watchDetails?.description ?? "",
+    totalSeconds
+  );
+  const chapters: ChapterTimestamp[] =
+    parsedChapters.length > 0
+      ? parsedChapters.slice(0, 6).map((c) => ({
+          label: c.title,
+          timeLabel: c.timeLabel,
+          seconds: c.seconds,
+          takeaway: `Section covering "${c.title}" in ${title}.`,
+        }))
+      : [
+          {
+            label: "Opening overview",
+            timeLabel: "00:00",
+            seconds: 0,
+            takeaway: `Main concepts introduced in "${title}".`,
+          },
+        ];
+
+  const [authorAvatarUrl, transcript] = await Promise.all([
+    fetchCreatorAvatarUrl(authorUrl, authorName),
+    fetchYoutubeTranscript(videoId, watchDetails?.watchHtml),
+  ]);
+
+  return {
+    videoId,
+    title,
+    authorName,
+    authorUrl,
+    authorAvatarUrl,
+    thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    durationMinutes,
+    chapters,
+    transcript,
+  };
+}
+
 function buildSegmentedLongVideoLessons(
   slug: string,
   videoId: string,
@@ -416,7 +531,6 @@ function buildSegmentedLongVideoLessons(
 ): Lesson[] {
   const timestamps = parseDescriptionTimestamps(description, totalSeconds);
 
-  // Strategy A: Group real description chapters cleanly into 15-30 minute parts
   if (timestamps.length >= 4) {
     const groupedParts: {
       title: string;
@@ -426,7 +540,7 @@ function buildSegmentedLongVideoLessons(
     }[] = [];
 
     let partChapters: ParsedTimestamp[] = [];
-    let partStart = timestamps[0].seconds === 0 ? 0 : 0;
+    let partStart = 0;
 
     for (let i = 0; i < timestamps.length; i++) {
       const curr = timestamps[i];
@@ -445,7 +559,7 @@ function buildSegmentedLongVideoLessons(
             label: c.title,
             timeLabel: c.timeLabel,
             seconds: c.seconds,
-            takeaway: `Focus checkpoint for "${c.title}" inside ${videoTitle}.`,
+            takeaway: `Covers "${c.title}" inside ${videoTitle}.`,
           })),
         });
         partChapters = [];
@@ -458,6 +572,7 @@ function buildSegmentedLongVideoLessons(
         const durMins = Math.max(5, Math.round((part.endSeconds - part.startSeconds) / 60));
         const id = `${slug}-part-${idx + 1}`;
         const anchor = formatSeconds(part.startSeconds);
+        const chapterList = part.chapters.slice(0, 5);
         return {
           id,
           title: part.title,
@@ -465,15 +580,14 @@ function buildSegmentedLongVideoLessons(
           youtubeId: videoId,
           startSeconds: part.startSeconds,
           endSeconds: part.endSeconds,
-          summary: `Auto-structured segment ${idx + 1} of ${groupedParts.length} extracted from "${videoTitle}" (${authorName}). Auto-advances smoothly into the next episode upon completion.`,
-          chapters: part.chapters.slice(0, 5),
-          quiz: buildLessonQuiz(id, part.title, authorName, skills, anchor),
+          summary: `Part ${idx + 1} of ${groupedParts.length} from "${videoTitle}" by ${authorName}. Advances straight to the next part when finished.`,
+          chapters: chapterList,
+          quiz: buildLessonQuiz(id, part.title, authorName, skills, anchor, chapterList),
         };
       });
     }
   }
 
-  // Strategy B: Partition unmarked long-form video into balanced ~20 minute sequential playlist parts
   const partCount = Math.min(12, Math.max(2, Math.round(totalSeconds / TARGET_SEGMENT_SECONDS)));
   const chunkSec = Math.floor(totalSeconds / partCount);
 
@@ -481,9 +595,9 @@ function buildSegmentedLongVideoLessons(
     "Foundations & Mental Models",
     "Core Architecture & Syntax",
     "Building Interactive Components",
-    "State, Data & Pipeline Flow",
-    "Edge Cases & Reliability Patterns",
-    "Applied Walkthrough & Synthesis",
+    "State, Data & Flow",
+    "Edge Cases & Reliability",
+    "Walkthrough & Wrap-Up",
   ];
 
   const lessons: Lesson[] = [];
@@ -496,6 +610,20 @@ function buildSegmentedLongVideoLessons(
     const id = `${slug}-part-${i + 1}`;
     const anchor = formatSeconds(startSec);
     const midSec = startSec + Math.floor((endSec - startSec) / 2);
+    const chapters: ChapterTimestamp[] = [
+      {
+        label: `${stageLabel}: Opening ideas`,
+        timeLabel: anchor,
+        seconds: startSec,
+        takeaway: `Starts segment ${i + 1} at ${anchor}.`,
+      },
+      {
+        label: `${stageLabel}: Applied walkthrough`,
+        timeLabel: formatSeconds(midSec),
+        seconds: midSec,
+        takeaway: `Walks through examples leading up to ${formatSeconds(endSec)}.`,
+      },
+    ];
 
     lessons.push({
       id,
@@ -504,24 +632,11 @@ function buildSegmentedLongVideoLessons(
       youtubeId: videoId,
       startSeconds: startSec,
       endSeconds: endSec,
-      summary: `Sequential ${durMins}-minute study segment (${anchor} – ${formatSeconds(
+      summary: `Section ${i + 1} (${anchor} to ${formatSeconds(
         endSec
-      )}) generated automatically from "${videoTitle}" by ${authorName}.`,
-      chapters: [
-        {
-          label: `${stageLabel} — Opening Concepts`,
-          timeLabel: anchor,
-          seconds: startSec,
-          takeaway: `Establish goals for segment ${i + 1} starting at ${anchor}.`,
-        },
-        {
-          label: `${stageLabel} — Deep Walkthrough`,
-          timeLabel: formatSeconds(midSec),
-          seconds: midSec,
-          takeaway: `Synthesize examples before the automatic segment transition at ${formatSeconds(endSec)}.`,
-        },
-      ],
-      quiz: buildLessonQuiz(id, partTitle, authorName, skills, anchor),
+      )}) from "${videoTitle}" by ${authorName}.`,
+      chapters,
+      quiz: buildLessonQuiz(id, partTitle, authorName, skills, anchor, chapters),
     });
   }
   return lessons;
@@ -538,13 +653,17 @@ function attachTranscriptGrounding(
     lessons: mod.lessons.map((lesson) => {
       const start = lesson.startSeconds ?? 0;
       const end = lesson.endSeconds ?? start + lesson.durationMinutes * 60;
-      const sliced = sliceTranscriptForWindow(transcript, start, end);
+      const existing = lesson.transcriptSegments;
+      const sliced =
+        existing && existing.length > 0
+          ? existing
+          : sliceTranscriptForWindow(transcript, start, end);
       return {
         ...lesson,
         ...(sliced.length > 0 ? { transcriptSegments: sliced } : {}),
         defensePrompt: focusPair
-          ? `Explain in your own words how "${lesson.title}" connects ${focusPair} and when edge-case failures occur.`
-          : `Explain in your own words the core mechanism behind "${lesson.title}" and why boundary verification matters.`,
+          ? `Explain in your own words how "${lesson.title}" connects ${focusPair} and what breaks if inputs are wrong.`
+          : `Explain in your own words the core idea in "${lesson.title}" and how you verify it works.`,
       };
     }),
   }));
@@ -553,47 +672,226 @@ function attachTranscriptGrounding(
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as ImportPayload;
-    const rawUrl = body.url?.trim() ?? "";
 
+    // Preview single video metadata cleanly for Batch Multi-Creator builder
+    if (body.action === "inspect") {
+      const { videoId } = extractYoutubeIdentifiers(body.url ?? "");
+      if (!videoId) {
+        return NextResponse.json(
+          { ok: false, error: "Paste a valid YouTube video URL or 11-character ID." },
+          { status: 400 }
+        );
+      }
+      const meta = await fetchVideoPreviewMeta(videoId);
+      if (!meta) {
+        return NextResponse.json(
+          { ok: false, error: `Could not read metadata for video "${videoId}".` },
+          { status: 422 }
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        video: {
+          videoId: meta.videoId,
+          title: meta.title,
+          authorName: meta.authorName,
+          authorUrl: meta.authorUrl,
+          authorAvatarUrl: meta.authorAvatarUrl,
+          thumbnailUrl: meta.thumbnailUrl,
+          durationMinutes: meta.durationMinutes,
+        },
+      });
+    }
+
+    const customThumb = sanitizeCoverThumbnail(body.coverThumbnailUrl);
+
+    // MODE 3: Batch Multi-Creator Course (combine multiple creators' videos into one course)
+    if (body.mode === "multi-creator" || (Array.isArray(body.urls) && body.urls.length > 0)) {
+      const rawUrls = (body.urls ?? []).map((u) => u.trim()).filter(Boolean);
+      const uniqueVideoIds = Array.from(
+        new Set(
+          rawUrls
+            .map((u) => extractYoutubeIdentifiers(u).videoId)
+            .filter((v): v is string => Boolean(v))
+        )
+      ).slice(0, 15);
+
+      if (uniqueVideoIds.length < 2) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Add at least 2 different YouTube videos to build a Multi-Creator Course.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const metas = (
+        await Promise.all(uniqueVideoIds.map((vid) => fetchVideoPreviewMeta(vid)))
+      ).filter((m): m is NonNullable<typeof m> => Boolean(m));
+
+      if (metas.length < 2) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "At least 2 added videos must be public and embeddable on YouTube.",
+          },
+          { status: 422 }
+        );
+      }
+
+      const uniqueCreators = Array.from(new Set(metas.map((m) => m.authorName)));
+      const courseTitle =
+        body.customTitle?.trim() ||
+        `${metas[0].title.split(/[-|:]/)[0].trim()} & More — Mixed Track`;
+      const category = inferCategoryFromTitle(courseTitle, body.category);
+      const level: DifficultyLevel = body.level ?? "Beginner";
+      const skills = buildSkillsFromTitle(courseTitle, category.id);
+      const hashTag = crypto
+        .createHash("sha1")
+        .update(uniqueVideoIds.join(","))
+        .digest("hex")
+        .slice(0, 8);
+      const slug = slugifyTitle(courseTitle, hashTag);
+
+      const groupSize = metas.length <= 5 ? metas.length : 4;
+      const modules: Module[] = [];
+      for (let i = 0; i < metas.length; i += groupSize) {
+        const chunk = metas.slice(i, i + groupSize);
+        const modIndex = modules.length + 1;
+        const modId = `${slug}-m${modIndex}`;
+        modules.push({
+          id: modId,
+          title:
+            modules.length === 0
+              ? `Module 1: Core Perspectives (${chunk.length} Videos)`
+              : `Module ${modIndex}: Deepening Practice`,
+          summary: `${chunk.length} selected YouTube lessons combined into a unified progression.`,
+          lessons: chunk.map((meta, idx) => {
+            const lessonId = `${modId}-l${idx + 1}`;
+            const lessonSkills = Array.from(
+              new Set([...skills, ...extractTranscriptKeyConcepts(meta.transcript, meta.title, 2)])
+            );
+            return {
+              id: lessonId,
+              title: meta.title,
+              durationMinutes: meta.durationMinutes,
+              youtubeId: meta.videoId,
+              authorName: meta.authorName,
+              authorUrl: meta.authorUrl,
+              authorAvatarUrl: meta.authorAvatarUrl,
+              sourceVideoUrl: `https://www.youtube.com/watch?v=${meta.videoId}`,
+              summary: `Lesson ${i + idx + 1} of ${metas.length} by ${meta.authorName}. Uses YouTube's official player with full creator attribution.`,
+              chapters: meta.chapters,
+              quiz: buildLessonQuiz(
+                lessonId,
+                meta.title,
+                meta.authorName,
+                lessonSkills,
+                "00:00",
+                meta.chapters
+              ),
+              transcriptSegments: meta.transcript.slice(0, 24),
+              defensePrompt: `Summarize the core point from ${meta.authorName} in "${meta.title}" and how it connects to ${skills[0] ?? "this track"}.`,
+            };
+          }),
+        });
+      }
+
+      const totalMinutes = metas.reduce((sum, m) => sum + m.durationMinutes, 0);
+      const leadMeta = metas[0];
+      const instructorDisplay =
+        uniqueCreators.length > 1
+          ? `${uniqueCreators[0]} + ${uniqueCreators.length - 1} more`
+          : uniqueCreators[0];
+
+      const chosenThumb = customThumb || leadMeta.thumbnailUrl;
+      const course: Course = {
+        slug,
+        title: courseTitle,
+        subtitle:
+          body.customSummary?.trim() ||
+          `Curated ${metas.length}-video course combining ${uniqueCreators.join(
+            ", "
+          )} with interactive quizzes, study notes, and AI Q&A.`,
+        category: category.id,
+        categoryLabel: category.label,
+        instructor: instructorDisplay,
+        creatorHandle: leadMeta.authorUrl,
+        creatorAvatarUrl: leadMeta.authorAvatarUrl,
+        partnerBadge: `Multi-Creator · ${uniqueCreators.length} Channels`,
+        level,
+        format: "Specialization Track",
+        durationHours: Math.max(1, Math.round(totalMinutes / 60)),
+        thumbnailUrl: chosenThumb,
+        ...(customThumb ? { coverThumbnailUrl: customThumb } : {}),
+        primaryYoutubeId: leadMeta.videoId,
+        skills,
+        outcomes: [
+          `Learn directly across ${uniqueCreators.length} distinct YouTube educators in one ordered curriculum`,
+          "Reinforce every video with interactive quizzes and concept checks",
+        ],
+        prerequisites: ["No prior setup required — videos play smoothly in order"],
+        verifiedYoutubeUrl: `https://www.youtube.com/watch?v=${leadMeta.videoId}`,
+        isCustomImported: true,
+        isMultiCreator: uniqueCreators.length > 1,
+        creatorCount: uniqueCreators.length,
+        modules,
+      };
+
+      void saveCloudCourse(course);
+      return NextResponse.json({
+        ok: true,
+        importType: "multi-creator",
+        episodeCount: metas.length,
+        moduleCount: modules.length,
+        creatorCount: uniqueCreators.length,
+        course,
+      });
+    }
+
+    const rawUrl = body.url?.trim() ?? "";
     const { videoId, listId } = extractYoutubeIdentifiers(rawUrl);
     if (!videoId && !listId) {
       return NextResponse.json(
         {
           ok: false,
           error:
-            "Please enter a valid public YouTube Playlist URL (youtube.com/playlist?list=...), Video URL (youtube.com/watch?v=...), or 11-character Video ID.",
+            "Enter a valid public YouTube Playlist URL (?list=...), Video URL (youtube.com/watch?v=...), or 11-character Video ID.",
         },
         { status: 400 }
       );
     }
 
     const cacheKey = `${listId ? `pl_${listId}` : `vid_${videoId}`}_${body.level ?? "default"}_${body.category ?? "auto"}`;
-    const cached = await getCachedCourseImport(cacheKey);
-    if (cached?.course?.slug) {
-      return NextResponse.json({
-        ok: true,
-        importType: cached.importType,
-        episodeCount: cached.episodeCount,
-        moduleCount: cached.moduleCount,
-        transcriptSegmentsCount: cached.transcriptSegments?.length ?? 0,
-        course: cached.course,
-        cached: true,
-      });
+    if (!customThumb && !body.customTitle) {
+      const cached = await getCachedCourseImport(cacheKey);
+      if (cached?.course?.slug) {
+        return NextResponse.json({
+          ok: true,
+          importType: cached.importType,
+          episodeCount: cached.episodeCount,
+          moduleCount: cached.moduleCount,
+          transcriptSegmentsCount: cached.transcriptSegments?.length ?? 0,
+          course: cached.course,
+          cached: true,
+        });
+      }
     }
 
-    // MODE 1: Full Public Playlist Import (?list=...)
-    if (listId) {
+    // MODE 1: Public Playlist Import (?list=...)
+    if (listId && body.mode !== "long-video") {
       const playlist = await fetchPlaylistFromYoutube(listId);
       if (playlist && playlist.entries.length > 0) {
         const primary = playlist.entries[0];
         const authorName = primary.authorName || "YouTube Educator";
-        const category = inferCategoryFromTitle(playlist.playlistTitle, body.category);
+        const courseTitle = body.customTitle?.trim() || playlist.playlistTitle;
+        const category = inferCategoryFromTitle(courseTitle, body.category);
         const level: DifficultyLevel = body.level ?? "Beginner";
-        const skills = buildSkillsFromTitle(playlist.playlistTitle, category.id);
-        const slug = slugifyTitle(playlist.playlistTitle, listId);
+        const skills = buildSkillsFromTitle(courseTitle, category.id);
+        const slug = slugifyTitle(courseTitle, listId);
         const canonicalUrl = `https://www.youtube.com/playlist?list=${listId}`;
 
-        // Group playlist episodes into clean Modules (4 videos per module)
         const groupSize = playlist.entries.length <= 5 ? playlist.entries.length : 4;
         const modules: Module[] = [];
         for (let i = 0; i < playlist.entries.length; i += groupSize) {
@@ -604,29 +902,39 @@ export async function POST(req: Request) {
             id: modId,
             title: `Module ${modIndex}: ${
               modIndex === 1
-                ? "Core Playlist Foundations"
+                ? "Core Foundations"
                 : modIndex === 2
-                ? "Applied Architectures & Patterns"
-                : `Advanced Series (${modIndex})`
+                ? "Building Depth"
+                : `Series Part ${modIndex}`
             }`,
-            summary: `${chunk.length} sequential YouTube playlist lessons curated under "${playlist.playlistTitle}".`,
+            summary: `${chunk.length} sequential playlist episodes under "${courseTitle}".`,
             lessons: chunk.map((entry, idx) => {
               const lessonId = `${modId}-l${idx + 1}`;
+              const chapters: ChapterTimestamp[] = [
+                {
+                  label: "Episode overview",
+                  timeLabel: "00:00",
+                  seconds: 0,
+                  takeaway: `Core ideas taught in "${entry.title}".`,
+                },
+              ];
               return {
                 id: lessonId,
                 title: entry.title,
                 durationMinutes: 25,
                 youtubeId: entry.videoId,
-                summary: `Episode ${i + idx + 1} of ${playlist.entries.length} in "${playlist.playlistTitle}" by ${entry.authorName}. Seamless auto-play with 3-second blur countdown advances cleanly to the next lecture.`,
-                chapters: [
-                  {
-                    label: "Start of episode",
-                    timeLabel: "00:00",
-                    seconds: 0,
-                    takeaway: `Core walkthrough and ideas covered inside "${entry.title}".`,
-                  },
-                ],
-                quiz: buildLessonQuiz(lessonId, entry.title, entry.authorName, skills, "00:00"),
+                authorName: entry.authorName,
+                authorUrl: entry.authorUrl,
+                summary: `Episode ${i + idx + 1} of ${playlist.entries.length} in "${courseTitle}" by ${entry.authorName}.`,
+                chapters,
+                quiz: buildLessonQuiz(
+                  lessonId,
+                  entry.title,
+                  entry.authorName,
+                  skills,
+                  "00:00",
+                  chapters
+                ),
               };
             }),
           });
@@ -638,7 +946,7 @@ export async function POST(req: Request) {
         ]);
         const extractedConcepts = extractTranscriptKeyConcepts(
           primaryTranscript,
-          playlist.playlistTitle,
+          courseTitle,
           6
         );
         const groundedSkills = Array.from(
@@ -655,11 +963,17 @@ export async function POST(req: Request) {
           extractedConcepts
         );
 
+        const uniqueAuthors = Array.from(
+          new Set(playlist.entries.map((e) => e.authorName).filter(Boolean))
+        );
         const totalMinutes = playlist.entries.length * 25;
+        const chosenThumb = customThumb || primary.thumbnailUrl;
         const course: Course = {
           slug,
-          title: playlist.playlistTitle,
-          subtitle: `Structured ${playlist.entries.length}-episode playlist course converted directly from ${authorName}'s YouTube series with auto-advancing playback, synced AI tutor, and comprehension quizzes.`,
+          title: courseTitle,
+          subtitle:
+            body.customSummary?.trim() ||
+            `${playlist.entries.length}-episode structured playlist from ${authorName} with auto-advance, study notes, and checkpoint quizzes.`,
           category: category.id,
           categoryLabel: category.label,
           instructor: authorName,
@@ -669,19 +983,19 @@ export async function POST(req: Request) {
           level,
           format: "Specialization Track",
           durationHours: Math.max(1, Math.round(totalMinutes / 60)),
-          rating: 4.9,
-          reviewCount: playlist.entries.length * 120,
-          learnersCount: "Imported Playlist",
-          thumbnailUrl: primary.thumbnailUrl,
+          thumbnailUrl: chosenThumb,
+          ...(customThumb ? { coverThumbnailUrl: customThumb } : {}),
           primaryYoutubeId: primary.videoId,
           skills: groundedSkills,
           outcomes: [
-            `Complete all ${playlist.entries.length} sequential lectures from "${playlist.playlistTitle}" cleanly without algorithmic distractions`,
-            "Reinforce each module with AI Study Tutor explanations, checkpoint quizzes, and concept defenses",
+            `Work through all ${playlist.entries.length} playlist episodes in clear order`,
+            "Check your understanding with timestamped quizzes and Q&A",
           ],
-          prerequisites: ["Self-paced — auto-advances smoothly across the entire playlist"],
+          prerequisites: ["Self-paced — episodes advance sequentially"],
           verifiedYoutubeUrl: canonicalUrl,
           isCustomImported: true,
+          isMultiCreator: uniqueAuthors.length > 1,
+          creatorCount: uniqueAuthors.length,
           modules: groundedModules,
         };
 
@@ -713,14 +1027,14 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             ok: false,
-            error: `Could not read public playlist "${listId}". Ensure the playlist is public (not private/unlisted feed-disabled) or paste one of its video links.`,
+            error: `Could not read public playlist "${listId}". Check that it is public or paste one of its video links.`,
           },
           { status: 422 }
         );
       }
     }
 
-    // MODE 2: Single Video (Auto-splits long lectures >= 35m into multi-part playlist modules)
+    // MODE 2: Single / Long-Format Video Auto-Splitter
     const activeVideoId = videoId!;
     const canonicalWatchUrl = `https://www.youtube.com/watch?v=${activeVideoId}`;
     const oembedEndpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(
@@ -739,7 +1053,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           ok: false,
-          error: `YouTube could not return metadata for video "${activeVideoId}" (status ${oembedRes.status}). Verify the video is public and embeddable.`,
+          error: `YouTube could not return metadata for video "${activeVideoId}". Check that the video is public and embeddable.`,
         },
         { status: 422 }
       );
@@ -752,7 +1066,8 @@ export async function POST(req: Request) {
       thumbnail_url?: string;
     };
 
-    const title = oembed.title?.trim() || `YouTube Course (${activeVideoId})`;
+    const title =
+      body.customTitle?.trim() || oembed.title?.trim() || `YouTube Course (${activeVideoId})`;
     const authorName = oembed.author_name?.trim() || "YouTube Educator";
     const category = inferCategoryFromTitle(title, body.category);
     const level: DifficultyLevel = body.level ?? "Beginner";
@@ -760,13 +1075,14 @@ export async function POST(req: Request) {
     const slug = slugifyTitle(title, activeVideoId);
 
     const totalSeconds = watchDetails?.lengthSeconds ?? 0;
-    const isLongFormat = totalSeconds >= LONG_VIDEO_THRESHOLD_SECONDS;
+    const isLongFormat =
+      body.mode === "long-video" || totalSeconds >= LONG_VIDEO_THRESHOLD_SECONDS;
 
     let modules: Module[];
     let episodeCount = 1;
     let importType: "long-video-playlist" | "single-video" = "single-video";
 
-    if (isLongFormat) {
+    if (isLongFormat && totalSeconds >= 25 * 60) {
       importType = "long-video-playlist";
       const splitLessons = buildSegmentedLongVideoLessons(
         slug,
@@ -779,7 +1095,6 @@ export async function POST(req: Request) {
       );
       episodeCount = splitLessons.length;
 
-      // Group segmented parts into clean Modules of up to 4 lessons
       modules = [];
       for (let i = 0; i < splitLessons.length; i += 4) {
         const chunk = splitLessons.slice(i, i + 4);
@@ -787,35 +1102,37 @@ export async function POST(req: Request) {
         modules.push({
           id: `${slug}-m${mNum}`,
           title: `Module ${mNum}: ${chunk[0]?.title.replace(/^Part \d+(?: of \d+)?:\s*/, "") ?? "Core Study"}`,
-          summary: `Auto-generated playlist module (${chunk.length} timed segments from this ${Math.round(
+          summary: `${chunk.length} focused study chapters split from this ${Math.round(
             totalSeconds / 60
-          )}-minute lecture).`,
+          )}-minute lecture.`,
           lessons: chunk,
         });
       }
     } else {
       const lessonId = `${slug}-l1`;
+      const chapters: ChapterTimestamp[] = [
+        {
+          label: "Overview & core concepts",
+          timeLabel: "00:00",
+          seconds: 0,
+          takeaway: `Introduces the main ideas of ${skills[0] ?? "this lecture"}.`,
+        },
+      ];
       modules = [
         {
           id: `${slug}-m1`,
-          title: "Module 1: Core Lecture Breakdown & Active Mastery",
-          summary: `Verified lecture by ${authorName} paired with chapter checkpoints and comprehension verification.`,
+          title: "Module 1: Core Lecture & Checkpoints",
+          summary: `Lecture by ${authorName} paired with chapters, quizzes, and transcript Q&A.`,
           lessons: [
             {
               id: lessonId,
               title,
-              durationMinutes: totalSeconds > 0 ? Math.max(5, Math.round(totalSeconds / 60)) : 25,
+              durationMinutes:
+                totalSeconds > 0 ? Math.max(5, Math.round(totalSeconds / 60)) : 25,
               youtubeId: activeVideoId,
-              summary: `Full embedded lecture from ${authorName}. Use the AI Tutor panel anytime to simplify concepts or test yourself before taking the mastery quiz.`,
-              chapters: [
-                {
-                  label: "Foundations & problem framing",
-                  timeLabel: "00:00",
-                  seconds: 0,
-                  takeaway: `Establish why ${skills[0] ?? "this topic"} matters before diving into mechanics.`,
-                },
-              ],
-              quiz: buildLessonQuiz(lessonId, title, authorName, skills, "00:00"),
+              summary: `Full embedded lecture from ${authorName}. Ask the AI Tutor anytime or jump straight to the quiz.`,
+              chapters,
+              quiz: buildLessonQuiz(lessonId, title, authorName, skills, "00:00", chapters),
             },
           ],
         },
@@ -844,35 +1161,40 @@ export async function POST(req: Request) {
       extractedConcepts
     );
 
+    const chosenThumb =
+      customThumb ||
+      oembed.thumbnail_url ||
+      `https://i.ytimg.com/vi/${activeVideoId}/hqdefault.jpg`;
+
     const course: Course = {
       slug,
       title,
-      subtitle: isLongFormat
-        ? `Long-form ${totalHours}-hour lecture automatically split into ${episodeCount} sequential playlist lessons with 3-second transitions, AI Study Tutor support, and graded quizzes.`
-        : `Structured course converted from ${authorName}'s YouTube lecture with AI Study Tutor guidance and comprehension checkpoints.`,
+      subtitle:
+        body.customSummary?.trim() ||
+        (importType === "long-video-playlist"
+          ? `Long-form ${totalHours}-hour lecture split into ${episodeCount} sequential chapters with quizzes and AI Q&A.`
+          : `Structured course from ${authorName}'s YouTube lecture with AI Q&A and comprehension checks.`),
       category: category.id,
       categoryLabel: category.label,
       instructor: authorName,
       creatorHandle: oembed.author_url ?? canonicalWatchUrl,
       creatorAvatarUrl,
-      partnerBadge: isLongFormat
-        ? `Auto-Playlist · ${episodeCount} Parts`
-        : "YouTube Structured Track",
+      partnerBadge:
+        importType === "long-video-playlist"
+          ? `Auto-Split · ${episodeCount} Parts`
+          : "YouTube Structured Track",
       level,
-      format: isLongFormat ? "Full Course" : "Deep Dive Lecture",
+      format: importType === "long-video-playlist" ? "Full Course" : "Deep Dive Lecture",
       durationHours: Math.max(1, Math.round(totalHours)),
-      rating: 4.9,
-      reviewCount: 1,
-      learnersCount: isLongFormat ? `${episodeCount}-Part Track` : "Focused Track",
-      thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${activeVideoId}/hqdefault.jpg`,
+      thumbnailUrl: chosenThumb,
+      ...(customThumb ? { coverThumbnailUrl: customThumb } : {}),
       primaryYoutubeId: activeVideoId,
       skills: enrichedSkills,
       outcomes: [
-        `Master "${title}" step-by-step across structured checkpoints`,
-        "Use AI Study Tutor transcript clarification without leaving the flow",
-        "Validate understanding via graded quizzes and Concept Defense",
+        `Master "${title}" step by step across sequential checkpoints`,
+        "Ask context-aware questions anchored to the lecture transcript",
       ],
-      prerequisites: ["Follow sequentially — player auto-advances between parts cleanly"],
+      prerequisites: ["Follow in order — chapters advance seamlessly"],
       verifiedYoutubeUrl: canonicalWatchUrl,
       isCustomImported: true,
       modules: groundedModules,

@@ -39,6 +39,57 @@ service cloud.firestore {
         && request.resource.data.modules is list
         && request.resource.data.modules.size() > 0;
       allow delete: if false;
+
+      match /reviews/{uid} {
+        allow get, list: if true;
+        allow create, update: if uid.matches('^(google_[A-Za-z0-9_-]{4,64}|email_[a-f0-9]{16})$')
+          && request.resource.data.uid == uid
+          && request.resource.data.keys().hasAll([
+            'uid',
+            'displayName',
+            'rating',
+            'comment',
+            'verifiedCompletion',
+            'updatedAt'
+          ])
+          && request.resource.data.rating is number
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() >= 4
+          && request.resource.data.comment.size() <= 800;
+        allow delete: if false;
+      }
+    }
+
+    match /rankings/{uid} {
+      allow get, list: if true;
+      allow create, update: if uid.matches('^(google_[A-Za-z0-9_-]{4,64}|email_[a-f0-9]{16})$')
+        && request.resource.data.uid == uid
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'displayName',
+          'totalXp',
+          'completedLessons',
+          'passedQuizzes',
+          'currentStreakDays',
+          'longestStreakDays',
+          'updatedAt'
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.totalXp is number
+        && request.resource.data.totalXp >= 0
+        && request.resource.data.completedLessons is number
+        && request.resource.data.completedLessons >= 0
+        && request.resource.data.passedQuizzes is number
+        && request.resource.data.passedQuizzes >= 0
+        && request.resource.data.currentStreakDays is number
+        && request.resource.data.currentStreakDays >= 0
+        && request.resource.data.longestStreakDays is number
+        && request.resource.data.longestStreakDays >= 0;
+      allow delete: if false;
     }
 
     match /course_cache/{cacheKey} {

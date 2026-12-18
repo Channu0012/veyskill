@@ -995,11 +995,15 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
           } lg:sticky lg:top-20`}
         >
           <AskVeyskillDrawer
+            key={`${course.slug}:${activeLesson.id}`}
             mode="panel"
             darkSurface={darkMode}
             courseTitle={course.title}
             lessonTitle={activeLesson.title}
             lessonSummary={activeLesson.summary}
+            youtubeId={activeLesson.youtubeId}
+            startSeconds={activeLesson.startSeconds}
+            endSeconds={activeLesson.endSeconds}
             chapters={activeLesson.chapters}
             quiz={activeLesson.quiz}
             transcriptSegments={activeLesson.transcriptSegments}

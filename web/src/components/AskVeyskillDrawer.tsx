@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Clock, Send, X } from "lucide-react";
 import { VeyskillAiPrismIcon } from "@/components/VeyskillIcons";
 import type {
@@ -14,6 +14,9 @@ interface AskVeyskillDrawerProps {
   courseTitle: string;
   lessonTitle: string;
   lessonSummary: string;
+  youtubeId?: string;
+  startSeconds?: number;
+  endSeconds?: number;
   chapters: ChapterTimestamp[];
   quiz: QuizQuestion[];
   transcriptSegments?: TranscriptSegment[];
@@ -28,13 +31,16 @@ const STARTER_PROMPTS = [
   "Summarize with timestamps",
   "Quiz me right now",
   "What are common mistakes here?",
-  "How do I unlock the certificate?",
+  "Explain this step by step",
 ];
 
 export function AskVeyskillDrawer({
   courseTitle,
   lessonTitle,
   lessonSummary,
+  youtubeId,
+  startSeconds,
+  endSeconds,
   chapters,
   quiz,
   transcriptSegments,
@@ -44,18 +50,49 @@ export function AskVeyskillDrawer({
   onJumpToTimeLabel,
   darkSurface = false,
 }: AskVeyskillDrawerProps) {
+  const [hydratedTranscript, setHydratedTranscript] = useState<TranscriptSegment[]>(
+    transcriptSegments ?? []
+  );
   const [messages, setMessages] = useState<TutorMessage[]>([
     {
       id: "welcome",
       role: "assistant",
-      content: `Hi! I am your VEYSKILL Study Tutor synced to "${lessonTitle}". Ask me to break down a concept, jump to key timestamps, or test you before you take the graded quiz.`,
+      content: `Synced to "${lessonTitle}". Ask a concept question, paste code or an error you hit, or try a quick quiz check.`,
       citations: chapters.slice(0, 2).map((c) => c.timeLabel),
-      timestamp: "Synced",
+      timestamp: "Ready",
     },
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const msgCounterRef = useRef(0);
+  const feedEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if ((transcriptSegments?.length ?? 0) > 0 || !youtubeId) return;
+    let active = true;
+    const params = new URLSearchParams({ videoId: youtubeId });
+    if (typeof startSeconds === "number" && startSeconds > 0) {
+      params.set("startSeconds", String(startSeconds));
+    }
+    if (typeof endSeconds === "number") {
+      params.set("endSeconds", String(endSeconds));
+    }
+    fetch(`/api/youtube/transcript?${params.toString()}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { segments?: TranscriptSegment[] } | null) => {
+        if (active && Array.isArray(data?.segments) && data.segments.length > 0) {
+          setHydratedTranscript(data.segments);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [youtubeId, startSeconds, endSeconds, transcriptSegments]);
+
+  useEffect(() => {
+    feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [messages.length, loading]);
 
   if (mode === "drawer" && !isOpen) {
     return null;
@@ -78,7 +115,19 @@ export function AskVeyskillDrawer({
     };
 
     const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    const assistantMsgId = nextId("a");
+
+    setMessages([
+      ...nextHistory,
+      {
+        id: assistantMsgId,
+        role: "assistant",
+        content: "",
+        citations: [],
+        followUps: [],
+        timestamp: "Thinking",
+      },
+    ]);
     setInput("");
     setLoading(true);
 
@@ -90,40 +139,117 @@ export function AskVeyskillDrawer({
           courseTitle,
           lessonTitle,
           lessonSummary,
+          youtubeId,
+          startSeconds,
+          endSeconds,
           chapters,
           quiz,
-          transcriptSegments,
+          transcriptSegments:
+            hydratedTranscript.length > 0 ? hydratedTranscript : transcriptSegments,
           message: trimmed,
           history: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          stream: true,
         }),
       });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        reply?: string;
-        citations?: string[];
-        mode?: string;
-      };
 
-      const assistantMsg: TutorMessage = {
-        id: nextId("a"),
-        role: "assistant",
-        content:
-          data.reply ||
-          "Let's focus on the active chapter takeaways above — ask me any question about this module.",
-        citations: data.citations ?? [],
-        timestamp: data.mode === "gemini-live" || data.mode === "openai-live" ? "Live AI" : "Lesson AI",
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
+      const contentType = res.headers.get("content-type") || "";
+      if (contentType.includes("text/event-stream") && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+
+          for (const frame of frames) {
+            const line = frame
+              .split("\n")
+              .find((l) => l.startsWith("data: "));
+            if (!line) continue;
+            try {
+              const evt = JSON.parse(line.slice(6)) as {
+                delta?: string;
+                done?: boolean;
+                mode?: string;
+                citations?: string[];
+                followUps?: string[];
+              };
+              const deltaText = evt.delta;
+              if (deltaText) {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantMsgId
+                      ? { ...m, content: `${m.content}${deltaText}` }
+                      : m
+                  )
+                );
+              }
+              if (evt.done) {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantMsgId
+                      ? {
+                          ...m,
+                          citations: evt.citations ?? [],
+                          followUps: evt.followUps ?? [],
+                          timestamp:
+                            evt.mode === "gemini-live" || evt.mode === "openai-live"
+                              ? "Live AI"
+                              : "Lesson AI",
+                        }
+                      : m
+                  )
+                );
+              }
+            } catch {
+              // Ignore malformed partial SSE frame
+            }
+          }
+        }
+      } else {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          reply?: string;
+          citations?: string[];
+          followUps?: string[];
+          mode?: string;
+        };
+
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? {
+                  ...m,
+                  content:
+                    data.reply ||
+                    "Ask any question about this lecture and I'll walk through it step by step.",
+                  citations: data.citations ?? [],
+                  followUps: data.followUps ?? [],
+                  timestamp:
+                    data.mode === "gemini-live" || data.mode === "openai-live"
+                      ? "Live AI"
+                      : "Lesson AI",
+                }
+              : m
+          )
+        );
+      }
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: nextId("err"),
-          role: "assistant",
-          content: "Tutor connection hiccuped cleanly — click any prompt pill to retry.",
-          timestamp: "Retry",
-        },
-      ]);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                content: "Connection interrupted — send your question again to retry.",
+                timestamp: "Retry",
+              }
+            : m
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -141,7 +267,9 @@ export function AskVeyskillDrawer({
       ? "flex flex-col h-full bg-slate-900 text-slate-100 border border-slate-800 rounded-xl overflow-hidden"
       : "flex flex-col h-full bg-white text-slate-900 border border-slate-200 rounded-xl overflow-hidden";
 
-  const headerBorder = darkSurface ? "border-slate-800 bg-slate-900" : "border-slate-200 bg-[#F9FAFB]";
+  const headerBorder = darkSurface
+    ? "border-slate-800 bg-slate-900"
+    : "border-slate-200 bg-[#F9FAFB]";
   const bubbleAssistant = darkSurface
     ? "bg-slate-800 text-slate-100 border border-slate-700"
     : "bg-slate-50 text-slate-800 border border-slate-200";
@@ -176,7 +304,11 @@ export function AskVeyskillDrawer({
       </div>
 
       {/* Quick Starter Prompt Pills */}
-      <div className={`px-3 py-2.5 border-b flex flex-wrap gap-1.5 ${darkSurface ? "border-slate-800" : "border-slate-100"}`}>
+      <div
+        className={`px-3 py-2.5 border-b flex flex-wrap gap-1.5 ${
+          darkSurface ? "border-slate-800" : "border-slate-100"
+        }`}
+      >
         {STARTER_PROMPTS.map((prompt) => (
           <button
             key={prompt}
@@ -198,9 +330,7 @@ export function AskVeyskillDrawer({
           >
             <div
               className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
-                msg.role === "user"
-                  ? "bg-[#0B1220] text-white"
-                  : bubbleAssistant
+                msg.role === "user" ? "bg-[#0B1220] text-white" : bubbleAssistant
               }`}
             >
               {msg.role === "assistant" && (
@@ -209,7 +339,7 @@ export function AskVeyskillDrawer({
                   <span>VEYSKILL Tutor · {msg.timestamp}</span>
                 </div>
               )}
-              {msg.content}
+              {msg.content || (msg.role === "assistant" ? "Reading lecture notes..." : "")}
 
               {msg.citations && msg.citations.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-slate-200/50 flex flex-wrap gap-1.5">
@@ -226,14 +356,26 @@ export function AskVeyskillDrawer({
                   ))}
                 </div>
               )}
+
+              {msg.role === "assistant" && msg.followUps && msg.followUps.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {msg.followUps.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void sendMessage(f)}
+                      className="px-2 py-0.5 rounded-full border border-slate-200 bg-white hover:border-[#4F46E5] text-[11px] font-medium text-slate-600 hover:text-[#4F46E5] cursor-pointer"
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ))}
-        {loading && (
-          <div className={`text-xs px-3 py-2 rounded-lg inline-block ${bubbleAssistant}`}>
-            Analyzing chapter timestamps...
-          </div>
-        )}
+        <div ref={feedEndRef} />
       </div>
 
       {/* Input Bar */}
@@ -247,7 +389,7 @@ export function AskVeyskillDrawer({
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about a concept or type quiz answer..."
+          placeholder="Ask a question, paste code, or type A/B/C/D..."
           aria-label="Ask AI Study Tutor"
           className={`flex-1 h-10 px-3 rounded-lg border text-xs sm:text-sm focus:outline-none focus:border-[#4F46E5] ${
             darkSurface

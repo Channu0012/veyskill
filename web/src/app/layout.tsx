@@ -7,9 +7,9 @@ import RootClientShell from "@/components/RootClientShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Veyskill — Structured Mastery From Open Video",
+  title: "Veyskill — Structured Courses From YouTube",
   description:
-    "Veyskill transforms open YouTube playlists and long-form lectures into structured courses with ambient AI tutoring, auto-advancing chapters, and comprehension verification.",
+    "Turn public YouTube playlists and lectures into structured courses with timestamped AI Q&A, quizzes, daily study streaks, real student rankings, and verifiable certificates.",
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },

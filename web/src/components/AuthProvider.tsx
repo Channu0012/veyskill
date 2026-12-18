@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { X, ShieldCheck, Cloud, Sparkles, CheckCircle2, AlertCircle, Mail } from "lucide-react";
-import { AuthContext } from "@/lib/authContext";
+import { AuthContext, type StandingsSummary } from "@/lib/authContext";
 import {
   fetchUserBundleFromCloud,
   syncUserBundleToCloud,
@@ -16,19 +16,23 @@ import {
 import {
   getAllProgressMap,
   getCustomCourses,
+  getEarnedCertificates,
   getLearnerName,
   importCloudCourses,
   mergeCloudProgressMap,
   setLearnerName,
   subscribeStorage,
 } from "@/lib/storage";
-import type { VeyskillUser } from "@/lib/types";
+import type { StreakState, VeyskillUser } from "@/lib/types";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<VeyskillUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [redirecting, setRedirecting] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [streakState, setStreakState] = useState<StreakState | null>(null);
+  const [standings, setStandings] = useState<StandingsSummary | null>(null);
+  const [anonymousRank, setAnonymousRank] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -42,12 +46,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLearnerName(signedUser.displayName);
       }
 
-      const { progressMap, customCourses: cloudCourses } = await fetchUserBundleFromCloud();
-      const mergedProgress = mergeCloudProgressMap(progressMap);
-      importCloudCourses(cloudCourses);
+      const bundle = await fetchUserBundleFromCloud();
+      const mergedProgress = mergeCloudProgressMap(bundle.progressMap);
+      importCloudCourses(bundle.customCourses);
+      setAnonymousRank(bundle.anonymousRank);
 
       const customCourses = getCustomCourses();
-      await syncUserBundleToCloud(mergedProgress, customCourses);
+      const certCount = getEarnedCertificates().length;
+      const syncRes = await syncUserBundleToCloud(mergedProgress, customCourses, certCount);
+      if (syncRes.streakState) setStreakState(syncRes.streakState);
+      else if (bundle.streakState) setStreakState(bundle.streakState);
+
+      if (syncRes.standings) {
+        setStandings({
+          ...syncRes.standings,
+          myEntry: syncRes.ranking ?? bundle.standings?.myEntry ?? null,
+        });
+      } else if (bundle.standings) {
+        setStandings(bundle.standings);
+      }
     } finally {
       setCloudSyncing(false);
     }
@@ -140,16 +157,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateCloudForUser]);
 
-  // Real-time background Firestore sync via signed session cookie
+  // Real-time background Firestore & ranking sync via signed session cookie
   useEffect(() => {
     if (!user) return;
     return subscribeStorage(() => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = setTimeout(() => {
-        void syncUserBundleToCloud(getAllProgressMap(), getCustomCourses());
+      syncTimerRef.current = setTimeout(async () => {
+        const res = await syncUserBundleToCloud(
+          getAllProgressMap(),
+          getCustomCourses(),
+          getEarnedCertificates().length
+        );
+        if (res.streakState) setStreakState(res.streakState);
+        if (res.standings) {
+          setStandings({
+            ...res.standings,
+            myEntry: res.ranking ?? null,
+          });
+        }
       }, 650);
     });
   }, [user]);
+
+  const refreshAccountSync = useCallback(async () => {
+    if (!user) return;
+    await hydrateCloudForUser(user);
+  }, [user, hydrateCloudForUser]);
+
+  const toggleAnonymousRank = useCallback(async (nextAnonymous: boolean) => {
+    setAnonymousRank(nextAnonymous);
+    try {
+      const res = await fetch("/api/rankings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ anonymousRank: nextAnonymous }),
+      });
+      if (res.ok && user) {
+        await hydrateCloudForUser(user);
+      }
+    } catch {
+      // Revert only if needed on next sync
+    }
+  }, [user, hydrateCloudForUser]);
 
   const signInWithGoogle = useCallback((customReturnTo?: string) => {
     if (typeof window === "undefined") return;
@@ -167,6 +216,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
     setUser(null);
+    setStreakState(null);
+    setStandings(null);
+    setAnonymousRank(false);
   }, []);
 
   const openAuthModal = useCallback(() => {
@@ -185,12 +237,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authLoading,
         cloudSyncing,
+        streakState,
+        standings,
+        anonymousRank,
         authModalOpen,
         authError,
         openAuthModal,
         closeAuthModal,
         signInWithGoogle,
         applyAuthenticatedUser,
+        refreshAccountSync,
+        toggleAnonymousRank,
         signOut,
       }}
     >

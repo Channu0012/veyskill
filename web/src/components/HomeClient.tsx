@@ -216,14 +216,14 @@ export function HomeClient() {
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div className="max-w-2xl space-y-3">
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5]">
-                    Inside Veyskill Architecture
+                    Built For Deep Focus
                   </p>
                   <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#0B1220] tracking-tight">
-                    Clarity over clutter. Precision at every layer.
+                    Structured courses out of public YouTube lectures.
                   </h2>
                   <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
-                    Every detail inside Veyskill—from segmented playlists to verified credentials
-                    and team scale—is engineered for focused human learning.
+                    Instead of jumping from tab to tab and losing where you paused, Veyskill puts
+                    lessons, timestamped notes, AI Q&amp;A, and quizzes in one calm workspace.
                   </p>
                 </div>
                 <Link
@@ -258,12 +258,11 @@ export function HomeClient() {
                         </span>
                       </div>
                       <h3 className="font-display font-bold text-xl sm:text-2xl text-[#0B1220]">
-                        Turn multi-hour footage into balanced 20-minute study chapters.
+                        Break 3-hour talks into clean 20-minute study chapters.
                       </h3>
                       <p className="text-sm text-[#526071] leading-relaxed max-w-xl">
-                        Whether starting from a structured playlist or an unmarked deep dive,
-                        Veyskill slices long streams cleanly into sequential study episodes with
-                        checkpoints.
+                        Paste a playlist or a single marathon lecture. Veyskill splits long videos
+                        into bite-sized episodes so you always know what to watch next.
                       </p>
                     </div>
 
@@ -313,11 +312,11 @@ export function HomeClient() {
                       </span>
                     </div>
                     <h3 className="font-display font-bold text-lg text-[#0B1220]">
-                      Ambient AI Synced to Lesson Timestamps
+                      Ask questions tied to the exact minute you are watching
                     </h3>
                     <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                      Simplify complex explanations, inspect edge cases, and jump straight back to
-                      key lecture timestamps beside the active player.
+                      Stuck on a formula or line of code? Ask the built-in tutor and jump straight
+                      back to the relevant lecture timestamp.
                     </p>
                   </SpotlightTiltCard>
                 </ScrollReveal>
@@ -336,11 +335,11 @@ export function HomeClient() {
                       </span>
                     </div>
                     <h3 className="font-display font-bold text-lg text-[#0B1220]">
-                      Graded Mastery &amp; Public Verification
+                      Quizzes, Real Rankings &amp; Verified Certificates
                     </h3>
                     <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                      Pass every module assessment at &gt;= 70% to generate a cryptographic
-                      certificate verifiable anywhere by teams and institutions.
+                      Score 70% or higher on lesson quizzes, keep your daily study streak alive,
+                      track your real student rank, and share verifiable certificates.
                     </p>
                   </SpotlightTiltCard>
                 </ScrollReveal>
@@ -359,10 +358,10 @@ export function HomeClient() {
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div className="space-y-2 max-w-xl">
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5]">
-                    Interactive Platform Demo
+                    Try It Live
                   </p>
                   <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
-                    Experience how Veyskill orchestrates flow, clarity &amp; attribution.
+                    See how playlists, AI Q&amp;A, and 3-second transitions work.
                   </h2>
                 </div>
 
@@ -533,11 +532,11 @@ export function HomeClient() {
                         Interactive Blur Transition Playground
                       </span>
                       <h3 className="font-display font-bold text-2xl text-[#0B1220]">
-                        Calm blur handoff replaces chaotic end-screens.
+                        Smooth countdown transitions keep your focus steady.
                       </h3>
                       <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                        As a lesson wraps up, Veyskill frosts the studio stage, counts calmly down
-                        3 seconds, and transitions straight into the next sequential episode.
+                        When one video finishes, the studio gently blurs, counts down 3 seconds,
+                        and moves straight into the next lesson without noisy sidebars.
                       </p>
                       <div className="flex flex-wrap items-center gap-2.5">
                         <button
@@ -790,12 +789,12 @@ export function HomeClient() {
             <div className="relative max-w-3xl mx-auto px-4 sm:px-6 text-center space-y-6">
               <VeyskillLogo size="lg" className="justify-center" />
               <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#0B1220] tracking-tight">
-                Built for curiosity. Secured for creators. Designed for mastery.
+                Learn deeply. Respect creators. Show real proof.
               </h2>
               <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
-                Explore curated curricula inside <strong className="text-[#0B1220]">Explore</strong>{" "}
-                or open <strong className="text-[#4F46E5]">Create Course</strong> above to structure
-                any YouTube playlist in seconds.
+                Pick a topic in <strong className="text-[#0B1220]">Explore</strong> or open{" "}
+                <strong className="text-[#4F46E5]">Create Course</strong> to turn your favorite
+                YouTube playlists and talks into structured courses.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <Link

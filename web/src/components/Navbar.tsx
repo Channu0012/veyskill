@@ -5,16 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Award,
   BookOpen,
-  Building2,
   ChevronDown,
-  Cloud,
   Compass,
-  LayoutDashboard,
+  Flame,
   Loader2,
   LogIn,
-  LogOut,
   Menu,
   PlayCircle,
   PlusCircle,
@@ -44,19 +40,17 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     [rev]
   );
 
-  const { user, cloudSyncing, signOut } = useVeyskillAuth();
+  const { user, streakState, standings } = useVeyskillAuth();
   const [searchTerm, setSearchTerm] = useState(initialQuery);
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchingNav, setSearchingNav] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOpenedAtRef = useRef<number>(0);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
   const liveResults = useMemo(
     () => searchEntireSite(searchTerm, allCourses, { courses: 4, lessons: 3, creators: 2, destinations: 2 }),
@@ -69,7 +63,6 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
         setExploreOpen(false);
         setMobileOpen(false);
         setSearchFocused(false);
-        setAccountMenuOpen(false);
       }
       if (
         e.key === "/" &&
@@ -84,9 +77,6 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     const onDocClick = (e: MouseEvent) => {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
         setSearchFocused(false);
-      }
-      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
-        setAccountMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -422,95 +412,51 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
             )}
             </div>
 
-            <div className="hidden lg:flex items-center relative shrink-0" ref={accountMenuRef}>
+            <div className="hidden lg:flex items-center relative shrink-0">
               {user ? (
-                <>
-                  <button
-                    type="button"
-                    data-testid="nav-account-button"
-                    onClick={() => setAccountMenuOpen((prev) => !prev)}
-                    aria-expanded={accountMenuOpen}
-                    aria-label="Open account menu"
-                    className="inline-flex items-center gap-2 py-1 px-1.5 text-sm font-semibold text-[#0B1220] hover:text-[#4F46E5] transition-colors cursor-pointer"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-indigo-50 text-[#4F46E5] flex items-center justify-center text-xs font-bold overflow-hidden">
-                      {user.photoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={user.photoUrl}
-                          alt={user.displayName}
-                          className="w-full h-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        user.displayName.slice(0, 1).toUpperCase()
-                      )}
+                <Link
+                  href="/account"
+                  data-testid="nav-account-button"
+                  onClick={() => dispatchNavigationStart()}
+                  aria-label="Open my account"
+                  className={`inline-flex items-center gap-2 py-1 px-2 rounded-full text-sm font-semibold transition-colors ${
+                    pathname === "/account"
+                      ? "text-[#4F46E5] bg-indigo-50/70"
+                      : "text-[#0B1220] hover:text-[#4F46E5] hover:bg-slate-50"
+                  }`}
+                >
+                  <span className="w-7 h-7 rounded-full bg-indigo-50 text-[#4F46E5] flex items-center justify-center text-xs font-bold overflow-hidden ring-1 ring-slate-200">
+                    {user.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={user.photoUrl}
+                        alt={user.displayName}
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      user.displayName.slice(0, 1).toUpperCase()
+                    )}
+                  </span>
+                  <span className="max-w-[120px] truncate">{user.displayName}</span>
+                  {(streakState?.currentDays ?? 0) > 0 && (
+                    <span
+                      title="Active daily study streak"
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold tabular-nums"
+                    >
+                      <Flame className="w-3 h-3 fill-amber-500 text-amber-500" />
+                      {streakState?.currentDays}
                     </span>
-                    <span className="max-w-[110px] truncate">{user.displayName}</span>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                  </button>
-
-                  {accountMenuOpen && (
-                    <div className="absolute right-0 top-[calc(100%+10px)] w-64 rounded-2xl border border-slate-200 bg-white shadow-[0_24px_60px_-20px_rgba(11,18,32,0.22)] overflow-hidden z-50">
-                      <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
-                        <p className="text-xs font-bold text-[#0B1220] truncate">
-                          {user.displayName}
-                        </p>
-                        <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
-                        <p className="mt-1.5 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#0D9488]">
-                          <Cloud className="w-3 h-3" />
-                          {cloudSyncing ? "Syncing Firestore..." : "Cloud Sync Active"}
-                        </p>
-                      </div>
-                      <div className="p-1.5 space-y-0.5 text-xs font-semibold">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            navigateTo("/account");
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2 text-[#0B1220] cursor-pointer"
-                        >
-                          <LayoutDashboard className="w-3.5 h-3.5 text-[#4F46E5]" />
-                          My Learning Hub
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            navigateTo("/certificates");
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2 text-[#0B1220] cursor-pointer"
-                        >
-                          <Award className="w-3.5 h-3.5 text-[#4F46E5]" />
-                          Credential Vault
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            navigateTo("/business");
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2 text-[#0B1220] cursor-pointer"
-                        >
-                          <Building2 className="w-3.5 h-3.5 text-[#0D9488]" />
-                          Teams & Onboarding
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setAccountMenuOpen(false);
-                            await signOut();
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50 flex items-center gap-2 text-rose-600 cursor-pointer"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          Sign out
-                        </button>
-                      </div>
-                    </div>
                   )}
-                </>
+                  {standings?.myRank && (
+                    <span
+                      title="Your live student rank"
+                      className="text-[11px] font-mono-code font-bold text-[#0D9488]"
+                    >
+                      #{standings.myRank}
+                    </span>
+                  )}
+                </Link>
               ) : (
                 <Link
                   href="/login"
@@ -576,25 +522,18 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 Create Course (Playlist / Video)
               </Link>
               {user ? (
-                <>
-                  <Link
-                    href="/account"
-                    onClick={() => setMobileOpen(false)}
-                    className="px-3.5 py-2.5 rounded-lg text-[#0B1220] hover:bg-slate-100"
-                  >
-                    My Learning Hub ({user.displayName})
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setMobileOpen(false);
-                      await signOut();
-                    }}
-                    className="w-full text-left px-3.5 py-2.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                  >
-                    Sign out
-                  </button>
-                </>
+                <Link
+                  href="/account"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2.5 rounded-lg text-[#0B1220] hover:bg-slate-100 flex items-center justify-between"
+                >
+                  <span>My Account ({user.displayName})</span>
+                  {standings?.myRank && (
+                    <span className="text-xs font-mono-code font-bold text-[#0D9488]">
+                      #{standings.myRank}
+                    </span>
+                  )}
+                </Link>
               ) : (
                 <>
                   <Link

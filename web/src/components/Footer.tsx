@@ -9,8 +9,8 @@ export function Footer() {
         <div className="space-y-3">
           <VeyskillLogo size="sm" />
           <p className="text-sm text-slate-600 leading-relaxed">
-            Open learning intelligence transforming public video lectures and playlists into
-            structured courses, ambient AI guidance, and verified skill progress.
+            Turn public YouTube playlists and lectures into structured courses with AI help,
+            real-time student rankings, daily streaks, and verifiable certificates.
           </p>
         </div>
 

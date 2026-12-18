@@ -29,6 +29,13 @@ export interface ChapterTimestamp {
   takeaway: string;
 }
 
+export interface TranscriptSegment {
+  startSeconds: number;
+  durationSeconds: number;
+  timeLabel: string;
+  text: string;
+}
+
 export interface Lesson {
   id: string;
   title: string;
@@ -36,6 +43,10 @@ export interface Lesson {
   youtubeId: string;
   startSeconds?: number;
   endSeconds?: number;
+  authorName?: string;
+  authorUrl?: string;
+  authorAvatarUrl?: string;
+  sourceVideoUrl?: string;
   summary: string;
   chapters: ChapterTimestamp[];
   quiz: QuizQuestion[];
@@ -63,10 +74,8 @@ export interface Course {
   level: DifficultyLevel;
   format: CourseFormat;
   durationHours: number;
-  rating: number;
-  reviewCount: number;
-  learnersCount: string;
   thumbnailUrl: string;
+  coverThumbnailUrl?: string;
   primaryYoutubeId: string;
   skills: string[];
   outcomes: string[];
@@ -74,6 +83,8 @@ export interface Course {
   salaryTrackRole?: string;
   modules: Module[];
   isCustomImported?: boolean;
+  isMultiCreator?: boolean;
+  creatorCount?: number;
   verifiedYoutubeUrl?: string;
 }
 
@@ -82,8 +93,6 @@ export interface CareerTrack {
   title: string;
   roleCategory: string;
   summary: string;
-  medianSalaryUsd: number;
-  openJobsCount: string;
   hoursRequired: number;
   skills: string[];
   courseSlugs: string[];
@@ -129,14 +138,8 @@ export interface TutorMessage {
   role: "user" | "assistant";
   content: string;
   citations?: string[];
+  followUps?: string[];
   timestamp: string;
-}
-
-export interface TranscriptSegment {
-  startSeconds: number;
-  durationSeconds: number;
-  timeLabel: string;
-  text: string;
 }
 
 export interface VeyskillUser {
@@ -145,6 +148,50 @@ export interface VeyskillUser {
   displayName: string;
   photoUrl?: string;
   provider: "google-oauth" | "email";
+}
+
+export interface StreakState {
+  currentDays: number;
+  longestDays: number;
+  lastActiveDate: string | null;
+  activeDays: string[];
+  freezesRemaining: number;
+  updatedAt: string;
+}
+
+export interface StudentRankingEntry {
+  uid: string;
+  displayName: string;
+  photoUrl?: string;
+  anonymousRank?: boolean;
+  totalXp: number;
+  completedLessons: number;
+  passedQuizzes: number;
+  defensesPassed: number;
+  certificatesCount: number;
+  currentStreakDays: number;
+  longestStreakDays: number;
+  lastActiveDate: string | null;
+  updatedAt: string;
+}
+
+export interface CourseReview {
+  uid: string;
+  displayName: string;
+  photoUrl?: string;
+  rating: number;
+  comment: string;
+  completedLessons: number;
+  verifiedCompletion: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RealCourseTelemetry {
+  activeLearners: number;
+  enrolledCount: number;
+  reviewCount: number;
+  averageRating: number | null;
 }
 
 export interface TeamPathway {

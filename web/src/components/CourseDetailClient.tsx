@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -18,6 +18,7 @@ import { AskVeyskillDrawer } from "@/components/AskVeyskillDrawer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorAttributionCard } from "@/components/CreatorAttributionCard";
 import { SpotlightTiltCard } from "@/components/MotionPrimitives";
+import { useVeyskillAuth } from "@/lib/authContext";
 import {
   VeyskillAiPrismIcon,
   VeyskillCredentialCrestIcon,
@@ -30,7 +31,7 @@ import {
   getCourseProgress,
 } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
-import type { Course } from "@/lib/types";
+import type { Course, CourseReview } from "@/lib/types";
 
 interface CourseDetailClientProps {
   slug: string;
@@ -39,6 +40,7 @@ interface CourseDetailClientProps {
 
 export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientProps) {
   const rev = useStorageRevision();
+  const { user } = useVeyskillAuth();
   const checkedClient = Boolean(initialCourse) || rev >= 0;
   const course = initialCourse ?? (rev >= 0 ? findCourseBySlug(slug) ?? null : null);
   const progress = course && rev >= 0 ? getCourseProgress(course.slug) : null;
@@ -47,6 +49,45 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
     return firstId ? { [firstId]: true } : {};
   });
   const [tutorOpen, setTutorOpen] = useState(false);
+
+  const [reviews, setReviews] = useState<CourseReview[]>([]);
+  const [reviewStats, setReviewStats] = useState<{
+    reviewCount: number;
+    averageRating: number | null;
+  }>({ reviewCount: 0, averageRating: null });
+  const [myRating, setMyRating] = useState<number>(5);
+  const [myReviewComment, setMyReviewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!course?.slug) return;
+    let active = true;
+    fetch(`/api/reviews?slug=${encodeURIComponent(course.slug)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            ok?: boolean;
+            reviews?: CourseReview[];
+            reviewCount?: number;
+            averageRating?: number | null;
+          } | null
+        ) => {
+          if (active && data?.ok) {
+            setReviews(data.reviews ?? []);
+            setReviewStats({
+              reviewCount: data.reviewCount ?? 0,
+              averageRating: data.averageRating ?? null,
+            });
+          }
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [course?.slug]);
 
   if (!course && !checkedClient) {
     return (
@@ -142,15 +183,18 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 {course.subtitle}
               </p>
 
-              {/* Metadata Strip */}
+              {/* Real Metadata Strip (Zero Fabricated Numbers) */}
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-700 pt-1">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                  <Star className="w-4 h-4 text-amber-500 fill-amber-500" aria-hidden="true" />
-                  {course.rating.toFixed(1)} ({course.reviewCount.toLocaleString()} reviews)
-                </span>
+                {reviewStats.reviewCount > 0 && reviewStats.averageRating !== null && (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                    <Star className="w-4 h-4 text-amber-500 fill-amber-500" aria-hidden="true" />
+                    {reviewStats.averageRating.toFixed(1)} ({reviewStats.reviewCount}{" "}
+                    {reviewStats.reviewCount === 1 ? "verified review" : "verified reviews"})
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-slate-500" aria-hidden="true" />
-                  Approx. {course.durationHours} hours
+                  {course.durationHours} hours
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-slate-500" aria-hidden="true" />
@@ -367,6 +411,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                                     <p className="text-xs text-slate-500 mt-0.5">
                                       {lesson.durationMinutes} min · {lesson.chapters.length}{" "}
                                       chapters · {lesson.quiz.length} quiz questions
+                                      {lesson.authorName ? ` · ${lesson.authorName}` : ""}
                                     </p>
                                   </div>
                                 </div>
@@ -408,6 +453,149 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 })}
               </div>
             </div>
+
+            {/* Verified Student Reviews Only */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display font-bold text-lg text-slate-900">
+                    Learner Reviews
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Only real signed-in learners who finished lessons in this course can post a review.
+                  </p>
+                </div>
+                {reviewStats.reviewCount > 0 && reviewStats.averageRating !== null && (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-bold">
+                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                    {reviewStats.averageRating.toFixed(1)} ({reviewStats.reviewCount})
+                  </span>
+                )}
+              </div>
+
+              {user && completion.completedLessons > 0 ? (
+                <form
+                  onSubmit={async (e: FormEvent) => {
+                    e.preventDefault();
+                    if (!myReviewComment.trim() || submittingReview) return;
+                    setSubmittingReview(true);
+                    setReviewMessage(null);
+                    try {
+                      const res = await fetch("/api/reviews", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          slug: course.slug,
+                          rating: myRating,
+                          comment: myReviewComment.trim(),
+                        }),
+                      });
+                      const data = (await res.json()) as {
+                        ok?: boolean;
+                        reviews?: CourseReview[];
+                        reviewCount?: number;
+                        averageRating?: number | null;
+                        error?: string;
+                      };
+                      if (!res.ok || !data.ok) {
+                        setReviewMessage(data.error || "Could not submit your review.");
+                        return;
+                      }
+                      setReviews(data.reviews ?? []);
+                      setReviewStats({
+                        reviewCount: data.reviewCount ?? 0,
+                        averageRating: data.averageRating ?? null,
+                      });
+                      setMyReviewComment("");
+                      setReviewMessage("Thank you! Your verified review is now live.");
+                    } catch {
+                      setReviewMessage("Network issue submitting review.");
+                    } finally {
+                      setSubmittingReview(false);
+                    }
+                  }}
+                  className="rounded-xl bg-[#F9FAFB] border border-slate-200 p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#0B1220]">
+                      Share your experience ({completion.completedLessons} lessons done)
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((starVal) => (
+                        <button
+                          key={starVal}
+                          type="button"
+                          onClick={() => setMyRating(starVal)}
+                          aria-label={`Rate ${starVal} stars`}
+                          className="p-0.5 cursor-pointer"
+                        >
+                          <Star
+                            className={`w-4 h-4 ${
+                              starVal <= myRating
+                                ? "text-amber-500 fill-amber-500"
+                                : "text-slate-300"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={myReviewComment}
+                    onChange={(e) => setMyReviewComment(e.target.value)}
+                    placeholder="What helped you most or who should take this course?"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm focus:outline-none focus:border-[#4F46E5]"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-600">{reviewMessage ?? ""}</span>
+                    <button
+                      type="submit"
+                      disabled={submittingReview || myReviewComment.trim().length < 4}
+                      className="btn-press h-9 px-4 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {submittingReview ? "Posting..." : "Post Review"}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  {user
+                    ? "Finish at least one lesson in this course to unlock verified reviewing."
+                    : "Sign in and complete at least one lesson to leave a verified review."}
+                </p>
+              )}
+
+              {reviews.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No learner reviews yet. Complete a lesson to become the first verified reviewer.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {reviews.map((revItem) => (
+                    <div
+                      key={revItem.uid}
+                      className="rounded-xl border border-slate-100 bg-[#F9FAFB] p-3.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[#0B1220]">{revItem.displayName}</span>
+                        <span className="inline-flex items-center gap-1 text-amber-600 font-bold">
+                          <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                          {revItem.rating}/5
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                        {revItem.comment}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Completed {revItem.completedLessons} lesson
+                        {revItem.completedLessons === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Certificate Preview Right Column */}
@@ -446,12 +634,16 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
       </main>
 
       <AskVeyskillDrawer
+        key={`${course.slug}:overview`}
         mode="drawer"
         isOpen={tutorOpen}
         onClose={() => setTutorOpen(false)}
         courseTitle={course.title}
         lessonTitle={firstLesson?.title ?? course.title}
         lessonSummary={course.subtitle}
+        youtubeId={firstLesson?.youtubeId ?? course.primaryYoutubeId}
+        startSeconds={firstLesson?.startSeconds}
+        endSeconds={firstLesson?.endSeconds}
         chapters={firstLesson?.chapters ?? []}
         quiz={firstLesson?.quiz ?? []}
       />

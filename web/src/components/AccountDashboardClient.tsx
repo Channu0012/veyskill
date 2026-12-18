@@ -7,17 +7,22 @@ import {
   BookOpen,
   CheckCircle2,
   Cloud,
+  Eye,
+  EyeOff,
+  Flame,
   KeyRound,
   Layers,
   Lock,
   Play,
   ShieldCheck,
   Sparkles,
+  Trophy,
   UserCheck,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { useVeyskillAuth } from "@/lib/authContext";
+import { subscribeLeaderboardLive } from "@/lib/cloudClient";
 import {
   computeCourseCompletion,
   getAllAvailableCourses,
@@ -27,12 +32,61 @@ import {
   setLearnerName,
 } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
-import type { VeyskillUser } from "@/lib/types";
+import type { StudentRankingEntry, VeyskillUser } from "@/lib/types";
+
+interface RankedRow extends StudentRankingEntry {
+  rank: number;
+  publicName: string;
+}
+
+function buildLastSevenDays(activeDays: string[] = []): { ymd: string; label: string; active: boolean }[] {
+  const activeSet = new Set(activeDays);
+  const days: { ymd: string; label: string; active: boolean }[] = [];
+  const weekdayFmt = new Intl.DateTimeFormat("en-US", { weekday: "narrow", timeZone: "UTC" });
+  const now = new Date();
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - offset));
+    const ymd = dt.toISOString().slice(0, 10);
+    days.push({
+      ymd,
+      label: weekdayFmt.format(dt),
+      active: activeSet.has(ymd),
+    });
+  }
+  return days;
+}
+
+function rankLiveEntries(entries: StudentRankingEntry[]): RankedRow[] {
+  return [...entries]
+    .sort((a, b) => {
+      if (b.totalXp !== a.totalXp) return b.totalXp - a.totalXp;
+      if (b.currentStreakDays !== a.currentStreakDays) {
+        return b.currentStreakDays - a.currentStreakDays;
+      }
+      return b.completedLessons - a.completedLessons;
+    })
+    .map((entry, idx) => ({
+      ...entry,
+      publicName: entry.anonymousRank
+        ? `Learner #${entry.uid.slice(-4).toUpperCase()}`
+        : entry.displayName,
+      rank: idx + 1,
+    }));
+}
 
 export function AccountDashboardClient() {
   const rev = useStorageRevision();
-  const { user, authLoading, cloudSyncing, applyAuthenticatedUser, signOut } =
-    useVeyskillAuth();
+  const {
+    user,
+    authLoading,
+    cloudSyncing,
+    streakState,
+    standings,
+    anonymousRank,
+    applyAuthenticatedUser,
+    toggleAnonymousRank,
+    signOut,
+  } = useVeyskillAuth();
 
   const [hasPassword, setHasPassword] = useState<boolean>(false);
   const [nameEdit, setNameEdit] = useState<string>("");
@@ -43,6 +97,10 @@ export function AccountDashboardClient() {
     ok: boolean;
     text: string;
   } | null>(null);
+
+  const [leaderboard, setLeaderboard] = useState<RankedRow[]>([]);
+  const [totalLearners, setTotalLearners] = useState<number>(0);
+  const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
 
   useEffect(() => {
     if (!user) return;
@@ -60,6 +118,42 @@ export function AccountDashboardClient() {
       active = false;
     };
   }, [user]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/rankings?limit=25", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            ok?: boolean;
+            leaderboard?: RankedRow[];
+            totalLearners?: number;
+          } | null
+        ) => {
+          if (active && data?.ok) {
+            setLeaderboard(data.leaderboard ?? []);
+            setTotalLearners(data.totalLearners ?? 0);
+          }
+        }
+      )
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingBoard(false);
+      });
+
+    const unsubscribeRtdb = subscribeLeaderboardLive((liveEntries) => {
+      if (!active) return;
+      const ranked = rankLiveEntries(liveEntries);
+      setLeaderboard(ranked.slice(0, 25));
+      setTotalLearners(ranked.length);
+    });
+
+    return () => {
+      active = false;
+      unsubscribeRtdb();
+    };
+  }, [user, standings?.myRank, standings?.myEntry?.totalXp]);
 
   const dashboardData = useMemo(() => {
     if (rev < 0) {
@@ -98,6 +192,22 @@ export function AccountDashboardClient() {
     return { inProgress, customCourses, certificates };
   }, [rev]);
 
+  const weekDays = useMemo(
+    () => buildLastSevenDays(streakState?.activeDays ?? []),
+    [streakState?.activeDays]
+  );
+
+  const myLiveRow = useMemo(() => {
+    if (!user) return null;
+    return leaderboard.find((r) => r.uid === user.uid) ?? standings?.myEntry ?? null;
+  }, [user, leaderboard, standings?.myEntry]);
+
+  const myComputedRank =
+    (myLiveRow && "rank" in myLiveRow && typeof myLiveRow.rank === "number"
+      ? myLiveRow.rank
+      : standings?.myRank) ?? null;
+  const effectiveTotalLearners = Math.max(totalLearners, standings?.totalLearners ?? 0);
+
   const handleSaveSecurity = async (e: FormEvent) => {
     e.preventDefault();
     if (!user || savingSecurity) return;
@@ -124,7 +234,7 @@ export function AccountDashboardClient() {
       if (!res.ok || !data.user) {
         setSecurityFeedback({
           ok: false,
-          text: data.error || "Unable to update profile & security settings.",
+          text: data.error || "Could not update your account settings.",
         });
         return;
       }
@@ -136,12 +246,12 @@ export function AccountDashboardClient() {
       await applyAuthenticatedUser(data.user);
       setSecurityFeedback({
         ok: true,
-        text: "Saved certificate display name & security settings to Firestore.",
+        text: "Profile and sign-in details saved.",
       });
     } catch {
       setSecurityFeedback({
         ok: false,
-        text: "Network error saving account settings.",
+        text: "Network issue while saving account settings.",
       });
     } finally {
       setSavingSecurity(false);
@@ -152,11 +262,11 @@ export function AccountDashboardClient() {
     <div className="min-h-screen flex flex-col bg-[#F9FAFB] text-[#0B1220]">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
         {/* Identity Header Card */}
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           {authLoading ? (
-            <p className="text-sm text-slate-500">Checking active session...</p>
+            <p className="text-sm text-slate-500">Loading your account...</p>
           ) : user ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div className="flex items-center gap-4 min-w-0">
@@ -177,13 +287,11 @@ export function AccountDashboardClient() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-[#4F46E5]">
                       <ShieldCheck className="w-3 h-3" />
-                      {user.provider === "google-oauth"
-                        ? "Google Cloud OAuth"
-                        : "Verified Email Account"}
+                      {user.provider === "google-oauth" ? "Google Account" : "Email Account"}
                     </span>
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-[11px] font-bold text-[#0D9488]">
                       <Cloud className="w-3 h-3" />
-                      {cloudSyncing ? "Syncing..." : "Firestore Connected"}
+                      {cloudSyncing ? "Syncing..." : "Synced in real time"}
                     </span>
                   </div>
                   <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B1220] truncate">
@@ -215,14 +323,14 @@ export function AccountDashboardClient() {
               <div className="space-y-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
                   <UserCheck className="w-3.5 h-3.5" />
-                  Local Browser Session
+                  Guest Mode
                 </span>
                 <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B1220]">
-                  Sign in to sync your learning across devices
+                  Sign in to track your rank, daily streak, and certificates
                 </h1>
                 <p className="text-sm text-slate-600 max-w-2xl">
-                  Your local study notes, quizzes, and certificates automatically merge into
-                  Cloud Firestore the moment you sign in with Google or Email.
+                  Everything you finish on this device moves into your account automatically when
+                  you sign in with Google or email.
                 </p>
               </div>
 
@@ -244,33 +352,123 @@ export function AccountDashboardClient() {
           )}
         </section>
 
+        {/* Real-Time Rank & Streak Strip (Zero Mock Data) */}
+        <section
+          aria-label="Live student rank and study streak"
+          className="grid grid-cols-1 md:grid-cols-3 gap-4"
+        >
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+                <Trophy className="w-4 h-4 text-[#4F46E5]" />
+                Live Global Rank
+              </span>
+              {myComputedRank &&
+                effectiveTotalLearners >= 3 &&
+                Math.ceil((myComputedRank / effectiveTotalLearners) * 100) <= 50 && (
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-[#4F46E5] text-[11px] font-bold">
+                    Top {Math.max(1, Math.ceil((myComputedRank / effectiveTotalLearners) * 100))}%
+                  </span>
+                )}
+            </div>
+            <p className="font-display font-extrabold text-3xl text-[#0B1220] tabular-nums">
+              {user && myComputedRank
+                ? `#${myComputedRank}`
+                : user
+                ? "Unranked"
+                : "Sign in"}
+            </p>
+            <p className="text-xs text-slate-500">
+              {user && myComputedRank
+                ? `Out of ${effectiveTotalLearners} real ${
+                    effectiveTotalLearners === 1 ? "learner" : "learners"
+                  }${standings?.xpToNextRank ? ` · ${standings.xpToNextRank} XP to move up` : ""}`
+                : user
+                ? "Complete a lesson or quiz to claim your spot on the live standings."
+                : `${effectiveTotalLearners} real ${
+                    effectiveTotalLearners === 1 ? "student" : "students"
+                  } currently ranked`}
+            </p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-amber-500" />
+                Daily Study Streak
+              </span>
+              <span className="text-[11px] font-semibold text-slate-400">
+                Best: {streakState?.longestDays ?? 0}d
+              </span>
+            </div>
+            <p className="font-display font-extrabold text-3xl text-[#0B1220] tabular-nums">
+              {user ? `${streakState?.currentDays ?? 0} days` : "0 days"}
+            </p>
+            <div className="flex items-center justify-between gap-1 pt-0.5">
+              {weekDays.map((day) => (
+                <div key={day.ymd} className="flex flex-col items-center gap-1">
+                  <span
+                    title={day.ymd}
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                      day.active
+                        ? "bg-amber-500 text-white"
+                        : "bg-slate-100 text-slate-400"
+                    }`}
+                  >
+                    {day.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500">Earned Mastery XP</span>
+              <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] text-[11px] font-bold">
+                Verified Work
+              </span>
+            </div>
+            <p className="font-display font-extrabold text-3xl text-[#0B1220] tabular-nums">
+              {user ? `${(myLiveRow?.totalXp ?? 0).toLocaleString()} XP` : "—"}
+            </p>
+            <p className="text-xs text-slate-500">
+              {user
+                ? `${myLiveRow?.completedLessons ?? 0} lessons · ${
+                    myLiveRow?.passedQuizzes ?? 0
+                  } quizzes passed · ${myLiveRow?.certificatesCount ?? 0} certs`
+                : "Lessons (+25 XP), Quizzes (+50 XP), Defenses (+75 XP), Streak (+30 XP/day)"}
+            </p>
+          </div>
+        </section>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* LEFT: IN-PROGRESS COURSES & CUSTOM PLAYLISTS */}
+          {/* LEFT: LEARNING PROGRESS, COURSES, CREDENTIALS */}
           <div className="lg:col-span-7 space-y-6">
             <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display font-bold text-lg text-[#0B1220] flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-[#4F46E5]" />
-                  Active Learning Progress ({dashboardData.inProgress.length})
+                  In-Progress Courses ({dashboardData.inProgress.length})
                 </h2>
                 <Link
                   href="/explore"
                   className="text-xs font-semibold text-[#4F46E5] hover:underline"
                 >
-                  Explore Catalog →
+                  Browse Courses →
                 </Link>
               </div>
 
               {dashboardData.inProgress.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-[#F9FAFB] p-6 text-center space-y-3">
                   <p className="text-sm text-slate-600">
-                    Start watching any course or playlist to track completion checkpoints here.
+                    Start any course to track lessons, notes, and quiz mastery here.
                   </p>
                   <Link
                     href="/explore"
                     className="inline-flex h-9 px-4 rounded-full bg-[#0B1220] text-white text-xs font-semibold items-center"
                   >
-                    Browse Verified Courses
+                    Explore Courses
                   </Link>
                 </div>
               ) : (
@@ -309,7 +507,7 @@ export function AccountDashboardClient() {
                         className="btn-press shrink-0 h-9 px-4 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>Resume Studio</span>
+                        <span>Resume</span>
                       </Link>
                     </div>
                   ))}
@@ -317,7 +515,112 @@ export function AccountDashboardClient() {
               )}
             </section>
 
-            {/* Imported Courses & Earned Certificates */}
+            {/* Real-Time Student Standings Table */}
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display font-bold text-lg text-[#0B1220] flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-[#0D9488]" />
+                    Real-Time Student Rankings
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Live XP standings from verified learner progress — zero bot or placeholder entries.
+                  </p>
+                </div>
+
+                {user && (
+                  <button
+                    type="button"
+                    onClick={() => void toggleAnonymousRank(!anonymousRank)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 bg-[#F9FAFB] hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                  >
+                    {anonymousRank ? (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Shown as Learner #{user.uid.slice(-4).toUpperCase()}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3.5 h-3.5 text-[#4F46E5]" />
+                        <span>Public Name Visible</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {loadingBoard ? (
+                <p className="text-xs text-slate-500 py-4">Loading live rankings...</p>
+              ) : leaderboard.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F9FAFB] p-6 text-center text-xs text-slate-500">
+                  No learners have recorded XP yet. Finish a lesson to appear first on the live standings.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {leaderboard.map((row) => {
+                    const isMe = Boolean(user && row.uid === user.uid);
+                    return (
+                      <div
+                        key={row.uid}
+                        className={`py-2.5 px-3 rounded-xl flex items-center justify-between gap-3 ${
+                          isMe ? "bg-indigo-50/70" : ""
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-7 text-xs font-mono-code font-bold tabular-nums ${
+                              row.rank <= 3 ? "text-[#4F46E5]" : "text-slate-400"
+                            }`}
+                          >
+                            #{row.rank}
+                          </span>
+                          <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-bold overflow-hidden shrink-0">
+                            {row.photoUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={row.photoUrl}
+                                alt={row.publicName}
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              row.publicName.slice(0, 1).toUpperCase()
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-semibold text-[#0B1220] truncate">
+                              {row.publicName}
+                              {isMe && (
+                                <span className="ml-1.5 text-[10px] font-bold text-[#4F46E5]">
+                                  (You)
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {row.completedLessons} lessons · {row.passedQuizzes} quizzes
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          {row.currentStreakDays > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600 tabular-nums">
+                              <Flame className="w-3 h-3 fill-amber-500 text-amber-500" />
+                              {row.currentStreakDays}d
+                            </span>
+                          )}
+                          <span className="font-mono-code font-bold text-xs text-[#0B1220] tabular-nums">
+                            {row.totalXp.toLocaleString()} XP
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Created Courses & Earned Credentials */}
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-3">
                 <div className="flex items-center justify-between">
@@ -331,11 +634,11 @@ export function AccountDashboardClient() {
                 </div>
                 {dashboardData.customCourses.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    Convert any YouTube playlist or long lecture on Create Course.
+                    Turn playlists, long lectures, or mixed videos into a course from Create.
                   </p>
                 ) : (
                   <ul className="space-y-1.5 text-xs">
-                    {dashboardData.customCourses.slice(0, 4).map((c) => (
+                    {dashboardData.customCourses.slice(0, 5).map((c) => (
                       <li key={c.slug}>
                         <Link
                           href={`/learn/${c.slug}`}
@@ -353,22 +656,22 @@ export function AccountDashboardClient() {
                 <div className="flex items-center justify-between">
                   <h3 className="font-display font-bold text-sm text-[#0B1220] flex items-center gap-2">
                     <Award className="w-4 h-4 text-[#4F46E5]" />
-                    Earned Credentials
+                    Credentials
                   </h3>
                   <Link
                     href="/certificates"
                     className="text-xs font-semibold text-[#4F46E5] hover:underline"
                   >
-                    Vault →
+                    Open Vault →
                   </Link>
                 </div>
                 {dashboardData.certificates.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    Pass lesson checkpoints &amp; Concept Defense to mint verified certificates.
+                    Complete a course and pass quizzes to unlock your shareable credential.
                   </p>
                 ) : (
                   <ul className="space-y-1.5 text-xs">
-                    {dashboardData.certificates.slice(0, 4).map((cert) => (
+                    {dashboardData.certificates.slice(0, 5).map((cert) => (
                       <li key={cert.certId}>
                         <Link
                           href={cert.verifyPath}
@@ -384,13 +687,13 @@ export function AccountDashboardClient() {
             </section>
           </div>
 
-          {/* RIGHT: ACCOUNT SECURITY & PASSWORD LINKING */}
-          <div className="lg:col-span-5">
+          {/* RIGHT: ACCOUNT SECURITY & QUICK LINKS */}
+          <div className="lg:col-span-5 space-y-6">
             <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#4F46E5]" />
                 <h2 className="font-display font-bold text-lg text-[#0B1220]">
-                  Profile &amp; Account Security
+                  Profile &amp; Security
                 </h2>
               </div>
 
@@ -401,7 +704,7 @@ export function AccountDashboardClient() {
                       htmlFor="acc-display-name"
                       className="block text-xs font-semibold text-slate-700 mb-1"
                     >
-                      Certificate &amp; Display Name
+                      Name on Profile &amp; Certificates
                     </label>
                     <input
                       id="acc-display-name"
@@ -420,14 +723,14 @@ export function AccountDashboardClient() {
                         htmlFor="acc-current-pw"
                         className="block text-xs font-semibold text-slate-700 mb-1"
                       >
-                        Current Password (Required only to change password)
+                        Current Password (Only to change password)
                       </label>
                       <input
                         id="acc-current-pw"
                         type="password"
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
-                        placeholder="Leave blank if keeping existing password"
+                        placeholder="Leave blank to keep current password"
                         className="w-full h-10 px-3.5 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm focus:bg-white focus:outline-none focus:border-[#4F46E5]"
                       />
                     </div>
@@ -439,8 +742,8 @@ export function AccountDashboardClient() {
                       className="block text-xs font-semibold text-slate-700 mb-1"
                     >
                       {hasPassword
-                        ? "New Password (Optional, min. 8 chars)"
-                        : "Add Backup Email Password (Optional, min. 8 chars)"}
+                        ? "New Password (Optional, 8+ chars)"
+                        : "Add Backup Email Password (Optional, 8+ chars)"}
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -450,7 +753,7 @@ export function AccountDashboardClient() {
                         minLength={8}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Enable dual Google + Email login"
+                        placeholder="Sign in with email or Google"
                         className="w-full h-10 pl-9 pr-3.5 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm focus:bg-white focus:outline-none focus:border-[#4F46E5]"
                       />
                     </div>
@@ -472,15 +775,35 @@ export function AccountDashboardClient() {
                     disabled={savingSecurity}
                     className="btn-press w-full h-10 rounded-full bg-[#4F46E5] hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                   >
-                    {savingSecurity ? "Saving Security Changes..." : "Save Profile & Password"}
+                    {savingSecurity ? "Saving..." : "Save Changes"}
                   </button>
                 </form>
               ) : (
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Sign in with Google or create an Email account to manage your synced
-                  certificate identity and backup sign-in credentials.
+                  Sign in with Google or create an email account to save your display name,
+                  password, and learning streak across devices.
                 </p>
               )}
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3">
+              <h3 className="font-display font-bold text-sm text-[#0B1220]">Quick Shortcuts</h3>
+              <div className="grid grid-cols-1 gap-2 text-xs font-semibold">
+                <Link
+                  href="/certificates"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] hover:bg-indigo-50 border border-slate-200 flex items-center justify-between text-[#0B1220]"
+                >
+                  <span>Credential Vault</span>
+                  <span className="text-[#4F46E5]">Open →</span>
+                </Link>
+                <Link
+                  href="/business"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] hover:bg-indigo-50 border border-slate-200 flex items-center justify-between text-[#0B1220]"
+                >
+                  <span>Teams &amp; Cohort Workspaces</span>
+                  <span className="text-[#0D9488]">Open →</span>
+                </Link>
+              </div>
             </section>
           </div>
         </div>
