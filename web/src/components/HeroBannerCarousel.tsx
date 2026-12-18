@@ -2,106 +2,67 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { SpotlightTiltCard } from "@/components/MotionPrimitives";
-import {
-  CalmAutoFlowVisual,
-  CreatorAndCertVisual,
-  SplitterPipelineVisual,
-  WorkspaceStudioVisual,
-} from "@/components/ShowcaseVisuals";
-import {
-  VeyskillCredentialCrestIcon,
-  VeyskillEngineIcon,
-  VeyskillFlowLensIcon,
-  VeyskillSplitTimelineIcon,
-} from "@/components/VeyskillIcons";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 
 interface BannerSlide {
   id: string;
   eyebrow: string;
   headline: string;
-  highlight: string;
-  description: string;
-  primaryCta: { label: string; href: string };
-  secondaryCta: { label: string; href: string };
-  visualKind: "studio" | "splitter" | "flow" | "trust";
+  ctaLabel: string;
+  href: string;
+  imageSrc: string;
+  alt: string;
 }
 
 const SLIDE_DURATION_MS = 4800;
 
 const BANNER_SLIDES: BannerSlide[] = [
   {
-    id: "platform",
-    eyebrow: "Veyskill Learning OS",
-    headline: "Open Video.",
-    highlight: "Structured Like A University.",
-    description:
-      "Veyskill organizes open public lectures into focused curricula complete with interactive chapter navigation, contextual AI explanations, graded quizzes, and verified credentials.",
-    primaryCta: { label: "Explore Catalog", href: "/explore" },
-    secondaryCta: { label: "Create Course", href: "/create" },
-    visualKind: "studio",
+    id: "learn",
+    eyebrow: "Structured Mastery",
+    headline: "Don't Just Watch. Actually Learn.",
+    ctaLabel: "Explore Courses",
+    href: "/explore",
+    imageSrc: "/banners/banner-02.png",
+    alt: "Don't Just Watch. Actually Learn. Turn YouTube videos into structured learning experiences.",
   },
   {
-    id: "decomposer",
-    eyebrow: "Playlist & Chapter Engine",
-    headline: "Any Playlist or Marathon.",
-    highlight: "Broken Into Clean Chapters.",
-    description:
-      "Drop a multi-hour video or technical playlist URL into Veyskill. Long talks automatically divide into balanced 20-minute study parts with instant checkpoint tracking.",
-    primaryCta: { label: "Convert Playlist", href: "/create" },
-    secondaryCta: { label: "Explore Tracks", href: "/explore" },
-    visualKind: "splitter",
+    id: "playlist",
+    eyebrow: "Playlist Builder",
+    headline: "One Playlist. A Complete Learning Journey.",
+    ctaLabel: "Create Your Learning Path",
+    href: "/create",
+    imageSrc: "/banners/banner-06.png",
+    alt: "One Playlist. A Complete Learning Journey. Transform YouTube playlists into structured courses.",
   },
   {
-    id: "autoflow",
-    eyebrow: "Distraction-Controlled Flow",
-    headline: "Zero Feed Clutter.",
-    highlight: "Calm 3-Second Auto-Advance.",
-    description:
-      "Stay completely immersed in your study session without algorithmic sidebars. When an episode finishes, Veyskill softly blurs and launches the next lecture cleanly.",
-    primaryCta: { label: "Try Interactive Flow", href: "#engine-simulator" },
-    secondaryCta: { label: "Browse Catalog", href: "/explore" },
-    visualKind: "flow",
+    id: "ai-tutor",
+    eyebrow: "Ambient AI Tutor",
+    headline: "Learning Gets Smarter With AI.",
+    ctaLabel: "Meet Your AI Tutor",
+    href: "/learn/deep-learning-llms-zero-to-gpt",
+    imageSrc: "/banners/banner-03.png",
+    alt: "Learning Gets Smarter With AI. Ask questions and get personalized explanations while you learn.",
   },
   {
-    id: "integrity",
-    eyebrow: "Creator-First & Verifiable",
-    headline: "Creators Credited 100%.",
-    highlight: "Mastery Proven On Record.",
-    description:
-      "Every playback streams strictly from official YouTube embeds—never downloaded or mirrored—while learners earn deterministic SHA-256 credentials at >= 70% quiz proficiency.",
-    primaryCta: { label: "Credential Vault", href: "/certificates" },
-    secondaryCta: { label: "Creator Rights", href: "/copyright" },
-    visualKind: "trust",
+    id: "classroom",
+    eyebrow: "Curated Tracks",
+    headline: "The World Is Your Classroom.",
+    ctaLabel: "Start Learning",
+    href: "/explore",
+    imageSrc: "/banners/banner-07.png",
+    alt: "The World Is Your Classroom. Learn from the world's best educators at your own pace.",
+  },
+  {
+    id: "educators",
+    eyebrow: "Creator Attribution",
+    headline: "Great Knowledge. One Learning Space.",
+    ctaLabel: "Explore Learning",
+    href: "/creators",
+    imageSrc: "/banners/banner-05.png",
+    alt: "Great Knowledge. One Learning Space. Discover educational content from leading creators.",
   },
 ];
-
-function renderSlideIcon(kind: BannerSlide["visualKind"]) {
-  switch (kind) {
-    case "studio":
-      return <VeyskillEngineIcon className="w-4 h-4 shrink-0" />;
-    case "splitter":
-      return <VeyskillSplitTimelineIcon className="w-4 h-4 shrink-0" />;
-    case "flow":
-      return <VeyskillFlowLensIcon className="w-4 h-4 shrink-0" />;
-    case "trust":
-      return <VeyskillCredentialCrestIcon className="w-4 h-4 shrink-0" />;
-  }
-}
-
-function renderSlideVisual(kind: BannerSlide["visualKind"]) {
-  switch (kind) {
-    case "studio":
-      return <WorkspaceStudioVisual />;
-    case "splitter":
-      return <SplitterPipelineVisual />;
-    case "flow":
-      return <CalmAutoFlowVisual />;
-    case "trust":
-      return <CreatorAndCertVisual />;
-  }
-}
 
 function rubberband(overshoot: number, dimension: number, constant = 0.45): number {
   return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
@@ -110,10 +71,12 @@ function rubberband(overshoot: number, dimension: number, constant = 0.45): numb
 export function HeroBannerCarousel() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [hoveringFrame, setHoveringFrame] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  const suppressClickRef = useRef(false);
   const dragRef = useRef({
     active: false,
     committed: false,
@@ -123,14 +86,15 @@ export function HeroBannerCarousel() {
     velocityPxPerSec: 0,
   });
 
-  // Automatically slides every SLIDE_DURATION_MS unless user explicitly pauses or drags
+  const effectivePaused = paused || hoveringFrame || isDragging;
+
   useEffect(() => {
-    if (paused || isDragging) return;
+    if (effectivePaused) return;
     const timer = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % BANNER_SLIDES.length);
     }, SLIDE_DURATION_MS);
     return () => clearInterval(timer);
-  }, [paused, isDragging, activeIndex]);
+  }, [effectivePaused, activeIndex]);
 
   const goPrev = () =>
     setActiveIndex((prev) => (prev - 1 + BANNER_SLIDES.length) % BANNER_SLIDES.length);
@@ -138,8 +102,8 @@ export function HeroBannerCarousel() {
     setActiveIndex((prev) => (prev + 1) % BANNER_SLIDES.length);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("a, button")) return;
+    if (e.button !== 0) return;
+    suppressClickRef.current = false;
     dragRef.current = {
       active: true,
       committed: false,
@@ -158,11 +122,12 @@ export function HeroBannerCarousel() {
     if (!d.committed) {
       if (Math.abs(rawDelta) < 10) return;
       d.committed = true;
+      suppressClickRef.current = true;
       setIsDragging(true);
       try {
         viewportRef.current?.setPointerCapture(e.pointerId);
       } catch {
-        // Ignore if pointer capture is unavailable
+        // Ignore when pointer capture is unavailable
       }
     }
 
@@ -188,7 +153,7 @@ export function HeroBannerCarousel() {
     if (!wasCommitted) return;
 
     const projected = dragOffsetPx + (d.velocityPxPerSec / 1000) * 180;
-    const threshold = 95;
+    const threshold = 90;
 
     if (projected < -threshold && activeIndex < BANNER_SLIDES.length - 1) {
       setActiveIndex((prev) => prev + 1);
@@ -198,147 +163,179 @@ export function HeroBannerCarousel() {
 
     setDragOffsetPx(0);
     setIsDragging(false);
+    setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 80);
   };
+
+  const currentSlide = BANNER_SLIDES[activeIndex];
 
   return (
     <section
-      aria-label="Veyskill product showcase banners"
-      className="relative overflow-hidden bg-white pt-6 pb-9 sm:pt-9 sm:pb-12 border-b border-slate-100"
+      aria-label="Veyskill featured banners"
+      className="relative overflow-hidden bg-white pt-5 pb-8 sm:pt-7 sm:pb-10 border-b border-slate-100"
     >
+      <h1 className="sr-only">
+        Veyskill — Turn YouTube Videos and Playlists Into Structured Learning Experiences
+      </h1>
+
       <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
       <div
         aria-hidden="true"
-        className="animate-aurora pointer-events-none absolute -top-24 -left-24 h-96 w-96 rounded-full bg-indigo-400/10 blur-3xl"
+        className="animate-aurora pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="animate-aurora pointer-events-none absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-teal-400/10 blur-3xl"
-        style={{ animationDelay: "-6s" }}
+        className="animate-aurora pointer-events-none absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-teal-400/12 blur-3xl"
+        style={{ animationDelay: "-5s" }}
       />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
-        {/* Draggable Showcase Banner Card */}
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
+        {/* Crisp Floating Banner Frame */}
         <div
           ref={viewportRef}
+          onMouseEnter={() => setHoveringFrame(true)}
+          onMouseLeave={() => setHoveringFrame(false)}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
-          className="prism-ring-border relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-white via-[#F9FAFB] to-[#F3F6FF]/80 border border-slate-200/85 shadow-[0_24px_68px_-22px_rgba(11,18,32,0.11)] touch-pan-y select-none cursor-grab active:cursor-grabbing"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") goPrev();
+            if (e.key === "ArrowRight") goNext();
+          }}
+          tabIndex={0}
+          className="group relative overflow-hidden rounded-2xl sm:rounded-[2rem] bg-white border border-slate-200/85 shadow-[0_24px_70px_-24px_rgba(6,118,71,0.16),0_12px_36px_-18px_rgba(11,18,32,0.12)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#067647] touch-pan-y select-none cursor-grab active:cursor-grabbing"
         >
           <div
             className={
               isDragging
                 ? "flex"
-                : "flex transition-transform duration-700 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                : "flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
             }
             style={{
               transform: `translate3d(calc(-${activeIndex * 100}% + ${dragOffsetPx}px), 0, 0)`,
             }}
           >
-            {BANNER_SLIDES.map((slide) => (
-              <div
+            {BANNER_SLIDES.map((slide, idx) => (
+              <Link
                 key={slide.id}
-                className="w-full shrink-0 p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
+                href={slide.href}
+                draggable={false}
+                onClick={(e) => {
+                  if (suppressClickRef.current) e.preventDefault();
+                }}
+                aria-label={`${slide.headline} — ${slide.ctaLabel}`}
+                className="relative w-full shrink-0 aspect-[12/5] block bg-white cursor-pointer"
               >
-                {/* Left Copy */}
-                <div className="lg:col-span-6 space-y-5">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200/90 text-xs font-semibold text-[#0B1220]">
-                    {renderSlideIcon(slide.visualKind)}
-                    <span>{slide.eyebrow}</span>
-                  </div>
-
-                  <h1 className="font-display font-extrabold text-3xl sm:text-5xl text-[#0B1220] leading-[1.06] tracking-[-0.032em]">
-                    {slide.headline}{" "}
-                    <span className="block animate-gradient-text bg-gradient-to-r from-[#4F46E5] via-[#0EA597] to-[#4F46E5] bg-clip-text text-transparent mt-1">
-                      {slide.highlight}
-                    </span>
-                  </h1>
-
-                  <p className="text-sm sm:text-base text-[#526071] max-w-xl leading-relaxed">
-                    {slide.description}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <Link
-                      href={slide.primaryCta.href}
-                      className="group btn-press h-11 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-[0_8px_24px_-6px_rgba(79,70,229,0.35)]"
-                    >
-                      <span>{slide.primaryCta.label}</span>
-                      <ArrowRight
-                        className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </Link>
-
-                    <Link
-                      href={slide.secondaryCta.href}
-                      className="btn-press h-11 px-5 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 text-[#0B1220] text-sm font-semibold inline-flex items-center gap-2"
-                    >
-                      <span>{slide.secondaryCta.label}</span>
-                    </Link>
-                  </div>
-                </div>
-
-                {/* Right Coded Web Product Preview Stage */}
-                <div className="lg:col-span-6 relative">
-                  <SpotlightTiltCard
-                    maxTiltDeg={3}
-                    className="rounded-3xl apple-glass border border-white/90 p-2.5 shadow-[0_20px_48px_-14px_rgba(79,70,229,0.14)]"
-                  >
-                    {renderSlideVisual(slide.visualKind)}
-                  </SpotlightTiltCard>
-                </div>
-              </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={slide.imageSrc}
+                  alt={slide.alt}
+                  width={2880}
+                  height={1200}
+                  loading={idx === 0 ? "eager" : "eager"}
+                  decoding="async"
+                  draggable={false}
+                  className="w-full h-full object-cover block select-none transition-transform duration-500 group-hover:scale-[1.006]"
+                />
+              </Link>
             ))}
           </div>
+
+          {/* Subtle Hover Edge Chevrons on Desktop */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              goPrev();
+            }}
+            aria-label="Previous featured banner"
+            className="hidden md:inline-flex opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute left-3.5 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full apple-glass border border-slate-200/90 text-[#0B1220] hover:bg-white shadow-md items-center justify-center cursor-pointer z-10"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              goNext();
+            }}
+            aria-label="Next featured banner"
+            className="hidden md:inline-flex opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-3.5 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full apple-glass border border-slate-200/90 text-[#0B1220] hover:bg-white shadow-md items-center justify-center cursor-pointer z-10"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* Sleek Minimal Expanding Dots & Controls */}
-        <div className="flex items-center justify-between gap-4 px-1">
-          {/* Slide Dot Indicators */}
-          <div className="flex items-center gap-2" role="tablist" aria-label="Banner slide selector">
-            {BANNER_SLIDES.map((s, idx) => {
-              const active = idx === activeIndex;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-label={`Show banner ${idx + 1}: ${s.eyebrow}`}
-                  onClick={() => setActiveIndex(idx)}
-                  className={`relative h-2.5 rounded-full transition-all duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] ${
-                    active
-                      ? "w-10 bg-slate-200 overflow-hidden"
-                      : "w-2.5 bg-slate-300 hover:bg-[#4F46E5]/60"
-                  }`}
-                >
-                  {active && (
-                    <span
-                      key={`${s.id}-${paused ? "paused" : "auto"}`}
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-r from-[#4F46E5] to-[#0EA597] rounded-full origin-left"
-                      style={{
-                        animation: paused
-                          ? "none"
-                          : `progressFill ${SLIDE_DURATION_MS}ms linear forwards`,
-                      }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-            <span className="ml-2 text-xs font-medium text-slate-500 hidden sm:inline">
-              {BANNER_SLIDES[activeIndex].eyebrow}
-            </span>
+        {/* Interactive Caption + Progress Dots + Controls Dock */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div
+              className="flex items-center gap-2"
+              role="tablist"
+              aria-label="Banner slide selector"
+            >
+              {BANNER_SLIDES.map((s, idx) => {
+                const active = idx === activeIndex;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={`Show banner ${idx + 1}: ${s.eyebrow}`}
+                    onClick={() => setActiveIndex(idx)}
+                    className={`relative h-2.5 rounded-full transition-all duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#067647] ${
+                      active
+                        ? "w-10 bg-slate-200 overflow-hidden"
+                        : "w-2.5 bg-slate-300 hover:bg-[#067647]/60"
+                    }`}
+                  >
+                    {active && (
+                      <span
+                        key={`${s.id}-${effectivePaused ? "paused" : "auto"}`}
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-r from-[#067647] via-[#0D9488] to-[#4F46E5] rounded-full origin-left"
+                        style={{
+                          animation: effectivePaused
+                            ? "none"
+                            : `progressFill ${SLIDE_DURATION_MS}ms linear forwards`,
+                        }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <Link
+              href={currentSlide.href}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#067647] transition-colors ml-1"
+            >
+              <span className="font-mono-code text-[11px] text-slate-400">
+                0{activeIndex + 1}/0{BANNER_SLIDES.length}
+              </span>
+              <span>·</span>
+              <span>{currentSlide.eyebrow}</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-[#067647]" />
+            </Link>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <Link
+              href={currentSlide.href}
+              className="sm:hidden inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[#067647] text-white text-xs font-semibold"
+            >
+              <span>{currentSlide.ctaLabel}</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
-              aria-label={paused ? "Resume automatic slide rotation" : "Pause automatic slide rotation"}
+              aria-label={
+                paused ? "Resume automatic slide rotation" : "Pause automatic slide rotation"
+              }
               className="btn-press h-8 w-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center cursor-pointer"
             >
               {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}

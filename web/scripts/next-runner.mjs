@@ -7,11 +7,18 @@ const require = createRequire(import.meta.url);
 const webRoot = path.resolve(import.meta.dirname, "..");
 const [subcommand = "dev", ...restArgs] = process.argv.slice(2);
 
+const hasHostFlag =
+  restArgs.includes("-H") || restArgs.includes("--hostname");
+const normalizedRestArgs =
+  (subcommand === "dev" || subcommand === "start") && !hasHostFlag
+    ? ["-H", "127.0.0.1", ...restArgs]
+    : restArgs;
+
 const env = { ...process.env };
 const args = [
   path.join(webRoot, "node_modules", "next", "dist", "bin", "next"),
   subcommand,
-  ...restArgs,
+  ...normalizedRestArgs,
 ];
 
 let nativeBlocked = false;
