@@ -4,7 +4,7 @@
       "$courseSlug": {
         ".read": true,
         "$sessionId": {
-          ".write": "newData.hasChildren(['updatedAt']) || !newData.exists()"
+          ".write": "newData.hasChildren(['active', 'joinedAt']) || !newData.exists()"
         }
       }
     },
