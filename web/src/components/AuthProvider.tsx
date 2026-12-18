@@ -130,7 +130,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             body: JSON.stringify({
               code,
               state,
-              redirectUri: `${window.location.origin}/`,
             }),
           });
           const data = (await callbackRes.json()) as {
