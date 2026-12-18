@@ -1,5 +1,6 @@
 import type {
   Course,
+  CourseProgress,
   CreatorPartnerRequest,
   IssuedCertificate,
   TeamMemberProgress,
@@ -229,4 +230,24 @@ export async function saveCloudCreatorRequest(req: CreatorPartnerRequest): Promi
 
 export async function listCloudCreatorRequests(): Promise<CreatorPartnerRequest[]> {
   return listFsCollection<CreatorPartnerRequest>("creator_requests");
+}
+
+export interface CloudUserState {
+  uid: string;
+  email: string;
+  displayName: string;
+  progressMap: Record<string, CourseProgress>;
+  customCourses: Course[];
+  updatedAt: string;
+}
+
+export async function getCloudUserState(uid: string): Promise<CloudUserState | null> {
+  return getFsDoc<CloudUserState>(`users/${encodeURIComponent(uid)}`);
+}
+
+export async function saveCloudUserState(state: CloudUserState): Promise<boolean> {
+  return setFsDoc(
+    `users/${encodeURIComponent(state.uid)}`,
+    state as unknown as Record<string, unknown>
+  );
 }

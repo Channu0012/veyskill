@@ -1,5 +1,4 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { getDatabase, type Database } from "firebase/database";
 
@@ -19,7 +18,6 @@ const firebaseConfig = {
 };
 
 let cachedApp: FirebaseApp | null = null;
-let cachedAuth: Auth | null = null;
 let cachedFirestore: Firestore | null = null;
 let cachedRtdb: Database | null = null;
 
@@ -36,24 +34,6 @@ export function getFirebaseApp(): FirebaseApp | null {
   } catch {
     return null;
   }
-}
-
-export function getFirebaseAuth(): Auth | null {
-  const app = getFirebaseApp();
-  if (!app) return null;
-  if (cachedAuth) return cachedAuth;
-  try {
-    cachedAuth = getAuth(app);
-    return cachedAuth;
-  } catch {
-    return null;
-  }
-}
-
-export function getGoogleAuthProvider(): GoogleAuthProvider {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  return provider;
 }
 
 export function getFirestoreDb(): Firestore | null {

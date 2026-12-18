@@ -8,14 +8,11 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { signInWithPopup, signOut as firebaseSignOut } from "firebase/auth";
 import { X, ShieldCheck, Cloud, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
-import { getFirebaseAuth, getGoogleAuthProvider, initFirebaseAnalytics } from "@/lib/firebase";
+import { initFirebaseAnalytics } from "@/lib/firebase";
 import {
-  fetchUserCoursesFromCloud,
-  fetchUserProgressFromCloud,
-  syncUserCourseToCloud,
-  syncUserProgressToCloud,
+  fetchUserBundleFromCloud,
+  syncUserBundleToCloud,
 } from "@/lib/cloudClient";
 import {
   getAllProgressMap,
@@ -36,8 +33,7 @@ interface AuthContextValue {
   authError: string | null;
   openAuthModal: () => void;
   closeAuthModal: () => void;
-  signInWithGoogle: () => Promise<void>;
-  startGoogleOAuthRedirect: () => void;
+  signInWithGoogle: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -54,8 +50,7 @@ export function useVeyskillAuth(): AuthContextValue {
       authError: null,
       openAuthModal: () => {},
       closeAuthModal: () => {},
-      signInWithGoogle: async () => {},
-      startGoogleOAuthRedirect: () => {},
+      signInWithGoogle: () => {},
       signOut: async () => {},
     };
   }
@@ -65,10 +60,11 @@ export function useVeyskillAuth(): AuthContextValue {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<VeyskillUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [signingIn, setSigningIn] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hydrateCloudForUser = useCallback(async (signedUser: VeyskillUser) => {
@@ -79,22 +75,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLearnerName(signedUser.displayName);
       }
 
-      const [cloudProgress, cloudCourses] = await Promise.all([
-        fetchUserProgressFromCloud(signedUser.uid),
-        fetchUserCoursesFromCloud(signedUser.uid),
-      ]);
-
-      const mergedProgress = mergeCloudProgressMap(cloudProgress);
+      const { progressMap, customCourses: cloudCourses } = await fetchUserBundleFromCloud();
+      const mergedProgress = mergeCloudProgressMap(progressMap);
       importCloudCourses(cloudCourses);
 
-      // Push any local-only progress/custom courses up to Firestore cleanly
       const customCourses = getCustomCourses();
-      await Promise.allSettled([
-        ...Object.entries(mergedProgress).map(([slug, prog]) =>
-          syncUserProgressToCloud(signedUser.uid, slug, prog)
-        ),
-        ...customCourses.map((course) => syncUserCourseToCloud(signedUser.uid, course)),
-      ]);
+      await syncUserBundleToCloud(mergedProgress, customCourses);
     } finally {
       setCloudSyncing(false);
     }
@@ -106,7 +92,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async function bootstrapSession() {
       initFirebaseAnalytics().catch(() => {});
 
-      // Handle Google OAuth code if redirected to registered root redirect URI (e.g. https://www.veyskill.in/)
       const url = new URL(window.location.href);
       const code = url.searchParams.get("code");
       const state = url.searchParams.get("state");
@@ -116,7 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(
           oauthErr === "access_denied"
             ? "Google sign-in was cancelled."
-            : "Google OAuth callback requires the active redirect URI to be authorized for this host."
+            : "Google Cloud OAuth could not complete. Ensure your redirect URI matches Google Cloud Console."
         );
         url.searchParams.delete("auth_error");
         window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -127,10 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const callbackRes = await fetch("/api/auth/google/callback", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              code,
-              state,
-            }),
+            body: JSON.stringify({ code, state }),
           });
           const data = (await callbackRes.json()) as {
             ok?: boolean;
@@ -155,7 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setAuthError(data.error);
           }
         } catch {
-          // Continue to standard session check
+          // Continue to session check below
         }
       }
 
@@ -167,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await hydrateCloudForUser(data.user);
         }
       } catch {
-        // Offline / local mode continues smoothly
+        // Offline / local mode continues cleanly
       } finally {
         if (active) setAuthLoading(false);
       }
@@ -179,106 +161,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateCloudForUser]);
 
-  // Real-time background Firestore push whenever learner progress or created courses change
+  // Real-time background Firestore sync via signed Google OAuth session whenever learning changes
   useEffect(() => {
     if (!user) return;
-    const uid = user.uid;
     return subscribeStorage(() => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
       syncTimerRef.current = setTimeout(() => {
-        const progressMap = getAllProgressMap();
-        const customCourses = getCustomCourses();
-        void Promise.allSettled([
-          ...Object.entries(progressMap).map(([slug, prog]) =>
-            syncUserProgressToCloud(uid, slug, prog)
-          ),
-          ...customCourses.map((course) => syncUserCourseToCloud(uid, course)),
-        ]);
+        void syncUserBundleToCloud(getAllProgressMap(), getCustomCourses());
       }, 650);
     });
   }, [user]);
 
-  const startGoogleOAuthRedirect = useCallback(() => {
+  const signInWithGoogle = useCallback(() => {
     if (typeof window === "undefined") return;
+    setAuthError(null);
+    setRedirecting(true);
     const returnTo = window.location.pathname || "/";
     const oauthEndpoint = new URL("/api/auth/google", window.location.origin);
     oauthEndpoint.searchParams.set("returnTo", returnTo);
     window.location.assign(oauthEndpoint.toString());
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
-    setAuthError(null);
-    setSigningIn(true);
-    const auth = getFirebaseAuth();
-
-    if (!auth) {
-      startGoogleOAuthRedirect();
-      return;
-    }
-
-    try {
-      const cred = await signInWithPopup(auth, getGoogleAuthProvider());
-      const idToken = await cred.user.getIdToken();
-      const sessionRes = await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
-      const data = (await sessionRes.json()) as {
-        ok?: boolean;
-        user?: VeyskillUser;
-        error?: string;
-      };
-      if (!sessionRes.ok || !data.user) {
-        throw new Error(data.error || "Session verification failed.");
-      }
-
-      setUser(data.user);
-      setAuthModalOpen(false);
-      await hydrateCloudForUser(data.user);
-    } catch (err) {
-      const code = (err as { code?: string })?.code || "";
-      const message = err instanceof Error ? err.message : "";
-      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
-        setAuthError("Google sign-in popup was closed before completing.");
-      } else if (
-        code === "auth/configuration-not-found" ||
-        code === "auth/operation-not-allowed"
-      ) {
-        if (
-          typeof window !== "undefined" &&
-          (window.location.hostname === "www.veyskill.in" ||
-            window.location.hostname === "veyskill.in")
-        ) {
-          startGoogleOAuthRedirect();
-          return;
-        }
-        setAuthError(
-          "Firebase Google sign-in requires Google provider activation on veyskill-app, or Continue with direct Google OAuth on www.veyskill.in."
-        );
-      } else {
-        setAuthError(
-          message || "Could not complete Google authentication. Please try again."
-        );
-      }
-    } finally {
-      setSigningIn(false);
-    }
-  }, [hydrateCloudForUser, startGoogleOAuthRedirect]);
-
   const signOut = useCallback(async () => {
-    const auth = getFirebaseAuth();
-    try {
-      if (auth) await firebaseSignOut(auth);
-    } catch {
-      // Ignore Firebase signOut error
-    }
     await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
     setUser(null);
   }, []);
 
   const openAuthModal = useCallback(() => {
     setAuthError(null);
+    setRedirecting(false);
     setAuthModalOpen(true);
   }, []);
 
@@ -297,7 +208,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         openAuthModal,
         closeAuthModal,
         signInWithGoogle,
-        startGoogleOAuthRedirect,
         signOut,
       }}
     >
@@ -323,7 +233,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 border border-indigo-200/80 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#4F46E5] mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Veyskill Identity
+              Google Cloud Identity
             </div>
 
             <h2
@@ -333,22 +243,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               Sync your mastery across devices
             </h2>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Sign in with Google to persist courses, timestamped notes, concept defenses, and
-              global SHA-256 credentials inside Cloud Firestore.
+              Sign in directly with Google Cloud OAuth 2.0 to persist courses, timestamped
+              notes, concept defenses, and global SHA-256 credentials inside Firebase storage.
             </p>
 
             <div className="mt-4 space-y-2 rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600">
               <div className="flex items-center gap-2">
                 <Cloud className="w-4 h-4 text-[#4F46E5] shrink-0" />
-                <span>Automatic local-to-cloud progress merge on first login</span>
+                <span>Automatic local-to-Firestore progress merge on login</span>
               </div>
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#0D9488] shrink-0" />
-                <span>Global verifiable credentials & shareable team pathways</span>
+                <span>Global verifiable credentials &amp; shareable team pathways</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>HttpOnly signed session cookie with CSRF state validation</span>
+                <span>Signed HttpOnly session verified via Google Cloud OAuth</span>
               </div>
             </div>
 
@@ -359,11 +269,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            <div className="mt-5 space-y-2.5">
+            <div className="mt-5">
               <button
                 type="button"
-                disabled={signingIn}
+                disabled={redirecting}
                 onClick={signInWithGoogle}
+                data-testid="google-oauth-signin"
                 className="btn-press w-full h-11 rounded-full bg-[#0B1220] hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -384,15 +295,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     d="M12 6.01c1.47 0 2.79.51 3.83 1.5l2.87-2.87C16.95 3.02 14.7 2 12 2 8.12 2 4.76 4.14 3.12 7.4l3.41 2.64c.77-2.31 2.93-4.03 5.47-4.03z"
                   />
                 </svg>
-                {signingIn ? "Connecting Google Account..." : "Continue with Google"}
-              </button>
-
-              <button
-                type="button"
-                onClick={startGoogleOAuthRedirect}
-                className="w-full h-10 rounded-full border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
-              >
-                Use Direct Google OAuth Redirect
+                {redirecting ? "Redirecting to Google..." : "Continue with Google"}
               </button>
             </div>
           </div>

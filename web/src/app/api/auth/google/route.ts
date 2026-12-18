@@ -13,7 +13,7 @@ function resolveGoogleRedirectUri(request: NextRequest): string {
 
   const host = request.headers.get("host") || request.nextUrl.host;
   if (host === "www.veyskill.in" || host === "veyskill.in") {
-    return "https://www.veyskill.in/";
+    return "https://veyskill.in/api/auth/google/callback";
   }
   return `${request.nextUrl.origin}/api/auth/google/callback`;
 }

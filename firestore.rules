@@ -2,14 +2,6 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(uid) {
-      return isSignedIn() && request.auth.uid == uid;
-    }
-
     // Publicly verifiable SHA-256 credentials issued by Veyskill assessment checks
     match /certificates/{certId} {
       allow read: if true;
@@ -38,17 +30,14 @@ service cloud.firestore {
       allow write: if request.resource.data.keys().hasAll(['sourceId', 'updatedAt']);
     }
 
-    // Private per-user learning progress, quiz grades, defense records, and study notes
+    // Per-user state keyed by Google Cloud OAuth subject ID (no collection listing allowed)
     match /users/{uid} {
-      allow read, write: if isOwner(uid);
-
-      match /progress/{courseSlug} {
-        allow read, write: if isOwner(uid);
-      }
-
-      match /custom_courses/{courseSlug} {
-        allow read, write: if isOwner(uid);
-      }
+      allow get: if uid.matches('^google_[0-9]+$');
+      allow list: if false;
+      allow create, update: if uid.matches('^google_[0-9]+$')
+        && request.resource.data.uid == uid
+        && request.resource.data.keys().hasAll(['uid', 'email', 'progressMap', 'updatedAt']);
+      allow delete: if false;
     }
 
     // B2B Assignable Team Skill Pathways (shareable by link)
@@ -66,8 +55,10 @@ service cloud.firestore {
 
     // Verified Creator Partner Portal requests & channel attribution ledger
     match /creator_requests/{ticketId} {
-      allow read: if isSignedIn();
-      allow create: if request.resource.data.keys().hasAll(['ticketId', 'channelUrl', 'contactEmail', 'createdAt'])
+      allow get: if ticketId.matches('^VCR-2027-[A-Z0-9]+$');
+      allow list: if false;
+      allow create: if ticketId.matches('^VCR-2027-[A-Z0-9]+$')
+        && request.resource.data.keys().hasAll(['ticketId', 'channelUrl', 'contactEmail', 'createdAt'])
         && request.resource.data.channelUrl is string;
       allow update, delete: if false;
     }

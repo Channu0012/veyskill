@@ -69,44 +69,6 @@ export async function getServerSessionUser(): Promise<VeyskillUser | null> {
   }
 }
 
-export async function verifyFirebaseIdToken(idToken: string): Promise<VeyskillUser | null> {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!apiKey || !idToken) return null;
-
-  try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-        cache: "no-store",
-      }
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      users?: {
-        localId?: string;
-        email?: string;
-        displayName?: string;
-        photoUrl?: string;
-      }[];
-    };
-    const u = data.users?.[0];
-    if (!u?.localId || !u?.email) return null;
-
-    return {
-      uid: u.localId,
-      email: u.email,
-      displayName: u.displayName?.trim() || u.email.split("@")[0],
-      photoUrl: u.photoUrl,
-      provider: "firebase-google",
-    };
-  } catch {
-    return null;
-  }
-}
-
 export async function exchangeGoogleAuthCode(
   code: string,
   redirectUri: string
