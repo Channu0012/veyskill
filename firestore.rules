@@ -2,11 +2,19 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Publicly verifiable SHA-256 credentials issued by Veyskill assessment checks
     match /certificates/{certId} {
-      allow read: if true;
+      allow get, list: if true;
       allow create, update: if certId.matches('^VEY-2027-[A-Z0-9-]+$')
-        && request.resource.data.keys().hasAll(['certId', 'sha256Hash', 'courseSlug', 'learnerName', 'averageScore', 'issuedAt'])
+        && request.resource.data.keys().hasAll([
+          'certId',
+          'sha256Hash',
+          'courseSlug',
+          'learnerName',
+          'averageScore',
+          'issuedAt'
+        ])
+        && request.resource.data.certId == certId
+        && request.resource.data.averageScore is number
         && request.resource.data.averageScore >= 70
         && request.resource.data.averageScore <= 100
         && request.resource.data.learnerName is string
@@ -15,61 +23,105 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Public shareable structured courses generated from YouTube URLs
     match /courses/{slug} {
-      allow read: if true;
-      allow create, update: if request.resource.data.keys().hasAll(['slug', 'title', 'instructor', 'primaryYoutubeId', 'modules'])
+      allow get, list: if true;
+      allow create, update: if slug.matches('^[a-z0-9_-]{3,120}$')
+        && request.resource.data.keys().hasAll([
+          'slug',
+          'title',
+          'instructor',
+          'primaryYoutubeId',
+          'modules'
+        ])
         && request.resource.data.slug == slug
-        && request.resource.data.title is string;
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.modules is list
+        && request.resource.data.modules.size() > 0;
       allow delete: if false;
     }
 
-    // Shared transcript & chapter intelligence cache keyed by YouTube Video/List ID
     match /course_cache/{cacheKey} {
-      allow read: if true;
-      allow write: if request.resource.data.keys().hasAll(['sourceId', 'updatedAt']);
+      allow get: if cacheKey.matches('^(pl|vid)_[A-Za-z0-9_-]+$');
+      allow list: if false;
+      allow create, update: if cacheKey.matches('^(pl|vid)_[A-Za-z0-9_-]+$')
+        && request.resource.data.keys().hasAll(['sourceId', 'course', 'updatedAt'])
+        && request.resource.data.sourceId == cacheKey
+        && request.resource.data.updatedAt is string;
+      allow delete: if false;
     }
 
-    // Server-verified Google Cloud OAuth & Email account records keyed by SHA-256 email digest
     match /accounts/{accountKey} {
       allow get: if accountKey.matches('^[a-f0-9]{32}$');
       allow list: if false;
       allow create, update: if accountKey.matches('^[a-f0-9]{32}$')
         && request.resource.data.accountKey == accountKey
-        && request.resource.data.keys().hasAll(['accountKey', 'uid', 'email', 'displayName', 'provider', 'updatedAt']);
+        && request.resource.data.keys().hasAll([
+          'accountKey',
+          'uid',
+          'email',
+          'displayName',
+          'provider',
+          'updatedAt'
+        ])
+        && request.resource.data.email is string
+        && request.resource.data.displayName is string
+        && request.resource.data.provider in ['google-oauth', 'email'];
       allow delete: if false;
     }
 
-    // Per-user learning state keyed by Google Cloud OAuth or verified Email UID (no enumeration)
     match /users/{uid} {
-      allow get: if uid.matches('^(google_[0-9]+|email_[a-f0-9]{16})$');
+      allow get: if uid.matches('^(google_[A-Za-z0-9_-]{4,64}|email_[a-f0-9]{16})$');
       allow list: if false;
-      allow create, update: if uid.matches('^(google_[0-9]+|email_[a-f0-9]{16})$')
+      allow create, update: if uid.matches('^(google_[A-Za-z0-9_-]{4,64}|email_[a-f0-9]{16})$')
         && request.resource.data.uid == uid
-        && request.resource.data.keys().hasAll(['uid', 'email', 'progressMap', 'updatedAt']);
+        && request.resource.data.keys().hasAll(['uid', 'email', 'progressMap', 'updatedAt'])
+        && request.resource.data.email is string
+        && request.resource.data.progressMap is map;
       allow delete: if false;
     }
 
-    // B2B Assignable Team Skill Pathways (shareable by link)
     match /team_paths/{teamId} {
-      allow read: if true;
-      allow create, update: if request.resource.data.keys().hasAll(['teamId', 'teamName', 'courseSlugs', 'createdAt'])
+      allow get, list: if true;
+      allow create, update: if teamId.matches('^tm-[a-z0-9-]+$')
+        && request.resource.data.keys().hasAll(['teamId', 'teamName', 'courseSlugs', 'createdAt'])
+        && request.resource.data.teamId == teamId
         && request.resource.data.teamName is string
-        && request.resource.data.teamName.size() >= 2;
+        && request.resource.data.teamName.size() >= 2
+        && request.resource.data.teamName.size() <= 100
+        && request.resource.data.courseSlugs is list;
       allow delete: if false;
 
       match /members/{memberId} {
-        allow read, write: if true;
+        allow get, list: if teamId.matches('^tm-[a-z0-9-]+$');
+        allow create, update: if teamId.matches('^tm-[a-z0-9-]+$')
+          && memberId.matches('^(m_[a-z0-9_]+|lead_[a-f0-9]+)$')
+          && request.resource.data.keys().hasAll(['memberId', 'name', 'averageScore', 'lastActiveAt'])
+          && request.resource.data.memberId == memberId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.averageScore is number
+          && request.resource.data.averageScore >= 0
+          && request.resource.data.averageScore <= 100;
+        allow delete: if false;
       }
     }
 
-    // Verified Creator Partner Portal requests & channel attribution ledger
     match /creator_requests/{ticketId} {
       allow get: if ticketId.matches('^VCR-2027-[A-Z0-9]+$');
       allow list: if false;
       allow create: if ticketId.matches('^VCR-2027-[A-Z0-9]+$')
-        && request.resource.data.keys().hasAll(['ticketId', 'channelUrl', 'contactEmail', 'createdAt'])
-        && request.resource.data.channelUrl is string;
+        && request.resource.data.keys().hasAll([
+          'ticketId',
+          'channelUrl',
+          'contactEmail',
+          'createdAt'
+        ])
+        && request.resource.data.ticketId == ticketId
+        && request.resource.data.channelUrl is string
+        && request.resource.data.channelUrl.matches('^https?://.*')
+        && request.resource.data.contactEmail is string;
       allow update, delete: if false;
     }
   }

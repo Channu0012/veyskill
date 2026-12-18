@@ -17,7 +17,7 @@
     "team_activity": {
       "$teamId": {
         ".read": true,
-        ".write": true
+        ".write": "newData.hasChildren(['updatedAt']) || !newData.exists()"
       }
     }
   }
