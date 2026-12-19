@@ -832,7 +832,7 @@ export async function POST(req: Request) {
           thumbnailUrl: lead.thumbnailUrl,
           episodeCount: playlist.entries.length,
           estimatedHours: Math.max(1, Math.round((playlist.entries.length * 25) / 60)),
-          entries: playlist.entries.slice(0, 15).map((e) => ({
+          entries: playlist.entries.slice(0, 30).map((e) => ({
             videoId: e.videoId,
             title: e.title,
             authorName: e.authorName,
@@ -991,7 +991,7 @@ export async function POST(req: Request) {
             .map((u) => extractYoutubeIdentifiers(u).videoId)
             .filter((v): v is string => Boolean(v))
         )
-      ).slice(0, 15);
+      ).slice(0, 30);
 
       if (uniqueVideoIds.length < 2) {
         return NextResponse.json(
@@ -1003,9 +1003,14 @@ export async function POST(req: Request) {
         );
       }
 
-      const metas = (
-        await Promise.all(uniqueVideoIds.map((vid) => fetchVideoPreviewMeta(vid)))
-      ).filter((m): m is NonNullable<typeof m> => Boolean(m));
+      // Fetch in bounded waves of 6 so large 20-30 video batches stay fast and avoid throttling
+      const fetchedMetas: (Awaited<ReturnType<typeof fetchVideoPreviewMeta>>)[] = [];
+      for (let i = 0; i < uniqueVideoIds.length; i += 6) {
+        const wave = uniqueVideoIds.slice(i, i + 6);
+        const waveResults = await Promise.all(wave.map((vid) => fetchVideoPreviewMeta(vid)));
+        fetchedMetas.push(...waveResults);
+      }
+      const metas = fetchedMetas.filter((m): m is NonNullable<typeof m> => Boolean(m));
 
       if (metas.length < 2) {
         return NextResponse.json(

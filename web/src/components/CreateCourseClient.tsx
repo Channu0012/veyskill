@@ -72,12 +72,7 @@ interface InspectedPlaylist {
   }[];
 }
 
-const PLAYLIST_SAMPLES = [
-  {
-    label: "Karpathy: Neural Nets",
-    url: "https://www.youtube.com/playlist?list=PLAqhIrjkxbuWI23v9cThsA9GvCAUhRvKZ",
-  },
-];
+const MAX_BATCH_VIDEOS = 30;
 
 const LONG_VIDEO_SAMPLES = [
   {
@@ -289,7 +284,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       }
       setBatchVideos((prev) => {
         if (prev.some((v) => v.videoId === data.video!.videoId)) return prev;
-        return [...prev, data.video!].slice(0, 15);
+        return [...prev, data.video!].slice(0, MAX_BATCH_VIDEOS);
       });
       if (!batchCoverUrl) {
         setBatchCoverUrl(data.video.thumbnailUrl);
@@ -640,24 +635,9 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                           <span>Preview Playlist</span>
                         </button>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 pt-0.5">
-                        <span>Try example:</span>
-                        {PLAYLIST_SAMPLES.map((s) => (
-                          <button
-                            key={s.url}
-                            type="button"
-                            onClick={() => {
-                              setPlaylistUrl(s.url);
-                              void handleInspectPlaylist(s.url);
-                            }}
-                            className="px-2.5 py-1 rounded-full bg-indigo-50/70 hover:bg-indigo-100 text-[#4F46E5] font-semibold transition-colors cursor-pointer"
-                          >
-                            {s.label}
-                          </button>
-                        ))}
-                        <span className="text-slate-300">·</span>
-                        <span>Title &amp; thumbnail load automatically from YouTube.</span>
-                      </div>
+                      <p className="text-xs text-slate-500 pt-0.5">
+                        Title &amp; thumbnail load automatically from YouTube.
+                      </p>
                     </div>
 
                     {inspectedPlaylist && (
@@ -840,7 +820,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         />
                         <button
                           type="button"
-                          disabled={inspectingBatch || !batchInputUrl.trim()}
+                          disabled={
+                            inspectingBatch ||
+                            !batchInputUrl.trim() ||
+                            batchVideos.length >= MAX_BATCH_VIDEOS
+                          }
                           onClick={() => void handleAddBatchVideo()}
                           className="h-11 px-5 rounded-xl bg-gradient-to-b from-[#6366F1] to-[#4F46E5] hover:from-[#4F46E5] hover:to-[#4338CA] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:border disabled:border-slate-200 text-white text-xs font-semibold shadow-[0_6px_16px_-6px_rgba(79,70,229,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-1.5 shrink-0 transition-[box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
                         >
@@ -855,7 +839,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-0.5">
                         <span>
-                          Added <strong className="text-[#0B1220]">{batchVideos.length}</strong> of 15 max videos (add at least 2)
+                          Added <strong className="text-[#0B1220]">{batchVideos.length}</strong> of {MAX_BATCH_VIDEOS} max videos (add at least 2)
                         </span>
                         <button
                           type="button"
