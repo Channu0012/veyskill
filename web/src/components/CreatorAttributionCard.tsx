@@ -3,7 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
-import { resolveCreatorAttribution } from "@/data/creators";
+import { resolveCourseCreators, resolveCreatorAttribution } from "@/data/creators";
 import type { Course, Lesson } from "@/lib/types";
 
 interface CreatorAttributionCardProps {
@@ -17,9 +17,80 @@ export function CreatorAttributionCard({
   activeLesson,
   darkSurface = false,
 }: CreatorAttributionCardProps) {
+  const allCreators = resolveCourseCreators(course);
+  const isBatchCourse = Boolean(course.isMultiCreator);
+
+  // For Multi-Creator Batch courses, show all participating creators cleanly instead of one single bio card.
+  if (isBatchCourse) {
+    if (allCreators.length === 0) return null;
+    return (
+      <section
+        aria-label="Creators featured in this batch course"
+        data-testid="batch-creators-strip"
+        className={`rounded-2xl border px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 ${
+          darkSurface
+            ? "bg-slate-900 border-slate-800 text-slate-100"
+            : "bg-[#F9FAFB] border-slate-200/90 text-[#0B1220]"
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`text-xs font-semibold mr-1 ${
+              darkSurface ? "text-slate-400" : "text-slate-500"
+            }`}
+          >
+            Creators in this course:
+          </span>
+          {allCreators.map((c) => {
+            const inner = (
+              <>
+                <CreatorAvatar
+                  name={c.name}
+                  avatarUrl={c.avatarUrl}
+                  sizeClass="h-5 w-5 text-[9px]"
+                />
+                <span>{c.name}</span>
+                {c.channelUrl && (
+                  <ExternalLink className="w-3 h-3 opacity-60" aria-hidden="true" />
+                )}
+              </>
+            );
+            const chipClass = `inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border text-xs font-semibold transition-colors ${
+              darkSurface
+                ? "bg-slate-800 border-slate-700 text-slate-100 hover:border-indigo-400"
+                : "bg-white border-slate-200 text-[#0B1220] hover:border-[#4F46E5]"
+            }`;
+            return c.channelUrl ? (
+              <a
+                key={c.name}
+                href={c.channelUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={chipClass}
+              >
+                {inner}
+              </a>
+            ) : (
+              <span key={c.name} className={chipClass}>
+                {inner}
+              </span>
+            );
+          })}
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+            darkSurface ? "text-slate-400" : "text-slate-500"
+          }`}
+        >
+          <VeyskillCredentialCrestIcon className="w-3.5 h-3.5 shrink-0" />
+          <span>Official embed credit</span>
+        </span>
+      </section>
+    );
+  }
+
   const creator = resolveCreatorAttribution(course, activeLesson);
-  const watchId = activeLesson?.youtubeId ?? course.primaryYoutubeId;
-  const watchUrl = `https://www.youtube.com/watch?v=${watchId}`;
 
   return (
     <section
@@ -56,23 +127,10 @@ export function CreatorAttributionCard({
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <a
-            href={watchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`btn-press h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 ${
-              darkSurface
-                ? "border-slate-700 bg-slate-800 text-slate-200 hover:border-slate-500"
-                : "border-slate-200 bg-white text-[#0B1220] hover:border-[#4F46E5]"
-            }`}
-          >
-            <span>Watch on YouTube</span>
-            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-          </a>
-          <a
             href={creator.channelUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn-press h-8 px-3 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            className="btn-press h-8 px-3.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <span>Creator Channel</span>
             <ExternalLink className="w-3 h-3" aria-hidden="true" />

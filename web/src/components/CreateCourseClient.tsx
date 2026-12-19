@@ -26,12 +26,13 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import {
   LongVideoSplitter,
   type InspectedLongVideo,
 } from "@/components/LongVideoSplitter";
 import { getAllLessonsCount } from "@/data/courses";
-import { resolveCreatorAttribution } from "@/data/creators";
+import { resolveCourseCreators } from "@/data/creators";
 import { getCustomCourses, saveCustomCourse } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
 import {
@@ -175,12 +176,18 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const savedCustomCourses = rev >= 0 ? getCustomCourses() : [];
-  const createdCreator = createdCourse ? resolveCreatorAttribution(createdCourse) : null;
+  const createdCreators = createdCourse ? resolveCourseCreators(createdCourse) : [];
 
-  const uniqueBatchCreators = useMemo(
-    () => Array.from(new Set(batchVideos.map((v) => v.authorName))),
-    [batchVideos]
-  );
+  const uniqueBatchCreators = useMemo(() => {
+    const map = new Map<string, { name: string; avatarUrl?: string }>();
+    for (const v of batchVideos) {
+      const key = v.authorName.trim().toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { name: v.authorName.trim(), avatarUrl: v.authorAvatarUrl });
+      }
+    }
+    return Array.from(map.values());
+  }, [batchVideos]);
 
   // Inspect Playlist
   const handleInspectPlaylist = async (overrideUrl?: string) => {
@@ -451,8 +458,13 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       return {
         thumbnailUrl: inspectedPlaylist.thumbnailUrl,
         title: inspectedPlaylist.title,
+        creators: [
+          {
+            name: inspectedPlaylist.authorName,
+            avatarUrl: inspectedPlaylist.authorAvatarUrl,
+          },
+        ],
         creatorLabel: inspectedPlaylist.authorName,
-        avatarUrl: inspectedPlaylist.authorAvatarUrl,
         hours: inspectedPlaylist.estimatedHours,
         badge: `${inspectedPlaylist.episodeCount} episodes · Official YouTube thumbnail`,
       };
@@ -461,21 +473,26 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       return {
         thumbnailUrl: inspectedLong.thumbnailUrl,
         title: inspectedLong.title,
+        creators: [
+          {
+            name: inspectedLong.authorName,
+            avatarUrl: inspectedLong.authorAvatarUrl,
+          },
+        ],
         creatorLabel: inspectedLong.authorName,
-        avatarUrl: inspectedLong.authorAvatarUrl,
         hours: Math.max(1, Math.round(inspectedLong.durationSeconds / 3600)),
         badge: `${longParts.length} divided lessons · Official YouTube thumbnail`,
       };
     }
     if (mode === "multi-creator" && batchVideos.length > 0) {
       const lead = batchVideos[0];
-      const names = uniqueBatchCreators.join(", ");
+      const names = uniqueBatchCreators.map((c) => c.name).join(", ");
       const mins = batchVideos.reduce((s, v) => s + v.durationMinutes, 0);
       return {
         thumbnailUrl: batchCoverUrl.trim() || lead.thumbnailUrl,
-        title: customTitle.trim() || `${lead.title.split(/[-|:]/)[0].trim()} & More`,
+        title: customTitle.trim() || `${lead.title.split(/[-|:]/)[0].trim()} — Mixed Course`,
+        creators: uniqueBatchCreators,
         creatorLabel: names,
-        avatarUrl: lead.authorAvatarUrl,
         hours: Math.max(1, Math.round(mins / 60)),
         badge: `${batchVideos.length} videos across ${uniqueBatchCreators.length} ${uniqueBatchCreators.length === 1 ? "creator" : "creators"}`,
       };
@@ -922,16 +939,21 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                       </div>
                     )}
 
-                    {/* Creators Included Chip Row */}
+                    {/* Creators Included Chip Row with real profile photos */}
                     {uniqueBatchCreators.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="text-slate-500 font-medium mr-1">Creators credited:</span>
-                        {uniqueBatchCreators.map((name) => (
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-slate-500 font-medium">Creators credited:</span>
+                        {uniqueBatchCreators.map((creator) => (
                           <span
-                            key={name}
-                            className="px-2.5 py-1 rounded-full bg-indigo-50/80 border border-indigo-200/70 text-[#4F46E5] font-semibold"
+                            key={creator.name}
+                            className="pl-1 pr-2.5 py-0.5 rounded-full bg-indigo-50/80 border border-indigo-200/70 text-[#3730A3] font-semibold inline-flex items-center gap-1.5"
                           >
-                            {name}
+                            <CreatorAvatar
+                              name={creator.name}
+                              avatarUrl={creator.avatarUrl}
+                              sizeClass="h-5 w-5 text-[8px]"
+                            />
+                            <span>{creator.name}</span>
                           </span>
                         ))}
                       </div>
@@ -1161,10 +1183,10 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                     <div className="p-4 space-y-2">
                       <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
                         <span className="inline-flex items-center gap-2 min-w-0">
-                          <CreatorAvatar
-                            name={previewCard.creatorLabel}
-                            avatarUrl={previewCard.avatarUrl}
+                          <CreatorAvatarStack
+                            creators={previewCard.creators}
                             sizeClass="h-5 w-5 text-[9px]"
+                            maxVisible={6}
                           />
                           <span
                             className="truncate font-medium"
@@ -1281,20 +1303,14 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                   </h2>
 
                   <div className="flex items-center gap-2.5 text-sm text-[#526071]">
-                    {createdCreator && (
-                      <CreatorAvatar
-                        name={createdCreator.name}
-                        avatarUrl={createdCreator.avatarUrl}
-                        initials={createdCreator.initials}
-                        accentColor={createdCreator.accentColor}
-                        sizeClass="h-6 w-6 text-[10px]"
-                      />
-                    )}
+                    <CreatorAvatarStack
+                      creators={createdCreators}
+                      sizeClass="h-6 w-6 text-[10px]"
+                      maxVisible={8}
+                    />
                     <p className="truncate">
                       <strong className="text-[#0B1220]">
-                        {createdCourse.creatorNames?.length
-                          ? createdCourse.creatorNames.join(", ")
-                          : createdCourse.instructor}
+                        {createdCreators.map((c) => c.name).join(", ")}
                       </strong>{" "}
                       · {createdCourse.durationHours}h
                     </p>
@@ -1351,33 +1367,42 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                 Your Created Courses ({savedCustomCourses.length})
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {savedCustomCourses.map((c) => (
-                  <Link
-                    key={c.slug}
-                    href={`/learn/${c.slug}`}
-                    className="card-lift rounded-2xl bg-white border border-slate-200/90 hover:border-[#4F46E5]/45 overflow-hidden flex flex-col"
-                  >
-                    <div className="aspect-video w-full bg-slate-100 overflow-hidden">
-                      <Image
-                        src={c.thumbnailUrl}
-                        alt={c.title}
-                        width={400}
-                        height={225}
-                        unoptimized
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="p-3.5 space-y-1">
-                      <p className="text-[11px] font-medium text-slate-500 truncate">
-                        {c.creatorNames?.length ? c.creatorNames.join(", ") : c.instructor} ·{" "}
-                        {getAllLessonsCount(c)} lessons · {c.durationHours}h
-                      </p>
-                      <p className="font-display font-bold text-sm text-[#0B1220] line-clamp-2">
-                        {c.title}
-                      </p>
-                    </div>
-                  </Link>
-                ))}
+                {savedCustomCourses.map((c) => {
+                  const rowCreators = resolveCourseCreators(c);
+                  return (
+                    <Link
+                      key={c.slug}
+                      href={`/learn/${c.slug}`}
+                      className="card-lift rounded-2xl bg-white border border-slate-200/90 hover:border-[#4F46E5]/45 overflow-hidden flex flex-col"
+                    >
+                      <div className="aspect-video w-full bg-slate-100 overflow-hidden">
+                        <Image
+                          src={c.thumbnailUrl}
+                          alt={c.title}
+                          width={400}
+                          height={225}
+                          unoptimized
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="p-3.5 space-y-1.5">
+                        <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500 min-w-0">
+                          <CreatorAvatarStack
+                            creators={rowCreators}
+                            sizeClass="h-4 w-4 text-[8px]"
+                            maxVisible={5}
+                          />
+                          <span className="truncate">
+                            {rowCreators.map((cr) => cr.name).join(", ")} · {getAllLessonsCount(c)} lessons · {c.durationHours}h
+                          </span>
+                        </div>
+                        <p className="font-display font-bold text-sm text-[#0B1220] line-clamp-2">
+                          {c.title}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             </section>
           )}

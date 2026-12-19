@@ -61,6 +61,12 @@ export interface Module {
   lessons: Lesson[];
 }
 
+export interface CreatorBadge {
+  name: string;
+  avatarUrl?: string;
+  channelUrl?: string;
+}
+
 export interface Course {
   slug: string;
   title: string;
@@ -69,6 +75,7 @@ export interface Course {
   categoryLabel: string;
   instructor: string;
   creatorNames?: string[];
+  creatorProfiles?: CreatorBadge[];
   creatorHandle: string;
   creatorAvatarUrl?: string;
   partnerBadge: string;

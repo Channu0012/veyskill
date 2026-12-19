@@ -1,4 +1,4 @@
-import type { Course, Lesson } from "@/lib/types";
+import type { Course, CreatorBadge, Lesson } from "@/lib/types";
 
 export interface CreatorProfile {
   id: string;
@@ -93,6 +93,86 @@ export const FEATURED_CREATORS: CreatorProfile[] = [
     featuredThumbUrl: "https://i.ytimg.com/vi/7eh4d6sabA0/hqdefault.jpg",
   },
 ];
+
+function lookupFeaturedAvatar(name: string, channelUrl?: string): CreatorProfile | undefined {
+  const clean = name.trim().toLowerCase();
+  const handle = (channelUrl ?? "").toLowerCase();
+  return FEATURED_CREATORS.find((c) => {
+    const cHandle = c.handleLabel.replace("@", "").toLowerCase();
+    const cName = c.name.toLowerCase();
+    const first = cName.split(" ")[0];
+    return (
+      (handle && handle.includes(cHandle)) ||
+      (clean.length >= 3 && (cName.includes(clean) || clean.includes(cHandle) || (first.length >= 4 && clean.includes(first))))
+    );
+  });
+}
+
+export function resolveCourseCreators(course: Course): CreatorBadge[] {
+  const byKey = new Map<string, CreatorBadge>();
+
+  const pushCreator = (name: string, avatarUrl?: string, channelUrl?: string) => {
+    const cleanName = name.replace(/\s*\+\s*\d+\s*more$/i, "").trim();
+    if (!cleanName) return;
+    const key = cleanName.toLowerCase();
+    const existing = byKey.get(key);
+    const featured = !avatarUrl ? lookupFeaturedAvatar(cleanName, channelUrl) : undefined;
+    const resolvedAvatar = avatarUrl || featured?.avatarUrl;
+    const resolvedChannel = channelUrl || featured?.channelUrl;
+    if (!existing) {
+      byKey.set(key, {
+        name: cleanName,
+        ...(resolvedAvatar ? { avatarUrl: resolvedAvatar } : {}),
+        ...(resolvedChannel ? { channelUrl: resolvedChannel } : {}),
+      });
+    } else if (!existing.avatarUrl && resolvedAvatar) {
+      byKey.set(key, {
+        ...existing,
+        avatarUrl: resolvedAvatar,
+        channelUrl: existing.channelUrl || resolvedChannel,
+      });
+    }
+  };
+
+  if (Array.isArray(course.creatorProfiles) && course.creatorProfiles.length > 0) {
+    for (const p of course.creatorProfiles) {
+      pushCreator(p.name, p.avatarUrl, p.channelUrl);
+    }
+  }
+
+  for (const mod of course.modules ?? []) {
+    for (const lesson of mod.lessons ?? []) {
+      if (lesson.authorName) {
+        pushCreator(lesson.authorName, lesson.authorAvatarUrl, lesson.authorUrl);
+      }
+    }
+  }
+
+  if (byKey.size === 0 && Array.isArray(course.creatorNames) && course.creatorNames.length > 0) {
+    for (const name of course.creatorNames) {
+      pushCreator(name);
+    }
+  }
+
+  if (byKey.size === 0) {
+    const raw = (course.instructor || "YouTube Educator").replace(/\s*\+\s*\d+\s*more$/i, "").trim();
+    if (raw.includes(",")) {
+      for (const part of raw.split(",")) pushCreator(part);
+    } else if (/\s+&\s+/.test(raw) && !/open contributors/i.test(raw)) {
+      const parts = raw.split(/\s+&\s+/);
+      const allKnown = parts.some((p) => Boolean(lookupFeaturedAvatar(p)));
+      if (allKnown) {
+        for (const part of parts) pushCreator(part);
+      } else {
+        pushCreator(raw, course.creatorAvatarUrl, course.creatorHandle);
+      }
+    } else {
+      pushCreator(raw, course.creatorAvatarUrl, course.creatorHandle);
+    }
+  }
+
+  return Array.from(byKey.values());
+}
 
 export function resolveCreatorAttribution(
   course: Course,

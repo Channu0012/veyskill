@@ -1023,9 +1023,24 @@ export async function POST(req: Request) {
       }
 
       const uniqueCreators = Array.from(new Set(metas.map((m) => m.authorName)));
+      const creatorProfilesMap = new Map<
+        string,
+        { name: string; avatarUrl?: string; channelUrl?: string }
+      >();
+      for (const m of metas) {
+        const key = m.authorName.toLowerCase();
+        if (!creatorProfilesMap.has(key)) {
+          creatorProfilesMap.set(key, {
+            name: m.authorName,
+            ...(m.authorAvatarUrl ? { avatarUrl: m.authorAvatarUrl } : {}),
+            ...(m.authorUrl ? { channelUrl: m.authorUrl } : {}),
+          });
+        }
+      }
+      const creatorProfiles = Array.from(creatorProfilesMap.values());
       const courseTitle =
         body.customTitle?.trim() ||
-        `${metas[0].title.split(/[-|:]/)[0].trim()} & More — Mixed Track`;
+        `${metas[0].title.split(/[-|:]/)[0].trim()} — Mixed Course`;
       const category = inferCategoryFromTitle(courseTitle, body.category);
       const level: DifficultyLevel = body.level ?? "Beginner";
       const skills = buildSkillsFromTitle(courseTitle, category.id);
@@ -1097,6 +1112,7 @@ export async function POST(req: Request) {
         categoryLabel: category.label,
         instructor: instructorDisplay,
         creatorNames: uniqueCreators,
+        creatorProfiles,
         creatorHandle: leadMeta.authorUrl,
         creatorAvatarUrl: leadMeta.authorAvatarUrl,
         partnerBadge: `Multi-Creator · ${uniqueCreators.length} Channels`,

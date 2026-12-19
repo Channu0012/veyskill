@@ -15,7 +15,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { AskVeyskillDrawer } from "@/components/AskVeyskillDrawer";
-import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { CreatorAttributionCard } from "@/components/CreatorAttributionCard";
 import { SpotlightTiltCard } from "@/components/MotionPrimitives";
 import { useVeyskillAuth } from "@/lib/authContext";
@@ -24,7 +24,7 @@ import {
   VeyskillCredentialCrestIcon,
   VeyskillPlayOrbIcon,
 } from "@/components/VeyskillIcons";
-import { resolveCreatorAttribution } from "@/data/creators";
+import { resolveCourseCreators } from "@/data/creators";
 import {
   computeCourseCompletion,
   findCourseBySlug,
@@ -148,7 +148,8 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
   const toggleModule = (id: string) =>
     setOpenModules((prev) => ({ ...prev, [id]: !prev[id] }));
 
-  const creator = course ? resolveCreatorAttribution(course) : null;
+  const creators = course ? resolveCourseCreators(course) : [];
+  const creatorNamesLabel = creators.map((c) => c.name).join(", ");
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
@@ -202,22 +203,18 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 </span>
               </div>
 
-              {/* Instructor Row */}
+              {/* Instructor Row (stacked profile photos for all creators) */}
               <div className="flex flex-wrap items-center gap-3 text-sm">
-                {creator && (
-                  <CreatorAvatar
-                    name={creator.name}
-                    avatarUrl={creator.avatarUrl}
-                    initials={creator.initials}
-                    accentColor={creator.accentColor}
-                    sizeClass="h-7 w-7 text-[10px]"
-                  />
-                )}
+                <CreatorAvatarStack
+                  creators={creators}
+                  sizeClass="h-7 w-7 text-[10px]"
+                  maxVisible={8}
+                />
                 <span className="text-slate-600">
-                  Original YouTube Instructor:{" "}
-                  <strong className="text-slate-900">{course.instructor}</strong>
+                  {creators.length > 1 ? "Featured Creators:" : "Original YouTube Instructor:"}{" "}
+                  <strong className="text-slate-900">{creatorNamesLabel}</strong>
                 </span>
-                {course.creatorHandle && (
+                {creators.length === 1 && course.creatorHandle && (
                   <a
                     href={course.creatorHandle}
                     target="_blank"

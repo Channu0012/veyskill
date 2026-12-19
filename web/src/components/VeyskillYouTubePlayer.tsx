@@ -5,7 +5,6 @@ import Image from "next/image";
 import {
   CheckCircle2,
   ClipboardCheck,
-  ExternalLink,
   GraduationCap,
   Loader2,
   Play,
@@ -380,15 +379,6 @@ export function VeyskillYouTubePlayer({
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Retry Stream</span>
                     </button>
-                    <a
-                      href={`https://www.youtube.com/watch?v=${lesson.youtubeId}&t=${startSec}s`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="h-9 px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <span>Open on YouTube</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
                   </div>
                 </>
               )}

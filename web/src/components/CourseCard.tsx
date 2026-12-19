@@ -3,9 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CheckCircle2, Clock } from "lucide-react";
-import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { SpotlightTiltCard } from "@/components/MotionPrimitives";
-import { resolveCreatorAttribution } from "@/data/creators";
+import { resolveCourseCreators } from "@/data/creators";
 import type { Course } from "@/lib/types";
 
 interface CourseCardProps {
@@ -14,11 +14,8 @@ interface CourseCardProps {
 }
 
 export function CourseCard({ course, progressPercent }: CourseCardProps) {
-  const creator = resolveCreatorAttribution(course);
-  const creatorDisplay =
-    course.creatorNames && course.creatorNames.length > 0
-      ? course.creatorNames.join(", ")
-      : course.instructor;
+  const creators = resolveCourseCreators(course);
+  const creatorDisplay = creators.map((c) => c.name).join(", ");
 
   return (
     <SpotlightTiltCard
@@ -43,16 +40,14 @@ export function CourseCard({ course, progressPercent }: CourseCardProps) {
           />
         </div>
 
-        {/* Clean card meta: YouTuber avatar & name + Hours + Course title */}
+        {/* Clean card meta: Stacked creator profile photos + names + Hours + Title */}
         <div className="flex-1 p-4 flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
             <div className="flex items-center gap-2 min-w-0">
-              <CreatorAvatar
-                name={creator.name}
-                avatarUrl={creator.avatarUrl}
-                initials={creator.initials}
-                accentColor={creator.accentColor}
+              <CreatorAvatarStack
+                creators={creators}
                 sizeClass="h-5 w-5 text-[9px]"
+                maxVisible={5}
               />
               <span
                 className="truncate font-medium text-slate-600"
@@ -82,7 +77,7 @@ export function CourseCard({ course, progressPercent }: CourseCardProps) {
               </div>
               <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
-                  className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                  className="h-full bg-emerald-600 rounded-full transition-[width] duration-300"
                   style={{ width: `${Math.min(100, progressPercent)}%` }}
                 />
               </div>
