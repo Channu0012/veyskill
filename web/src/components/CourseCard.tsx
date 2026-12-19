@@ -15,6 +15,10 @@ interface CourseCardProps {
 
 export function CourseCard({ course, progressPercent }: CourseCardProps) {
   const creator = resolveCreatorAttribution(course);
+  const creatorDisplay =
+    course.creatorNames && course.creatorNames.length > 0
+      ? course.creatorNames.join(", ")
+      : course.instructor;
 
   return (
     <SpotlightTiltCard
@@ -50,7 +54,12 @@ export function CourseCard({ course, progressPercent }: CourseCardProps) {
                 accentColor={creator.accentColor}
                 sizeClass="h-5 w-5 text-[9px]"
               />
-              <span className="truncate font-medium text-slate-600">{course.instructor}</span>
+              <span
+                className="truncate font-medium text-slate-600"
+                title={creatorDisplay}
+              >
+                {creatorDisplay}
+              </span>
             </div>
             <span className="inline-flex items-center gap-1 tabular-nums text-slate-500 font-medium shrink-0">
               <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />

@@ -11,6 +11,16 @@ import {
   fetchYoutubeTranscript,
   sliceTranscriptForWindow,
 } from "@/lib/youtubeTranscript";
+import {
+  buildPartsFromMarkers,
+  extractChaptersFromWatchHtml,
+  formatSecondsCompact,
+  normalizePartBoundaries,
+  parseDescriptionChapters,
+  type ChapterSourceKind,
+  type LongVideoChapterMarker,
+  type LongVideoPartDraft,
+} from "@/lib/youtubeLongSplitter";
 import type {
   CategoryId,
   ChapterTimestamp,
@@ -22,22 +32,25 @@ import type {
   TranscriptSegment,
 } from "@/lib/types";
 
+interface CustomSegmentInput {
+  title: string;
+  startSeconds: number;
+  endSeconds?: number;
+  subChapters?: { title: string; startSeconds: number }[];
+}
+
 interface ImportPayload {
-  action?: "inspect" | "build";
+  action?: "inspect" | "inspect-long" | "inspect-playlist" | "build";
   mode?: "playlist" | "long-video" | "multi-creator";
   url?: string;
   urls?: string[];
   customTitle?: string;
   customSummary?: string;
   coverThumbnailUrl?: string;
+  customSegments?: CustomSegmentInput[];
+  groupIntoModules?: boolean;
   category?: CategoryId;
   level?: DifficultyLevel;
-}
-
-interface ParsedTimestamp {
-  seconds: number;
-  timeLabel: string;
-  title: string;
 }
 
 interface PlaylistEntry {
@@ -51,7 +64,6 @@ interface PlaylistEntry {
 const YOUTUBE_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 const PLAYLIST_ID_REGEX = /^[a-zA-Z0-9_-]{10,}$/;
 const LONG_VIDEO_THRESHOLD_SECONDS = 35 * 60;
-const TARGET_SEGMENT_SECONDS = 20 * 60;
 
 function decodeXmlEntities(text: string): string {
   return text
@@ -61,17 +73,6 @@ function decodeXmlEntities(text: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
-}
-
-function formatSeconds(sec: number): string {
-  const safe = Math.max(0, Math.floor(sec));
-  const hrs = Math.floor(safe / 3600);
-  const mins = Math.floor((safe % 3600) / 60);
-  const secs = safe % 60;
-  if (hrs > 0) {
-    return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  }
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 function sanitizeCoverThumbnail(raw?: string): string | undefined {
@@ -328,44 +329,6 @@ async function fetchPlaylistFromYoutube(listId: string): Promise<{
   }
 }
 
-function parseDescriptionTimestamps(description: string, totalSeconds: number): ParsedTimestamp[] {
-  const lines = description.split(/\r?\n/);
-  const found: ParsedTimestamp[] = [];
-  const regex = /(?:^|\s)(\d{1,2}:)?(\d{1,2}):(\d{2})(?:\s+[-–—|•]?\s*|\s*[-–—|•]\s*)(.+)$/;
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    const match = line.match(regex);
-    if (!match) continue;
-    const hrs = match[1] ? Number.parseInt(match[1].replace(":", ""), 10) : 0;
-    const mins = Number.parseInt(match[2], 10);
-    const secs = Number.parseInt(match[3], 10);
-    const seconds = hrs * 3600 + mins * 60 + secs;
-    const cleanTitle = match[4].trim().replace(/^[-–—:|•\s]+/, "");
-    if (
-      Number.isFinite(seconds) &&
-      seconds < Math.max(totalSeconds, 86400) &&
-      cleanTitle.length >= 2
-    ) {
-      found.push({
-        seconds,
-        timeLabel: formatSeconds(seconds),
-        title: cleanTitle.slice(0, 96),
-      });
-    }
-  }
-
-  const unique: ParsedTimestamp[] = [];
-  let lastSec = -1;
-  for (const item of found.sort((a, b) => a.seconds - b.seconds)) {
-    if (item.seconds > lastSec) {
-      unique.push(item);
-      lastSec = item.seconds;
-    }
-  }
-  return unique;
-}
-
 async function fetchCreatorAvatarUrl(
   channelUrl?: string,
   authorName?: string
@@ -481,16 +444,17 @@ async function fetchVideoPreviewMeta(videoId: string): Promise<{
   const totalSeconds = watchDetails?.lengthSeconds ?? 0;
   const durationMinutes = totalSeconds > 0 ? Math.max(5, Math.round(totalSeconds / 60)) : 25;
 
-  const parsedChapters = parseDescriptionTimestamps(
-    watchDetails?.description ?? "",
-    totalSeconds
-  );
+  const ytChapters = extractChaptersFromWatchHtml(watchDetails?.watchHtml ?? "", Math.max(totalSeconds, 60));
+  const parsedChapters =
+    ytChapters.length >= 2
+      ? ytChapters
+      : parseDescriptionChapters(watchDetails?.description ?? "", Math.max(totalSeconds, 60));
   const chapters: ChapterTimestamp[] =
     parsedChapters.length > 0
       ? parsedChapters.slice(0, 6).map((c) => ({
           label: c.title,
-          timeLabel: c.timeLabel,
-          seconds: c.seconds,
+          timeLabel: formatSecondsCompact(c.startSeconds),
+          seconds: c.startSeconds,
           takeaway: `Section covering "${c.title}" in ${title}.`,
         }))
       : [
@@ -520,126 +484,157 @@ async function fetchVideoPreviewMeta(videoId: string): Promise<{
   };
 }
 
+function buildTranscriptTopicMarkers(
+  transcript: TranscriptSegment[],
+  totalSeconds: number,
+  videoTitle: string
+): LongVideoChapterMarker[] {
+  if (transcript.length < 12 || totalSeconds < 1200) return [];
+  const targetSec = Math.max(12 * 60, Math.min(22 * 60, Math.floor(totalSeconds / 6)));
+  const count = Math.min(10, Math.max(3, Math.round(totalSeconds / targetSec)));
+  const roughChunk = Math.floor(totalSeconds / count);
+
+  const rawPoints: { startSeconds: number; title: string }[] = [];
+  for (let i = 0; i < count; i++) {
+    const windowStart = i * roughChunk;
+    const windowEnd = i === count - 1 ? totalSeconds : (i + 1) * roughChunk;
+
+    let snappedStart = windowStart;
+    if (i > 0) {
+      const candidate = transcript.find(
+        (seg) => seg.startSeconds >= windowStart - 45 && seg.startSeconds <= windowStart + 45
+      );
+      if (candidate) snappedStart = candidate.startSeconds;
+    } else {
+      snappedStart = 0;
+    }
+
+    const windowSegs = transcript.filter(
+      (seg) => seg.startSeconds >= snappedStart && seg.startSeconds < windowEnd
+    );
+    const concepts = extractTranscriptKeyConcepts(windowSegs, videoTitle, 2).map(
+      (c) => c.charAt(0).toUpperCase() + c.slice(1)
+    );
+    const label =
+      concepts.length >= 2
+        ? `${concepts[0]} & ${concepts[1]}`
+        : concepts[0] ?? `Section ${i + 1}`;
+    rawPoints.push({
+      startSeconds: snappedStart,
+      title: i === 0 ? `Introduction: ${label}` : label,
+    });
+  }
+
+  return rawPoints.map((pt, idx) => ({
+    title: pt.title,
+    startSeconds: pt.startSeconds,
+    endSeconds: idx < rawPoints.length - 1 ? rawPoints[idx + 1].startSeconds : totalSeconds,
+  }));
+}
+
+function resolveBestLongVideoMarkers(
+  watchHtml: string,
+  description: string,
+  totalSeconds: number,
+  transcript: TranscriptSegment[],
+  videoTitle: string
+): { source: ChapterSourceKind; markers: LongVideoChapterMarker[] } {
+  // Layer 1: Native YouTube chapters from ytInitialData
+  const ytChapters = extractChaptersFromWatchHtml(watchHtml, totalSeconds);
+  if (ytChapters.length >= 2) {
+    return { source: "youtube-chapters", markers: ytChapters };
+  }
+
+  // Layer 2: Multi-pattern description timestamps
+  const descChapters = parseDescriptionChapters(description, totalSeconds);
+  if (descChapters.length >= 2) {
+    return { source: "description-timestamps", markers: descChapters };
+  }
+
+  // Layer 3: Transcript topic-window concept divider
+  const transcriptMarkers = buildTranscriptTopicMarkers(transcript, totalSeconds, videoTitle);
+  if (transcriptMarkers.length >= 2) {
+    return { source: "transcript-topics", markers: transcriptMarkers };
+  }
+
+  // Layer 4: Even fallback slices
+  return { source: "even-slices", markers: [] };
+}
+
 function buildSegmentedLongVideoLessons(
   slug: string,
   videoId: string,
   videoTitle: string,
   authorName: string,
   totalSeconds: number,
-  description: string,
-  skills: string[]
+  skills: string[],
+  resolvedMarkers: LongVideoChapterMarker[],
+  customSegments?: CustomSegmentInput[]
 ): Lesson[] {
-  const timestamps = parseDescriptionTimestamps(description, totalSeconds);
+  const safeTotal = Math.max(60, Math.floor(totalSeconds));
 
-  if (timestamps.length >= 4) {
-    const groupedParts: {
-      title: string;
-      startSeconds: number;
-      endSeconds: number;
-      chapters: ChapterTimestamp[];
-    }[] = [];
-
-    let partChapters: ParsedTimestamp[] = [];
-    let partStart = 0;
-
-    for (let i = 0; i < timestamps.length; i++) {
-      const curr = timestamps[i];
-      partChapters.push(curr);
-      const next = timestamps[i + 1];
-      const nextSec = next ? next.seconds : totalSeconds;
-      const span = nextSec - partStart;
-
-      if ((span >= 15 * 60 && partChapters.length >= 2) || !next) {
-        const titleHead = partChapters[0]?.title ?? "Core Concepts";
-        groupedParts.push({
-          title: `Part ${groupedParts.length + 1}: ${titleHead}`,
-          startSeconds: partStart,
-          endSeconds: next ? next.seconds : totalSeconds,
-          chapters: partChapters.map((c) => ({
-            label: c.title,
-            timeLabel: c.timeLabel,
-            seconds: c.seconds,
-            takeaway: `Covers "${c.title}" inside ${videoTitle}.`,
-          })),
-        });
-        partChapters = [];
-        partStart = next ? next.seconds : totalSeconds;
-      }
-    }
-
-    if (groupedParts.length >= 2) {
-      return groupedParts.map((part, idx) => {
-        const durMins = Math.max(5, Math.round((part.endSeconds - part.startSeconds) / 60));
-        const id = `${slug}-part-${idx + 1}`;
-        const anchor = formatSeconds(part.startSeconds);
-        const chapterList = part.chapters.slice(0, 5);
-        return {
-          id,
-          title: part.title,
-          durationMinutes: durMins,
-          youtubeId: videoId,
-          startSeconds: part.startSeconds,
-          endSeconds: part.endSeconds,
-          summary: `Part ${idx + 1} of ${groupedParts.length} from "${videoTitle}" by ${authorName}. Advances straight to the next part when finished.`,
-          chapters: chapterList,
-          quiz: buildLessonQuiz(id, part.title, authorName, skills, anchor, chapterList),
-        };
-      });
-    }
+  let partDrafts: LongVideoPartDraft[];
+  if (Array.isArray(customSegments) && customSegments.length >= 1) {
+    partDrafts = normalizePartBoundaries(
+      customSegments.map((seg, idx) => ({
+        id: `custom-${idx + 1}-${seg.startSeconds}`,
+        title: seg.title,
+        startSeconds: seg.startSeconds,
+        endSeconds: seg.endSeconds ?? safeTotal,
+        subChapters: Array.isArray(seg.subChapters) ? seg.subChapters : undefined,
+      })),
+      safeTotal
+    );
+  } else {
+    partDrafts = buildPartsFromMarkers(safeTotal, resolvedMarkers, "official", "Part");
   }
 
-  const partCount = Math.min(12, Math.max(2, Math.round(totalSeconds / TARGET_SEGMENT_SECONDS)));
-  const chunkSec = Math.floor(totalSeconds / partCount);
+  return partDrafts.map((part, idx) => {
+    const startSec = part.startSeconds;
+    const endSec = part.endSeconds;
+    const durMins = Math.max(1, Math.round((endSec - startSec) / 60));
+    const id = `${slug}-part-${idx + 1}`;
+    const anchor = formatSecondsCompact(startSec);
 
-  const stageNames = [
-    "Foundations & Mental Models",
-    "Core Architecture & Syntax",
-    "Building Interactive Components",
-    "State, Data & Flow",
-    "Edge Cases & Reliability",
-    "Walkthrough & Wrap-Up",
-  ];
+    const matchingMarkers = resolvedMarkers.filter(
+      (m) => m.startSeconds >= startSec && m.startSeconds < endSec - 5
+    );
+    const subList =
+      part.subChapters && part.subChapters.length > 0
+        ? part.subChapters
+        : matchingMarkers.map((m) => ({ title: m.title, startSeconds: m.startSeconds }));
 
-  const lessons: Lesson[] = [];
-  for (let i = 0; i < partCount; i++) {
-    const startSec = i * chunkSec;
-    const endSec = i === partCount - 1 ? totalSeconds : (i + 1) * chunkSec;
-    const durMins = Math.max(10, Math.round((endSec - startSec) / 60));
-    const stageLabel = stageNames[i % stageNames.length];
-    const partTitle = `Part ${i + 1} of ${partCount}: ${stageLabel}`;
-    const id = `${slug}-part-${i + 1}`;
-    const anchor = formatSeconds(startSec);
-    const midSec = startSec + Math.floor((endSec - startSec) / 2);
-    const chapters: ChapterTimestamp[] = [
-      {
-        label: `${stageLabel}: Opening ideas`,
-        timeLabel: anchor,
-        seconds: startSec,
-        takeaway: `Starts segment ${i + 1} at ${anchor}.`,
-      },
-      {
-        label: `${stageLabel}: Applied walkthrough`,
-        timeLabel: formatSeconds(midSec),
-        seconds: midSec,
-        takeaway: `Walks through examples leading up to ${formatSeconds(endSec)}.`,
-      },
-    ];
+    const chapters: ChapterTimestamp[] =
+      subList.length > 0
+        ? subList.slice(0, 6).map((c) => ({
+            label: c.title,
+            timeLabel: formatSecondsCompact(c.startSeconds),
+            seconds: c.startSeconds,
+            takeaway: `Covers "${c.title}" inside ${videoTitle}.`,
+          }))
+        : [
+            {
+              label: part.title,
+              timeLabel: anchor,
+              seconds: startSec,
+              takeaway: `Section ${idx + 1} (${anchor}–${formatSecondsCompact(endSec)}) of "${videoTitle}".`,
+            },
+          ];
 
-    lessons.push({
+    return {
       id,
-      title: partTitle,
+      title: part.title,
       durationMinutes: durMins,
       youtubeId: videoId,
       startSeconds: startSec,
       endSeconds: endSec,
-      summary: `Section ${i + 1} (${anchor} to ${formatSeconds(
+      summary: `Part ${idx + 1} of ${partDrafts.length} (${anchor}–${formatSecondsCompact(
         endSec
-      )}) from "${videoTitle}" by ${authorName}.`,
+      )}) from "${videoTitle}" by ${authorName}. Advances automatically when finished.`,
       chapters,
-      quiz: buildLessonQuiz(id, partTitle, authorName, skills, anchor, chapters),
-    });
-  }
-  return lessons;
+      quiz: buildLessonQuiz(id, part.title, authorName, skills, anchor, chapters),
+    };
+  });
 }
 
 function attachTranscriptGrounding(
@@ -703,10 +698,116 @@ export async function POST(req: Request) {
       });
     }
 
-    const customThumb = sanitizeCoverThumbnail(body.coverThumbnailUrl);
+    // Preview public playlist metadata before creating course
+    if (body.action === "inspect-playlist") {
+      const { listId } = extractYoutubeIdentifiers(body.url ?? "");
+      if (!listId) {
+        return NextResponse.json(
+          { ok: false, error: "Paste a valid public YouTube playlist URL containing ?list=..." },
+          { status: 400 }
+        );
+      }
+      const playlist = await fetchPlaylistFromYoutube(listId);
+      if (!playlist || playlist.entries.length === 0) {
+        return NextResponse.json(
+          { ok: false, error: `Could not read public playlist "${listId}". Check that it is public.` },
+          { status: 422 }
+        );
+      }
+      const lead = playlist.entries[0];
+      const authorAvatarUrl = await fetchCreatorAvatarUrl(lead.authorUrl, lead.authorName);
+      return NextResponse.json({
+        ok: true,
+        playlist: {
+          listId,
+          title: playlist.playlistTitle,
+          authorName: lead.authorName,
+          authorUrl: lead.authorUrl,
+          authorAvatarUrl,
+          thumbnailUrl: lead.thumbnailUrl,
+          episodeCount: playlist.entries.length,
+          estimatedHours: Math.max(1, Math.round((playlist.entries.length * 25) / 60)),
+          entries: playlist.entries.slice(0, 15).map((e) => ({
+            videoId: e.videoId,
+            title: e.title,
+            authorName: e.authorName,
+            thumbnailUrl: e.thumbnailUrl,
+          })),
+        },
+      });
+    }
+
+    // Inspect long-form lecture chapters, transcript topics & duration for interactive splitting
+    if (body.action === "inspect-long") {
+      const { videoId } = extractYoutubeIdentifiers(body.url ?? "");
+      if (!videoId) {
+        return NextResponse.json(
+          { ok: false, error: "Paste a valid YouTube lecture URL or 11-character video ID." },
+          { status: 400 }
+        );
+      }
+      const canonicalWatchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+      const [oembedRes, watchDetails] = await Promise.all([
+        fetch(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalWatchUrl)}&format=json`,
+          { headers: { "User-Agent": "Veyskill-CourseBuilder/2.0" }, next: { revalidate: 3600 } }
+        ),
+        fetchWatchVideoDetails(videoId),
+      ]);
+      if (!oembedRes.ok) {
+        return NextResponse.json(
+          { ok: false, error: `Could not load video "${videoId}". Make sure it is public and embeddable.` },
+          { status: 422 }
+        );
+      }
+      const oembed = (await oembedRes.json()) as {
+        title?: string;
+        author_name?: string;
+        author_url?: string;
+        thumbnail_url?: string;
+      };
+      const title = oembed.title?.trim() || `YouTube Lecture (${videoId})`;
+      const authorName = oembed.author_name?.trim() || "YouTube Educator";
+      const authorUrl = oembed.author_url?.trim() || canonicalWatchUrl;
+      const totalSeconds = watchDetails?.lengthSeconds ?? 0;
+      const [authorAvatarUrl, transcript] = await Promise.all([
+        fetchCreatorAvatarUrl(authorUrl, authorName),
+        fetchYoutubeTranscript(videoId, watchDetails?.watchHtml),
+      ]);
+
+      const { source, markers } = resolveBestLongVideoMarkers(
+        watchDetails?.watchHtml ?? "",
+        watchDetails?.description ?? "",
+        Math.max(totalSeconds, 60),
+        transcript,
+        title
+      );
+
+      return NextResponse.json({
+        ok: true,
+        video: {
+          videoId,
+          title,
+          authorName,
+          authorUrl,
+          authorAvatarUrl,
+          thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          durationSeconds: Math.max(totalSeconds, 60),
+          durationLabel: formatSecondsCompact(Math.max(totalSeconds, 60)),
+          chapterSource: source,
+          markers,
+          transcriptCount: transcript.length,
+        },
+      });
+    }
+
+    // Custom cover thumbnail is strictly scoped to Multi-Creator Batch courses only.
+    const isBatchMode =
+      body.mode === "multi-creator" || (Array.isArray(body.urls) && body.urls.length > 0);
+    const customThumb = isBatchMode ? sanitizeCoverThumbnail(body.coverThumbnailUrl) : undefined;
 
     // MODE 3: Batch Multi-Creator Course (combine multiple creators' videos into one course)
-    if (body.mode === "multi-creator" || (Array.isArray(body.urls) && body.urls.length > 0)) {
+    if (isBatchMode) {
       const rawUrls = (body.urls ?? []).map((u) => u.trim()).filter(Boolean);
       const uniqueVideoIds = Array.from(
         new Set(
@@ -800,10 +901,7 @@ export async function POST(req: Request) {
 
       const totalMinutes = metas.reduce((sum, m) => sum + m.durationMinutes, 0);
       const leadMeta = metas[0];
-      const instructorDisplay =
-        uniqueCreators.length > 1
-          ? `${uniqueCreators[0]} + ${uniqueCreators.length - 1} more`
-          : uniqueCreators[0];
+      const instructorDisplay = uniqueCreators.join(", ");
 
       const chosenThumb = customThumb || leadMeta.thumbnailUrl;
       const course: Course = {
@@ -817,6 +915,7 @@ export async function POST(req: Request) {
         category: category.id,
         categoryLabel: category.label,
         instructor: instructorDisplay,
+        creatorNames: uniqueCreators,
         creatorHandle: leadMeta.authorUrl,
         creatorAvatarUrl: leadMeta.authorAvatarUrl,
         partnerBadge: `Multi-Creator · ${uniqueCreators.length} Channels`,
@@ -863,8 +962,9 @@ export async function POST(req: Request) {
       );
     }
 
+    const hasCustomSegments = Array.isArray(body.customSegments) && body.customSegments.length >= 1;
     const cacheKey = `${listId ? `pl_${listId}` : `vid_${videoId}`}_${body.level ?? "default"}_${body.category ?? "auto"}`;
-    if (!customThumb && !body.customTitle) {
+    if (!customThumb && !body.customTitle && !hasCustomSegments) {
       const cached = await getCachedCourseImport(cacheKey);
       if (cached?.course?.slug) {
         return NextResponse.json({
@@ -967,7 +1067,7 @@ export async function POST(req: Request) {
           new Set(playlist.entries.map((e) => e.authorName).filter(Boolean))
         );
         const totalMinutes = playlist.entries.length * 25;
-        const chosenThumb = customThumb || primary.thumbnailUrl;
+        const chosenThumb = primary.thumbnailUrl;
         const course: Course = {
           slug,
           title: courseTitle,
@@ -976,7 +1076,8 @@ export async function POST(req: Request) {
             `${playlist.entries.length}-episode structured playlist from ${authorName} with auto-advance, study notes, and checkpoint quizzes.`,
           category: category.id,
           categoryLabel: category.label,
-          instructor: authorName,
+          instructor: uniqueAuthors.length > 1 ? uniqueAuthors.slice(0, 3).join(", ") : authorName,
+          creatorNames: uniqueAuthors.length > 1 ? uniqueAuthors : undefined,
           creatorHandle: primary.authorUrl,
           creatorAvatarUrl,
           partnerBadge: `Playlist · ${playlist.entries.length} Lessons`,
@@ -984,7 +1085,6 @@ export async function POST(req: Request) {
           format: "Specialization Track",
           durationHours: Math.max(1, Math.round(totalMinutes / 60)),
           thumbnailUrl: chosenThumb,
-          ...(customThumb ? { coverThumbnailUrl: customThumb } : {}),
           primaryYoutubeId: primary.videoId,
           skills: groundedSkills,
           outcomes: [
@@ -1007,16 +1107,21 @@ export async function POST(req: Request) {
           transcriptSegmentsCount: primaryTranscript.length,
           course,
         };
+        const shouldCacheCanonical = !body.customTitle?.trim() && !customThumb;
         void Promise.allSettled([
-          saveCachedCourseImport(cacheKey, {
-            sourceId: cacheKey,
-            importType: "playlist",
-            episodeCount: playlist.entries.length,
-            moduleCount: groundedModules.length,
-            transcriptSegments: primaryTranscript,
-            course,
-            updatedAt: new Date().toISOString(),
-          }),
+          ...(shouldCacheCanonical
+            ? [
+                saveCachedCourseImport(cacheKey, {
+                  sourceId: cacheKey,
+                  importType: "playlist",
+                  episodeCount: playlist.entries.length,
+                  moduleCount: groundedModules.length,
+                  transcriptSegments: primaryTranscript,
+                  course,
+                  updatedAt: new Date().toISOString(),
+                }),
+              ]
+            : []),
           saveCloudCourse(course),
         ]);
 
@@ -1076,48 +1181,81 @@ export async function POST(req: Request) {
 
     const totalSeconds = watchDetails?.lengthSeconds ?? 0;
     const isLongFormat =
-      body.mode === "long-video" || totalSeconds >= LONG_VIDEO_THRESHOLD_SECONDS;
+      body.mode === "long-video" || hasCustomSegments || totalSeconds >= LONG_VIDEO_THRESHOLD_SECONDS;
+
+    const [creatorAvatarUrl, transcript] = await Promise.all([
+      fetchCreatorAvatarUrl(oembed.author_url, authorName),
+      fetchYoutubeTranscript(activeVideoId, watchDetails?.watchHtml),
+    ]);
+
+    const { markers: resolvedMarkers } = resolveBestLongVideoMarkers(
+      watchDetails?.watchHtml ?? "",
+      watchDetails?.description ?? "",
+      Math.max(totalSeconds, 60),
+      transcript,
+      title
+    );
 
     let modules: Module[];
     let episodeCount = 1;
     let importType: "long-video-playlist" | "single-video" = "single-video";
 
-    if (isLongFormat && totalSeconds >= 25 * 60) {
+    if (isLongFormat && (hasCustomSegments || totalSeconds >= 18 * 60 || resolvedMarkers.length >= 2)) {
       importType = "long-video-playlist";
       const splitLessons = buildSegmentedLongVideoLessons(
         slug,
         activeVideoId,
         title,
         authorName,
-        totalSeconds,
-        watchDetails?.description ?? "",
-        skills
+        Math.max(totalSeconds, 60),
+        skills,
+        resolvedMarkers,
+        body.customSegments
       );
       episodeCount = splitLessons.length;
 
-      modules = [];
-      for (let i = 0; i < splitLessons.length; i += 4) {
-        const chunk = splitLessons.slice(i, i + 4);
-        const mNum = modules.length + 1;
-        modules.push({
-          id: `${slug}-m${mNum}`,
-          title: `Module ${mNum}: ${chunk[0]?.title.replace(/^Part \d+(?: of \d+)?:\s*/, "") ?? "Core Study"}`,
-          summary: `${chunk.length} focused study chapters split from this ${Math.round(
-            totalSeconds / 60
-          )}-minute lecture.`,
-          lessons: chunk,
-        });
+      const shouldGroup = body.groupIntoModules !== false && splitLessons.length >= 6;
+      if (shouldGroup) {
+        modules = [];
+        const perMod = splitLessons.length <= 8 ? 3 : 4;
+        for (let i = 0; i < splitLessons.length; i += perMod) {
+          const chunk = splitLessons.slice(i, i + perMod);
+          const mNum = modules.length + 1;
+          modules.push({
+            id: `${slug}-m${mNum}`,
+            title: `Module ${mNum}: ${chunk[0]?.title.replace(/^Part \d+(?: of \d+)?:\s*/, "") ?? "Core Study"}`,
+            summary: `${chunk.length} focused lessons spanning ${formatSecondsCompact(chunk[0]?.startSeconds ?? 0)}–${formatSecondsCompact(chunk[chunk.length - 1]?.endSeconds ?? totalSeconds)}.`,
+            lessons: chunk,
+          });
+        }
+      } else {
+        modules = [
+          {
+            id: `${slug}-m1`,
+            title: `Course Lessons (${splitLessons.length} Parts)`,
+            summary: `Structured chapters divided from "${title}" (${formatSecondsCompact(Math.max(totalSeconds, 60))}).`,
+            lessons: splitLessons,
+          },
+        ];
       }
     } else {
       const lessonId = `${slug}-l1`;
-      const chapters: ChapterTimestamp[] = [
-        {
-          label: "Overview & core concepts",
-          timeLabel: "00:00",
-          seconds: 0,
-          takeaway: `Introduces the main ideas of ${skills[0] ?? "this lecture"}.`,
-        },
-      ];
+      const chapters: ChapterTimestamp[] =
+        resolvedMarkers.length > 0
+          ? resolvedMarkers.slice(0, 6).map((m) => ({
+              label: m.title,
+              timeLabel: formatSecondsCompact(m.startSeconds),
+              seconds: m.startSeconds,
+              takeaway: `Covers "${m.title}" inside ${title}.`,
+            }))
+          : [
+              {
+                label: "Overview & core concepts",
+                timeLabel: "00:00",
+                seconds: 0,
+                takeaway: `Introduces the main ideas of ${skills[0] ?? "this lecture"}.`,
+              },
+            ];
       modules = [
         {
           id: `${slug}-m1`,
@@ -1142,10 +1280,6 @@ export async function POST(req: Request) {
     const totalHours =
       totalSeconds > 0 ? Math.max(1, Math.round((totalSeconds / 3600) * 10) / 10) : 1;
 
-    const [creatorAvatarUrl, transcript] = await Promise.all([
-      fetchCreatorAvatarUrl(oembed.author_url, authorName),
-      fetchYoutubeTranscript(activeVideoId, watchDetails?.watchHtml),
-    ]);
     const extractedConcepts = extractTranscriptKeyConcepts(transcript, title, 6);
     const enrichedSkills = Array.from(
       new Set([
@@ -1162,7 +1296,6 @@ export async function POST(req: Request) {
     );
 
     const chosenThumb =
-      customThumb ||
       oembed.thumbnail_url ||
       `https://i.ytimg.com/vi/${activeVideoId}/hqdefault.jpg`;
 
@@ -1187,7 +1320,6 @@ export async function POST(req: Request) {
       format: importType === "long-video-playlist" ? "Full Course" : "Deep Dive Lecture",
       durationHours: Math.max(1, Math.round(totalHours)),
       thumbnailUrl: chosenThumb,
-      ...(customThumb ? { coverThumbnailUrl: customThumb } : {}),
       primaryYoutubeId: activeVideoId,
       skills: enrichedSkills,
       outcomes: [
@@ -1216,16 +1348,21 @@ export async function POST(req: Request) {
         thumbnailUrl: course.thumbnailUrl,
       },
     };
+    const shouldCacheSingle = !body.customTitle?.trim() && !hasCustomSegments && !customThumb;
     void Promise.allSettled([
-      saveCachedCourseImport(cacheKey, {
-        sourceId: cacheKey,
-        importType,
-        episodeCount,
-        moduleCount: groundedModules.length,
-        transcriptSegments: transcript,
-        course,
-        updatedAt: new Date().toISOString(),
-      }),
+      ...(shouldCacheSingle
+        ? [
+            saveCachedCourseImport(cacheKey, {
+              sourceId: cacheKey,
+              importType,
+              episodeCount,
+              moduleCount: groundedModules.length,
+              transcriptSegments: transcript,
+              course,
+              updatedAt: new Date().toISOString(),
+            }),
+          ]
+        : []),
       saveCloudCourse(course),
     ]);
 

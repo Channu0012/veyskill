@@ -223,6 +223,7 @@ export async function listCloudCourses(): Promise<Course[]> {
       "category",
       "categoryLabel",
       "instructor",
+      "creatorNames",
       "creatorHandle",
       "creatorAvatarUrl",
       "partnerBadge",
@@ -252,6 +253,9 @@ export async function listCloudCourses(): Promise<Course[]> {
       category: c.category ?? "software-dev",
       categoryLabel: c.categoryLabel ?? "Software Engineering",
       instructor: c.instructor ?? "YouTube Educator",
+      creatorNames: Array.isArray(c.creatorNames)
+        ? c.creatorNames.filter((n): n is string => typeof n === "string" && n.trim().length > 0)
+        : undefined,
       creatorHandle: c.creatorHandle ?? "",
       creatorAvatarUrl: c.creatorAvatarUrl,
       partnerBadge: c.partnerBadge ?? "Community Course",

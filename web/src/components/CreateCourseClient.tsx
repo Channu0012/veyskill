@@ -8,6 +8,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Check,
   CheckCircle2,
   Clock,
   ImagePlus,
@@ -16,6 +17,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Scissors,
   ShieldCheck,
   Trash2,
   Users,
@@ -25,18 +27,25 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import {
-  VeyskillAiPrismIcon,
-  VeyskillPlayOrbIcon,
-} from "@/components/VeyskillIcons";
+  LongVideoSplitter,
+  type InspectedLongVideo,
+} from "@/components/LongVideoSplitter";
 import { getAllLessonsCount } from "@/data/courses";
 import { resolveCreatorAttribution } from "@/data/creators";
 import { getCustomCourses, saveCustomCourse } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
+import {
+  buildPartsFromMarkers,
+  formatDurationBadge,
+  formatSecondsCompact,
+  normalizePartBoundaries,
+  type LongVideoPartDraft,
+} from "@/lib/youtubeLongSplitter";
 import type { CategoryId, Course, DifficultyLevel } from "@/lib/types";
 
 type BuilderMode = "playlist" | "long-video" | "multi-creator";
 
-interface InspectedVideo {
+interface InspectedBatchVideo {
   videoId: string;
   title: string;
   authorName: string;
@@ -46,24 +55,37 @@ interface InspectedVideo {
   durationMinutes: number;
 }
 
-const SAMPLE_IMPORTS: {
-  mode: BuilderMode;
-  label: string;
-  url: string;
-}[] = [
+interface InspectedPlaylist {
+  listId: string;
+  title: string;
+  authorName: string;
+  authorUrl: string;
+  authorAvatarUrl?: string;
+  thumbnailUrl: string;
+  episodeCount: number;
+  estimatedHours: number;
+  entries: {
+    videoId: string;
+    title: string;
+    authorName: string;
+    thumbnailUrl: string;
+  }[];
+}
+
+const PLAYLIST_SAMPLES = [
   {
-    mode: "playlist",
-    label: "Playlist: Karpathy Neural Nets",
+    label: "Karpathy: Neural Nets",
     url: "https://www.youtube.com/playlist?list=PLAqhIrjkxbuWI23v9cThsA9GvCAUhRvKZ",
   },
+];
+
+const LONG_VIDEO_SAMPLES = [
   {
-    mode: "long-video",
-    label: "Long Lecture: Docker 3-Hr Split",
+    label: "Docker 3-Hr Full Course",
     url: "https://www.youtube.com/watch?v=3c-iBn73dDE",
   },
   {
-    mode: "long-video",
-    label: "Deep Dive: Build GPT 2-Hr Split",
+    label: "Build GPT 2-Hr Lecture",
     url: "https://www.youtube.com/watch?v=kCc8FmEb1nY",
   },
 ];
@@ -75,9 +97,9 @@ const SAMPLE_MULTI_CREATOR_URLS = [
 ];
 
 const BUILD_STAGES = [
-  "Reading official YouTube video details...",
-  "Organizing modules, timestamps, and creator credit...",
-  "Generating checkpoints and finishing course card...",
+  "Verifying YouTube metadata and creator credit...",
+  "Structuring modules, timestamps, and caption windows...",
+  "Generating checkpoints and publishing your course...",
 ];
 
 async function resizeCoverImageFile(file: File): Promise<string> {
@@ -101,11 +123,8 @@ async function resizeCoverImageFile(file: File): Promise<string> {
         const scale = Math.max(targetW / img.width, targetH / img.height);
         const drawW = img.width * scale;
         const drawH = img.height * scale;
-        const offsetX = (targetW - drawW) / 2;
-        const offsetY = (targetH - drawH) / 2;
-        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
-        resolve(dataUrl);
+        ctx.drawImage(img, (targetW - drawW) / 2, (targetH - drawH) / 2, drawW, drawH);
+        resolve(canvas.toDataURL("image/jpeg", 0.84));
       };
       img.src = String(reader.result);
     };
@@ -119,16 +138,35 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     initialUrl && !initialUrl.includes("list=") ? "long-video" : "playlist";
 
   const [mode, setMode] = useState<BuilderMode>(initialMode);
-  const [url, setUrl] = useState(initialUrl);
-  const [batchInputUrl, setBatchInputUrl] = useState("");
-  const [batchVideos, setBatchVideos] = useState<InspectedVideo[]>([]);
-  const [inspectingBatch, setInspectingBatch] = useState(false);
 
+  // Playlist state
+  const [playlistUrl, setPlaylistUrl] = useState(
+    initialMode === "playlist" ? initialUrl : ""
+  );
+  const [inspectedPlaylist, setInspectedPlaylist] = useState<InspectedPlaylist | null>(null);
+  const [inspectingPlaylist, setInspectingPlaylist] = useState(false);
+
+  // Long Lecture Split state
+  const [longUrl, setLongUrl] = useState(
+    initialMode === "long-video" ? initialUrl : ""
+  );
+  const [inspectedLong, setInspectedLong] = useState<InspectedLongVideo | null>(null);
+  const [longParts, setLongParts] = useState<LongVideoPartDraft[]>([]);
+  const [groupIntoModules, setGroupIntoModules] = useState(true);
+  const [inspectingLong, setInspectingLong] = useState(false);
+
+  // Multi-Creator Batch state (ONLY mode with custom thumbnail picker!)
+  const [batchInputUrl, setBatchInputUrl] = useState("");
+  const [batchVideos, setBatchVideos] = useState<InspectedBatchVideo[]>([]);
+  const [inspectingBatch, setInspectingBatch] = useState(false);
+  const [batchCoverUrl, setBatchCoverUrl] = useState("");
+
+  // Shared metadata
   const [customTitle, setCustomTitle] = useState("");
-  const [coverThumbnailUrl, setCoverThumbnailUrl] = useState("");
   const [category, setCategory] = useState<CategoryId | "">("");
   const [level, setLevel] = useState<DifficultyLevel>("Beginner");
 
+  // Build status
   const [loading, setLoading] = useState(false);
   const [buildStepIdx, setBuildStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -144,62 +182,87 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   const savedCustomCourses = rev >= 0 ? getCustomCourses() : [];
   const createdCreator = createdCourse ? resolveCreatorAttribution(createdCourse) : null;
 
-  const trimmedUrl = url.trim();
-  const detectedSingleVidId = useMemo(() => {
-    const match = trimmedUrl.match(/(?:v=|youtu\.be\/|embed\/|live\/|shorts\/)([a-zA-Z0-9_-]{11})/);
-    if (match?.[1]) return match[1];
-    if (/^[a-zA-Z0-9_-]{11}$/.test(trimmedUrl)) return trimmedUrl;
-    return null;
-  }, [trimmedUrl]);
+  const uniqueBatchCreators = useMemo(
+    () => Array.from(new Set(batchVideos.map((v) => v.authorName))),
+    [batchVideos]
+  );
 
-  const suggestedThumbnails = useMemo(() => {
-    if (mode === "multi-creator") {
-      return batchVideos.map((v) => ({
-        label: v.authorName,
-        url: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-      }));
+  // Inspect Playlist
+  const handleInspectPlaylist = async (overrideUrl?: string) => {
+    const candidate = (overrideUrl ?? playlistUrl).trim();
+    if (!candidate) {
+      setError("Paste a public YouTube playlist link (?list=...) first.");
+      return;
     }
-    if (detectedSingleVidId) {
-      return [
-        {
-          label: "Video Frame",
-          url: `https://i.ytimg.com/vi/${detectedSingleVidId}/hqdefault.jpg`,
-        },
-        {
-          label: "Chapter Frame",
-          url: `https://i.ytimg.com/vi/${detectedSingleVidId}/mqdefault.jpg`,
-        },
-      ];
+    setError(null);
+    setInspectingPlaylist(true);
+    setCreatedCourse(null);
+    try {
+      const res = await fetch("/api/youtube/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "inspect-playlist", url: candidate }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        playlist?: InspectedPlaylist;
+        error?: string;
+      };
+      if (!res.ok || !data.playlist) {
+        setError(data.error || "Could not load that playlist. Make sure it is public.");
+        return;
+      }
+      setInspectedPlaylist(data.playlist);
+      setCustomTitle("");
+    } catch {
+      setError("Network issue checking that playlist link. Please retry.");
+    } finally {
+      setInspectingPlaylist(false);
     }
-    return [];
-  }, [mode, batchVideos, detectedSingleVidId]);
+  };
 
-  const effectivePreviewThumb =
-    coverThumbnailUrl.trim() ||
-    suggestedThumbnails[0]?.url ||
-    "https://i.ytimg.com/vi/kCc8FmEb1nY/hqdefault.jpg";
+  // Inspect Long Lecture for interactive chapter division
+  const handleInspectLongVideo = async (overrideUrl?: string) => {
+    const candidate = (overrideUrl ?? longUrl).trim();
+    if (!candidate) {
+      setError("Paste a YouTube lecture link first.");
+      return;
+    }
+    setError(null);
+    setInspectingLong(true);
+    setCreatedCourse(null);
+    try {
+      const res = await fetch("/api/youtube/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "inspect-long", url: candidate }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        video?: InspectedLongVideo;
+        error?: string;
+      };
+      if (!res.ok || !data.video) {
+        setError(data.error || "Could not inspect that YouTube video.");
+        return;
+      }
+      const vid = data.video;
+      setInspectedLong(vid);
+      const initialPreset = vid.markers.length >= 2 ? "official" : "25";
+      const initialParts = normalizePartBoundaries(
+        buildPartsFromMarkers(vid.durationSeconds, vid.markers, initialPreset, "Lesson"),
+        vid.durationSeconds
+      );
+      setLongParts(initialParts);
+      setCustomTitle("");
+    } catch {
+      setError("Network issue analyzing that lecture. Please retry.");
+    } finally {
+      setInspectingLong(false);
+    }
+  };
 
-  const previewTitle =
-    customTitle.trim() ||
-    (mode === "multi-creator" && batchVideos.length > 0
-      ? `${batchVideos[0].title.split(/[-|:]/)[0].trim()} & More`
-      : mode === "playlist"
-      ? "Structured Playlist Course"
-      : "Split Long-Format Course");
-
-  const previewCreatorLabel =
-    mode === "multi-creator" && batchVideos.length > 0
-      ? Array.from(new Set(batchVideos.map((v) => v.authorName))).join(", ")
-      : "Original YouTube Creator";
-
-  const previewHours =
-    mode === "multi-creator" && batchVideos.length > 0
-      ? Math.max(
-          1,
-          Math.round(batchVideos.reduce((s, v) => s + v.durationMinutes, 0) / 60)
-        )
-      : 2;
-
+  // Batch video add
   const handleAddBatchVideo = async (rawToAdd?: string) => {
     const candidate = (rawToAdd ?? batchInputUrl).trim();
     if (!candidate || inspectingBatch) return;
@@ -213,7 +276,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       });
       const data = (await res.json()) as {
         ok?: boolean;
-        video?: InspectedVideo;
+        video?: InspectedBatchVideo;
         error?: string;
       };
       if (!res.ok || !data.video) {
@@ -224,8 +287,8 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
         if (prev.some((v) => v.videoId === data.video!.videoId)) return prev;
         return [...prev, data.video!].slice(0, 15);
       });
-      if (!coverThumbnailUrl) {
-        setCoverThumbnailUrl(data.video.thumbnailUrl);
+      if (!batchCoverUrl) {
+        setBatchCoverUrl(data.video.thumbnailUrl);
       }
       if (!rawToAdd) setBatchInputUrl("");
     } catch {
@@ -239,22 +302,20 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     setError(null);
     setInspectingBatch(true);
     try {
-      const loaded: InspectedVideo[] = [];
+      const loaded: InspectedBatchVideo[] = [];
       for (const sampleUrl of SAMPLE_MULTI_CREATOR_URLS) {
         const res = await fetch("/api/youtube/import", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "inspect", url: sampleUrl }),
         });
-        const data = (await res.json()) as { ok?: boolean; video?: InspectedVideo };
-        if (res.ok && data.video) {
-          loaded.push(data.video);
-        }
+        const data = (await res.json()) as { ok?: boolean; video?: InspectedBatchVideo };
+        if (res.ok && data.video) loaded.push(data.video);
       }
       if (loaded.length > 0) {
         setBatchVideos(loaded);
         setCustomTitle("Neural Networks & Transformers Across Top Educators");
-        setCoverThumbnailUrl(loaded[0].thumbnailUrl);
+        setBatchCoverUrl(loaded[0].thumbnailUrl);
       }
     } catch {
       setError("Could not load sample videos right now.");
@@ -280,67 +341,76 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     setError(null);
     try {
       const dataUrl = await resizeCoverImageFile(file);
-      setCoverThumbnailUrl(dataUrl);
+      setBatchCoverUrl(dataUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not process thumbnail image.");
     }
   };
 
-  const handleBuildCourse = async (
-    e: FormEvent,
-    overrideUrl?: string,
-    overrideMode?: BuilderMode
-  ) => {
+  // Build final course for any of the 3 modes
+  const handleBuildCourse = async (e: FormEvent) => {
     e.preventDefault();
-    const activeMode = overrideMode ?? mode;
+    setError(null);
 
-    if (activeMode === "multi-creator") {
-      if (batchVideos.length < 2) {
-        setError("Add at least 2 YouTube videos from one or more creators first.");
-        return;
-      }
-    } else {
-      const targetUrl = (overrideUrl ?? url).trim();
-      if (!targetUrl) {
-        setError(
-          activeMode === "playlist"
-            ? "Paste a public YouTube playlist link (?list=...) first."
-            : "Paste a YouTube video link first."
-        );
-        return;
-      }
+    if (mode === "playlist" && !playlistUrl.trim()) {
+      setError("Paste a public YouTube playlist link (?list=...) first.");
+      return;
+    }
+    if (mode === "long-video" && !longUrl.trim()) {
+      setError("Paste a YouTube lecture link and analyze its chapters first.");
+      return;
+    }
+    if (mode === "multi-creator" && batchVideos.length < 2) {
+      setError("Add at least 2 YouTube videos from one or more creators first.");
+      return;
     }
 
     setLoading(true);
     setBuildStepIdx(0);
-    setError(null);
-
     const stepTimer1 = setTimeout(() => setBuildStepIdx(1), 650);
     const stepTimer2 = setTimeout(() => setBuildStepIdx(2), 1400);
 
     try {
+      const payload =
+        mode === "multi-creator"
+          ? {
+              mode: "multi-creator",
+              urls: batchVideos.map((v) => `https://www.youtube.com/watch?v=${v.videoId}`),
+              customTitle: customTitle.trim() || undefined,
+              coverThumbnailUrl: batchCoverUrl.trim() || undefined,
+              category: category || undefined,
+              level,
+            }
+          : mode === "long-video"
+          ? {
+              mode: "long-video",
+              url: longUrl.trim(),
+              customTitle: customTitle.trim() || undefined,
+              customSegments:
+                inspectedLong && longParts.length >= 1
+                  ? longParts.map((p) => ({
+                      title: p.title,
+                      startSeconds: p.startSeconds,
+                      endSeconds: p.endSeconds,
+                      subChapters: p.subChapters,
+                    }))
+                  : undefined,
+              groupIntoModules,
+              category: category || undefined,
+              level,
+            }
+          : {
+              mode: "playlist",
+              url: playlistUrl.trim(),
+              customTitle: customTitle.trim() || undefined,
+              category: category || undefined,
+              level,
+            };
+
       const res = await fetch("/api/youtube/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          activeMode === "multi-creator"
-            ? {
-                mode: "multi-creator",
-                urls: batchVideos.map((v) => `https://www.youtube.com/watch?v=${v.videoId}`),
-                customTitle: customTitle.trim() || undefined,
-                coverThumbnailUrl: coverThumbnailUrl.trim() || undefined,
-                category: category || undefined,
-                level,
-              }
-            : {
-                mode: activeMode,
-                url: (overrideUrl ?? url).trim(),
-                customTitle: customTitle.trim() || undefined,
-                coverThumbnailUrl: coverThumbnailUrl.trim() || undefined,
-                category: category || undefined,
-                level,
-              }
-        ),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -354,7 +424,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
 
       if (!res.ok || !data.ok || !data.course) {
         setError(data.error || "Unable to fetch metadata from YouTube.");
-        setLoading(false);
         return;
       }
 
@@ -375,242 +444,447 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     }
   };
 
+  // Derive authentic live card preview data (NO fake placeholder Karpathy thumbnail!)
+  const previewCard = useMemo(() => {
+    if (mode === "playlist" && inspectedPlaylist) {
+      return {
+        thumbnailUrl: inspectedPlaylist.thumbnailUrl,
+        title: customTitle.trim() || inspectedPlaylist.title,
+        creatorLabel: inspectedPlaylist.authorName,
+        avatarUrl: inspectedPlaylist.authorAvatarUrl,
+        hours: inspectedPlaylist.estimatedHours,
+        badge: `${inspectedPlaylist.episodeCount} episodes · Official YouTube thumbnail`,
+      };
+    }
+    if (mode === "long-video" && inspectedLong) {
+      return {
+        thumbnailUrl: inspectedLong.thumbnailUrl,
+        title: customTitle.trim() || inspectedLong.title,
+        creatorLabel: inspectedLong.authorName,
+        avatarUrl: inspectedLong.authorAvatarUrl,
+        hours: Math.max(1, Math.round(inspectedLong.durationSeconds / 3600)),
+        badge: `${longParts.length} divided lessons · Official YouTube thumbnail`,
+      };
+    }
+    if (mode === "multi-creator" && batchVideos.length > 0) {
+      const lead = batchVideos[0];
+      const names = uniqueBatchCreators.join(", ");
+      const mins = batchVideos.reduce((s, v) => s + v.durationMinutes, 0);
+      return {
+        thumbnailUrl: batchCoverUrl.trim() || lead.thumbnailUrl,
+        title: customTitle.trim() || `${lead.title.split(/[-|:]/)[0].trim()} & More`,
+        creatorLabel: names,
+        avatarUrl: lead.authorAvatarUrl,
+        hours: Math.max(1, Math.round(mins / 60)),
+        badge: `${batchVideos.length} videos across ${uniqueBatchCreators.length} ${uniqueBatchCreators.length === 1 ? "creator" : "creators"}`,
+      };
+    }
+    return null;
+  }, [
+    mode,
+    inspectedPlaylist,
+    inspectedLong,
+    longParts.length,
+    batchVideos,
+    uniqueBatchCreators,
+    batchCoverUrl,
+    customTitle,
+  ]);
+
+  const canSubmit =
+    !loading &&
+    ((mode === "playlist" && Boolean(playlistUrl.trim())) ||
+      (mode === "long-video" && Boolean(longUrl.trim()) && (!inspectedLong || longParts.length >= 1)) ||
+      (mode === "multi-creator" && batchVideos.length >= 2));
+
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#0B1220]">
       <Navbar />
 
-      <main className="relative flex-1 overflow-hidden">
-        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
-        <div
-          aria-hidden="true"
-          className="animate-aurora pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-[44rem] rounded-full bg-indigo-400/10 blur-3xl"
-        />
+      <main className="relative flex-1 overflow-x-clip">
+        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-[28rem]" />
 
-        <div className="relative max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
-          {/* Header */}
-          <div className="space-y-3 text-center max-w-2xl mx-auto">
-            <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#0B1220] tracking-tight">
-              Build a Structured Course From YouTube
-            </h1>
-            <p className="text-sm sm:text-base text-[#526071]">
-              Pick how you want to start: import a playlist, split a long lecture into clean parts,
-              or combine videos from multiple creators with your own cover thumbnail.
-            </p>
-          </div>
+        <div className="relative max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-8">
+          {/* Calm Studio Header */}
+          <header className="space-y-4 max-w-4xl">
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#4F46E5]">
+                Course Studio
+              </p>
+              <h1 className="font-display font-extrabold text-3xl sm:text-[2.6rem] leading-[1.08] tracking-tight text-[#0B1220] text-balance">
+                Turn YouTube into a structured course.
+              </h1>
+              <p className="text-sm sm:text-base text-[#526071] max-w-2xl">
+                Import a playlist, divide a long lecture into chapter lessons, or bundle videos
+                from multiple creators with your own cover image.
+              </p>
+            </div>
 
-          {/* 3-Mode Studio Workspace */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT: 3-MODE FORM & COVER CONTROLS */}
-            <section className="lg:col-span-8 prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-5 sm:p-8 space-y-6">
-              {/* 3 Mode Selector Tabs */}
-              <div
-                role="tablist"
-                aria-label="Course builder mode"
-                className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl bg-slate-100/90 p-1.5"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === "playlist"}
-                  onClick={() => {
-                    setMode("playlist");
-                    setError(null);
-                  }}
-                  className={`px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    mode === "playlist"
-                      ? "bg-white text-[#0B1220] shadow-xs"
-                      : "text-slate-600 hover:text-[#0B1220]"
-                  }`}
-                >
-                  <ListVideo className="w-4 h-4 text-[#4F46E5] shrink-0" />
-                  <div>
-                    <p className="text-xs font-bold">YouTube Playlist</p>
-                    <p className="text-[10px] text-slate-500">Series in order</p>
-                  </div>
-                </button>
+            {/* Clean Segmented Mode Switcher */}
+            <div
+              role="tablist"
+              aria-label="Course builder mode"
+              className="inline-flex gap-1 rounded-2xl bg-slate-100/90 border border-slate-200/80 p-1 w-full sm:w-auto"
+            >
+              {(
+                [
+                  {
+                    id: "playlist" as const,
+                    label: "YouTube Playlist",
+                    shortLabel: "Playlist",
+                    Icon: ListVideo,
+                    accent: "text-[#4F46E5]",
+                    testId: "tab-playlist",
+                  },
+                  {
+                    id: "long-video" as const,
+                    label: "Long Lecture Split",
+                    shortLabel: "Long Split",
+                    Icon: Scissors,
+                    accent: "text-[#0D9488]",
+                    testId: "tab-long-video",
+                  },
+                  {
+                    id: "multi-creator" as const,
+                    label: "Multi-Creator Batch",
+                    shortLabel: "Batch Mix",
+                    Icon: Users,
+                    accent: "text-amber-600",
+                    testId: "tab-multi-creator",
+                  },
+                ] as const
+              ).map((tab) => {
+                const active = mode === tab.id;
+                const Icon = tab.Icon;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    data-testid={tab.testId}
+                    aria-selected={active}
+                    onClick={() => {
+                      setMode(tab.id);
+                      setError(null);
+                    }}
+                    className={`flex-1 sm:flex-none px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] cursor-pointer ${
+                      active
+                        ? "bg-white text-[#0B1220] shadow-[0_1px_3px_rgba(11,18,32,0.08)]"
+                        : "text-slate-600 hover:text-[#0B1220]"
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${active ? tab.accent : "text-slate-400"}`} />
+                    <span className="sm:hidden">{tab.shortLabel}</span>
+                    <span className="hidden sm:inline">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </header>
 
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === "long-video"}
-                  onClick={() => {
-                    setMode("long-video");
-                    setError(null);
-                  }}
-                  className={`px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    mode === "long-video"
-                      ? "bg-white text-[#0B1220] shadow-xs"
-                      : "text-slate-600 hover:text-[#0B1220]"
-                  }`}
-                >
-                  <Video className="w-4 h-4 text-[#0D9488] shrink-0" />
-                  <div>
-                    <p className="text-xs font-bold">Long Lecture Split</p>
-                    <p className="text-[10px] text-slate-500">Break 1+ hr talks</p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === "multi-creator"}
-                  data-testid="tab-multi-creator"
-                  onClick={() => {
-                    setMode("multi-creator");
-                    setError(null);
-                  }}
-                  className={`px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    mode === "multi-creator"
-                      ? "bg-white text-[#0B1220] shadow-xs"
-                      : "text-slate-600 hover:text-[#0B1220]"
-                  }`}
-                >
-                  <Users className="w-4 h-4 text-amber-600 shrink-0" />
-                  <div>
-                    <p className="text-xs font-bold">Multi-Creator Batch</p>
-                    <p className="text-[10px] text-slate-500">Mix different channels</p>
-                  </div>
-                </button>
-              </div>
-
-              <form onSubmit={(e) => void handleBuildCourse(e)} className="space-y-5">
-                {mode !== "multi-creator" ? (
-                  <div className="space-y-3">
-                    <div className="rounded-2xl bg-white border border-slate-200 p-2 shadow-xs flex flex-col sm:flex-row gap-2 focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-indigo-500/15">
-                      <div className="flex-1 flex items-center gap-2.5 pl-3">
-                        <VeyskillPlayOrbIcon className="w-5 h-5 shrink-0" />
+          {/* 2-Column Workspace */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+            {/* LEFT: Active Studio Builder */}
+            <section className="lg:col-span-8 rounded-3xl bg-white border border-slate-200/90 shadow-[0_12px_40px_-24px_rgba(11,18,32,0.16)] p-5 sm:p-7">
+              <form onSubmit={handleBuildCourse} className="space-y-6">
+                {/* === MODE 1: PLAYLIST === */}
+                {mode === "playlist" && (
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      <label htmlFor="playlist-url-input" className="block text-sm font-bold text-[#0B1220]">
+                        1. Paste a public YouTube playlist link
+                      </label>
+                      <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200 p-1.5 flex flex-col sm:flex-row gap-2 focus-within:bg-white focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-indigo-500/15 transition-colors">
                         <input
+                          id="playlist-url-input"
                           type="text"
-                          value={url}
+                          value={playlistUrl}
                           onChange={(e) => {
-                            setUrl(e.target.value);
+                            setPlaylistUrl(e.target.value);
                             if (error) setError(null);
                           }}
-                          placeholder={
-                            mode === "playlist"
-                              ? "Paste YouTube playlist link (?list=...)..."
-                              : "Paste a long YouTube lecture link (youtube.com/watch?v=...)..."
-                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !inspectedPlaylist) {
+                              e.preventDefault();
+                              void handleInspectPlaylist();
+                            }
+                          }}
+                          placeholder="https://www.youtube.com/playlist?list=..."
                           aria-label="YouTube Playlist or Video URL"
-                          className="w-full h-11 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
+                          className="flex-1 h-10 px-3 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
                         />
+                        <button
+                          type="button"
+                          disabled={inspectingPlaylist || !playlistUrl.trim()}
+                          onClick={() => void handleInspectPlaylist()}
+                          className="h-10 px-4 rounded-xl bg-white border border-slate-200 hover:border-[#4F46E5] hover:text-[#4F46E5] disabled:opacity-50 text-xs font-semibold text-[#0B1220] inline-flex items-center justify-center gap-1.5 shrink-0 transition-[border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                        >
+                          {inspectingPlaylist ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <ListVideo className="w-3.5 h-3.5" />
+                          )}
+                          <span>Preview Playlist</span>
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 pt-0.5">
+                        <span>Try example:</span>
+                        {PLAYLIST_SAMPLES.map((s) => (
+                          <button
+                            key={s.url}
+                            type="button"
+                            onClick={() => {
+                              setPlaylistUrl(s.url);
+                              void handleInspectPlaylist(s.url);
+                            }}
+                            className="font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                        <span className="text-slate-300">·</span>
+                        <span>Uses the playlist&apos;s official YouTube thumbnail.</span>
+                      </div>
+                    </div>
+
+                    {inspectedPlaylist && (
+                      <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200/90 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-[#0B1220]">
+                            {inspectedPlaylist.episodeCount} episodes ready ·{" "}
+                            <span className="text-slate-500 font-medium">
+                              ~{inspectedPlaylist.estimatedHours}h total
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setInspectedPlaylist(null)}
+                            className="font-semibold text-slate-500 hover:text-[#0B1220] cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                        <ul className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                          {inspectedPlaylist.entries.map((entry, idx) => (
+                            <li
+                              key={entry.videoId}
+                              className="flex items-center gap-2.5 text-xs text-slate-700 bg-white border border-slate-200/70 rounded-xl px-2.5 py-2"
+                            >
+                              <span className="font-mono-code text-[11px] text-slate-400 w-5 shrink-0">
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <span className="truncate font-medium flex-1">{entry.title}</span>
+                              <span className="text-[11px] text-slate-400 truncate max-w-[140px] shrink-0">
+                                {entry.authorName}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* === MODE 2: LONG LECTURE SPLIT === */}
+                {mode === "long-video" && (
+                  <div className="space-y-5">
+                    {!inspectedLong ? (
+                      <div className="space-y-3">
+                        <label htmlFor="long-url-input" className="block text-sm font-bold text-[#0B1220]">
+                          1. Paste a long-form YouTube lecture to divide into lessons
+                        </label>
+                        <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200 p-1.5 flex flex-col sm:flex-row gap-2 focus-within:bg-white focus-within:border-[#0D9488] focus-within:ring-2 focus-within:ring-teal-500/15 transition-colors">
+                          <input
+                            id="long-url-input"
+                            type="text"
+                            value={longUrl}
+                            onChange={(e) => {
+                              setLongUrl(e.target.value);
+                              if (error) setError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void handleInspectLongVideo();
+                              }
+                            }}
+                            placeholder="https://www.youtube.com/watch?v=..."
+                            aria-label="YouTube long-form lecture URL"
+                            className="flex-1 h-10 px-3 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={inspectingLong || !longUrl.trim()}
+                            data-testid="analyze-long-btn"
+                            onClick={() => void handleInspectLongVideo()}
+                            className="h-10 px-5 rounded-xl bg-[#0B1220] hover:bg-[#0D9488] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                          >
+                            {inspectingLong ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Analyzing chapters...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Scissors className="w-3.5 h-3.5" />
+                                <span>Analyze &amp; Split</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 pt-0.5">
+                          <span>Try example:</span>
+                          {LONG_VIDEO_SAMPLES.map((s) => (
+                            <button
+                              key={s.url}
+                              type="button"
+                              disabled={inspectingLong}
+                              onClick={() => {
+                                setLongUrl(s.url);
+                                void handleInspectLongVideo(s.url);
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-[#0D9488] font-medium transition-colors cursor-pointer"
+                            >
+                              {s.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="rounded-2xl bg-[#F9FAFB] border border-dashed border-slate-200 p-5 text-xs text-slate-600 grid grid-cols-1 sm:grid-cols-3 gap-4 mt-2">
+                          <div className="space-y-1">
+                            <p className="font-bold text-[#0B1220] inline-flex items-center gap-1.5">
+                              <Video className="w-3.5 h-3.5 text-[#0D9488]" />
+                              Real chapter scan
+                            </p>
+                            <p className="leading-relaxed">
+                              Reads YouTube chapters, description timestamps, or spoken topic shifts.
+                            </p>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="font-bold text-[#0B1220] inline-flex items-center gap-1.5">
+                              <Scissors className="w-3.5 h-3.5 text-[#4F46E5]" />
+                              Editable timeline
+                            </p>
+                            <p className="leading-relaxed">
+                              Pick 15m/25m/45m pacing, rename parts, merge intros, or insert custom cuts.
+                            </p>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="font-bold text-[#0B1220] inline-flex items-center gap-1.5">
+                              <Layers className="w-3.5 h-3.5 text-slate-700" />
+                              Official thumbnail
+                            </p>
+                            <p className="leading-relaxed">
+                              Keeps the video&apos;s authentic YouTube thumbnail and creator attribution.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <LongVideoSplitter
+                        video={inspectedLong}
+                        parts={longParts}
+                        groupIntoModules={groupIntoModules}
+                        onPartsChange={setLongParts}
+                        onGroupChange={setGroupIntoModules}
+                        onResetVideo={() => {
+                          setInspectedLong(null);
+                          setLongParts([]);
+                          setCustomTitle("");
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
+
+                {/* === MODE 3: MULTI-CREATOR BATCH (ONLY mode with custom thumbnail!) === */}
+                {mode === "multi-creator" && (
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      <label htmlFor="batch-url-input" className="block text-sm font-bold text-[#0B1220]">
+                        1. Add videos from one or more YouTube creators
+                      </label>
+                      <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200 p-1.5 flex flex-col sm:flex-row gap-2 focus-within:bg-white focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-indigo-500/15 transition-colors">
+                        <input
+                          id="batch-url-input"
+                          type="text"
+                          value={batchInputUrl}
+                          onChange={(e) => {
+                            setBatchInputUrl(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleAddBatchVideo();
+                            }
+                          }}
+                          placeholder="Paste any YouTube video URL to add..."
+                          aria-label="Add YouTube video to batch course"
+                          className="flex-1 h-10 px-3 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={inspectingBatch || !batchInputUrl.trim()}
+                          onClick={() => void handleAddBatchVideo()}
+                          className="h-10 px-4 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                        >
+                          {inspectingBatch ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" />
+                          )}
+                          <span>Add Video</span>
+                        </button>
                       </div>
 
-                      <button
-                        type="submit"
-                        disabled={loading}
-                        className="btn-press h-11 px-6 rounded-xl bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-70 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-                      >
-                        {loading ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                            <span>Building...</span>
-                          </>
-                        ) : (
-                          <>
-                            <VeyskillAiPrismIcon className="w-4 h-4" />
-                            <span>Create Course</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Quick Test Examples */}
-                    <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
-                      <span className="font-semibold text-slate-500">Quick test:</span>
-                      {SAMPLE_IMPORTS.map((item) => (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-0.5">
+                        <span>
+                          Added <strong className="text-[#0B1220]">{batchVideos.length}</strong> of 15 max videos (add at least 2)
+                        </span>
                         <button
-                          key={item.url}
                           type="button"
-                          disabled={loading}
-                          onClick={() => {
-                            setMode(item.mode);
-                            setUrl(item.url);
-                            void handleBuildCourse(
-                              { preventDefault: () => {} } as FormEvent,
-                              item.url,
-                              item.mode
-                            );
-                          }}
-                          className="btn-press px-3 py-1.5 rounded-full bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-slate-700 hover:text-[#4F46E5] font-medium cursor-pointer"
+                          disabled={inspectingBatch}
+                          onClick={() => void handleLoadSampleMix()}
+                          className="font-semibold text-[#4F46E5] hover:underline cursor-pointer"
                         >
-                          {item.label}
+                          Load 3-video sample mix
                         </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="rounded-2xl bg-white border border-slate-200 p-2 shadow-xs flex flex-col sm:flex-row gap-2 focus-within:border-[#4F46E5]">
-                      <input
-                        type="text"
-                        value={batchInputUrl}
-                        onChange={(e) => {
-                          setBatchInputUrl(e.target.value);
-                          if (error) setError(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            void handleAddBatchVideo();
-                          }
-                        }}
-                        placeholder="Paste any YouTube video URL to add to this course..."
-                        aria-label="Add YouTube video to batch course"
-                        className="flex-1 h-10 px-3 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        disabled={inspectingBatch || !batchInputUrl.trim()}
-                        onClick={() => void handleAddBatchVideo()}
-                        className="btn-press h-10 px-4 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                      >
-                        {inspectingBatch ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Plus className="w-3.5 h-3.5" />
-                        )}
-                        <span>Add Video</span>
-                      </button>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-500">
-                        Added <strong>{batchVideos.length}</strong> of 15 max videos (add at least 2)
-                      </span>
-                      <button
-                        type="button"
-                        disabled={inspectingBatch}
-                        onClick={() => void handleLoadSampleMix()}
-                        className="font-semibold text-[#4F46E5] hover:underline cursor-pointer"
-                      >
-                        Load 3-video sample mix
-                      </button>
-                    </div>
-
+                    {/* Batch Queue */}
                     {batchVideos.length > 0 && (
                       <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                         {batchVideos.map((vid, idx) => (
                           <div
                             key={vid.videoId}
-                            className="rounded-xl bg-white border border-slate-200 p-2.5 flex items-center gap-3"
+                            className="rounded-xl bg-[#F9FAFB] border border-slate-200/90 p-2.5 flex items-center gap-3"
                           >
                             <Image
                               src={vid.thumbnailUrl}
                               alt={vid.title}
-                              width={88}
-                              height={50}
+                              width={96}
+                              height={54}
                               unoptimized
-                              className="w-20 aspect-video object-cover rounded-lg bg-slate-100 shrink-0"
+                              className="w-20 aspect-video object-cover rounded-lg bg-slate-200 shrink-0"
                             />
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-bold text-[#0B1220] truncate">
                                 {idx + 1}. {vid.title}
                               </p>
-                              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-                                <span className="truncate font-medium">{vid.authorName}</span>
-                                <span>·</span>
-                                <span>{vid.durationMinutes} min</span>
+                              <div className="flex items-center gap-1.5 text-[11px] text-slate-600 mt-1">
+                                <CreatorAvatar
+                                  name={vid.authorName}
+                                  avatarUrl={vid.authorAvatarUrl}
+                                  sizeClass="h-4 w-4 text-[8px]"
+                                />
+                                <span className="truncate font-semibold">{vid.authorName}</span>
+                                <span className="text-slate-300">·</span>
+                                <span className="text-slate-500 tabular-nums shrink-0">
+                                  {vid.durationMinutes}m
+                                </span>
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
@@ -619,7 +893,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                                 disabled={idx === 0}
                                 onClick={() => moveBatchItem(idx, -1)}
                                 aria-label="Move video up"
-                                className="h-7 w-7 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-35 inline-flex items-center justify-center cursor-pointer"
+                                className="h-7 w-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-30 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <ArrowUp className="w-3.5 h-3.5" />
                               </button>
@@ -628,7 +902,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                                 disabled={idx === batchVideos.length - 1}
                                 onClick={() => moveBatchItem(idx, 1)}
                                 aria-label="Move video down"
-                                className="h-7 w-7 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-35 inline-flex items-center justify-center cursor-pointer"
+                                className="h-7 w-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-30 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <ArrowDown className="w-3.5 h-3.5" />
                               </button>
@@ -640,7 +914,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                                   )
                                 }
                                 aria-label="Remove video"
-                                className="h-7 w-7 rounded-lg border border-slate-200 hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center cursor-pointer"
+                                className="h-7 w-7 rounded-lg bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -649,17 +923,115 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         ))}
                       </div>
                     )}
+
+                    {/* Creators Included Chip Row */}
+                    {uniqueBatchCreators.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-slate-500 font-medium mr-1">Creators credited:</span>
+                        {uniqueBatchCreators.map((name) => (
+                          <span
+                            key={name}
+                            className="px-2.5 py-1 rounded-full bg-indigo-50/80 border border-indigo-200/70 text-[#4F46E5] font-semibold"
+                          >
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* DEDICATED COVER THUMBNAIL PICKER (Batch Mode ONLY) */}
+                    <div
+                      data-testid="batch-thumbnail-picker"
+                      className="rounded-2xl bg-[#F9FAFB] border border-slate-200/90 p-4 space-y-3"
+                    >
+                      <div className="space-y-0.5">
+                        <label htmlFor="create-cover-thumb" className="block text-sm font-bold text-[#0B1220]">
+                          2. Course cover thumbnail (Batch only)
+                        </label>
+                        <p className="text-xs text-slate-500">
+                          Because this course mixes multiple creators, choose one clean cover image
+                          for Explore. Creators&apos; names stay clearly shown below it.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="create-cover-thumb"
+                          type="url"
+                          value={batchCoverUrl.startsWith("data:") ? "" : batchCoverUrl}
+                          onChange={(e) => setBatchCoverUrl(e.target.value)}
+                          placeholder="Paste image URL (https://...) or upload →"
+                          className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs text-[#0B1220] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleThumbnailUpload}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0B1220] inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-[0.97]"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5 text-[#4F46E5]" />
+                          <span>Upload 16:9</span>
+                        </button>
+                      </div>
+
+                      {batchVideos.length > 0 && (
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-medium text-slate-500">
+                            Or pick a frame from your added videos:
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {batchVideos.slice(0, 6).map((v) => {
+                              const thumb = `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`;
+                              const active = batchCoverUrl === thumb || batchCoverUrl === v.thumbnailUrl;
+                              return (
+                                <button
+                                  key={v.videoId}
+                                  type="button"
+                                  onClick={() => setBatchCoverUrl(thumb)}
+                                  title={`Use frame from ${v.authorName}`}
+                                  className={`rounded-lg overflow-hidden border-2 transition-[border-color,opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.96] cursor-pointer ${
+                                    active
+                                      ? "border-[#4F46E5] opacity-100 ring-2 ring-indigo-500/20"
+                                      : "border-transparent opacity-75 hover:opacity-100"
+                                  }`}
+                                >
+                                  <Image
+                                    src={thumb}
+                                    alt={v.authorName}
+                                    width={96}
+                                    height={54}
+                                    unoptimized
+                                    className="w-20 aspect-video object-cover"
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
-                {/* Title, Topic & Cover Thumbnail Picker */}
-                <div className="pt-4 border-t border-slate-200/80 space-y-4">
+                {/* Shared Title + Topic + Level + Submit Bar */}
+                <div className="pt-5 border-t border-slate-100 space-y-4">
                   <div>
                     <label
                       htmlFor="create-course-title"
                       className="block text-xs font-semibold text-slate-700 mb-1.5"
                     >
-                      Course Title {mode === "multi-creator" ? "(Recommended)" : "(Optional override)"}
+                      Course Title{" "}
+                      <span className="font-normal text-slate-400">
+                        {mode === "multi-creator"
+                          ? "(recommended for Explore)"
+                          : "(optional — defaults to YouTube title)"}
+                      </span>
                     </label>
                     <input
                       id="create-course-title"
@@ -668,137 +1040,82 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                       onChange={(e) => setCustomTitle(e.target.value)}
                       placeholder={
                         mode === "multi-creator"
-                          ? "e.g., Full-Stack React + Cloud Crash Course"
-                          : "Leave blank to keep YouTube title"
+                          ? "e.g., Neural Networks & Transformers Masterclass"
+                          : mode === "playlist"
+                          ? inspectedPlaylist?.title || "Leave blank to keep original YouTube title"
+                          : inspectedLong?.title || "Leave blank to keep original YouTube title"
                       }
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0B1220] focus:outline-none focus:border-[#4F46E5]"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0B1220] focus:outline-none focus:border-[#4F46E5]"
                     />
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="create-cover-thumb"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Cover Thumbnail URL or Upload Image
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id="create-cover-thumb"
-                        type="url"
-                        value={coverThumbnailUrl.startsWith("data:") ? "" : coverThumbnailUrl}
-                        onChange={(e) => setCoverThumbnailUrl(e.target.value)}
-                        placeholder="https://... or choose image →"
-                        className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs text-[#0B1220] focus:outline-none focus:border-[#4F46E5]"
-                      />
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleThumbnailUpload}
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0B1220] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value as CategoryId | "")}
+                        aria-label="Course topic"
+                        className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
                       >
-                        <ImagePlus className="w-3.5 h-3.5 text-[#4F46E5]" />
-                        <span>Upload</span>
-                      </button>
+                        <option value="">Topic: Auto-Detect</option>
+                        <option value="ai-ml">AI &amp; Deep Learning</option>
+                        <option value="computer-science">Computer Science</option>
+                        <option value="software-dev">Software Engineering</option>
+                        <option value="devops-cloud">Cloud &amp; DevOps</option>
+                        <option value="data-science">Data &amp; SQL</option>
+                        <option value="design-ux">UI/UX &amp; Design</option>
+                      </select>
+
+                      <select
+                        value={level}
+                        onChange={(e) => setLevel(e.target.value as DifficultyLevel)}
+                        aria-label="Difficulty level"
+                        className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
+                      >
+                        <option value="Beginner">Beginner</option>
+                        <option value="Intermediate">Intermediate</option>
+                        <option value="Advanced">Advanced</option>
+                      </select>
                     </div>
-                  </div>
-                </div>
 
-                {/* Auto-Picked Video Frames from Added / Detected Videos */}
-                {suggestedThumbnails.length > 0 && (
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      Pick a thumbnail from included videos:
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {suggestedThumbnails.slice(0, 5).map((item) => (
-                        <button
-                          key={item.url}
-                          type="button"
-                          onClick={() => setCoverThumbnailUrl(item.url)}
-                          className={`rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
-                            coverThumbnailUrl === item.url
-                              ? "border-[#4F46E5] ring-2 ring-indigo-500/20"
-                              : "border-slate-200 opacity-80 hover:opacity-100"
-                          }`}
-                        >
-                          <Image
-                            src={item.url}
-                            alt={item.label}
-                            width={96}
-                            height={54}
-                            unoptimized
-                            className="w-20 aspect-video object-cover"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Topic + Level + Multi-Creator Submit */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as CategoryId | "")}
-                      aria-label="Course topic"
-                      className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
-                    >
-                      <option value="">Topic: Auto-Detect</option>
-                      <option value="ai-ml">AI &amp; Deep Learning</option>
-                      <option value="computer-science">Computer Science</option>
-                      <option value="software-dev">Software Engineering</option>
-                      <option value="devops-cloud">Cloud &amp; DevOps</option>
-                      <option value="data-science">Data &amp; SQL</option>
-                      <option value="design-ux">UI/UX &amp; Design</option>
-                    </select>
-
-                    <select
-                      value={level}
-                      onChange={(e) => setLevel(e.target.value as DifficultyLevel)}
-                      aria-label="Difficulty level"
-                      className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
-                    >
-                      <option value="Beginner">Beginner</option>
-                      <option value="Intermediate">Intermediate</option>
-                      <option value="Advanced">Advanced</option>
-                    </select>
-                  </div>
-
-                  {mode === "multi-creator" && (
                     <button
                       type="submit"
-                      disabled={loading || batchVideos.length < 2}
-                      data-testid="build-multi-creator-btn"
-                      className="btn-press h-10 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                      disabled={!canSubmit}
+                      data-testid={
+                        mode === "multi-creator"
+                          ? "build-multi-creator-btn"
+                          : mode === "long-video"
+                          ? "build-long-video-btn"
+                          : "build-playlist-btn"
+                      }
+                      className="btn-press h-10 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                     >
                       {loading ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                           <span>Building Course...</span>
                         </>
                       ) : (
                         <>
-                          <VeyskillAiPrismIcon className="w-4 h-4" />
-                          <span>Publish Multi-Creator Course</span>
+                          <span>
+                            {mode === "multi-creator"
+                              ? "Publish Batch Course"
+                              : mode === "long-video"
+                              ? "Create Structured Course"
+                              : "Create Course"}
+                          </span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
                         </>
                       )}
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 {loading && (
                   <div
                     role="status"
                     aria-live="polite"
-                    className="rounded-2xl bg-white border border-indigo-200 p-4 space-y-2.5"
+                    className="rounded-2xl bg-[#F9FAFB] border border-indigo-200 p-4 space-y-2.5"
                   >
                     <div className="flex items-center justify-between text-xs font-semibold text-[#4F46E5]">
                       <span className="inline-flex items-center gap-2">
@@ -809,9 +1126,9 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         {Math.round(((buildStepIdx + 1) / 3) * 100)}%
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-[#4F46E5] to-[#0EA597] transition-all duration-500"
+                        className="h-full bg-gradient-to-r from-[#4F46E5] to-[#0D9488] transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
                         style={{ width: `${Math.round(((buildStepIdx + 1) / 3) * 100)}%` }}
                       />
                     </div>
@@ -829,58 +1146,100 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
               </form>
             </section>
 
-            {/* RIGHT: LIVE CLEAN EXPLORE CARD PREVIEW */}
-            <aside className="lg:col-span-4 space-y-4">
+            {/* RIGHT: STICKY CLEAN EXPLORE CARD PREVIEW */}
+            <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
               <div className="rounded-3xl bg-[#F9FAFB] border border-slate-200/90 p-5 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#0B1220]">Card Preview</span>
-                  <span className="text-[11px] font-medium text-slate-500">Shown on Explore</span>
+                  <span className="text-xs font-bold text-[#0B1220]">Explore Card Preview</span>
+                  <span className="text-[11px] font-medium text-slate-500">Zero overlays</span>
                 </div>
 
-                {/* Live Mirror of Pure Zero-Overlay CourseCard */}
-                <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-2xs">
-                  <div className="relative aspect-video w-full bg-slate-100 overflow-hidden">
-                    <Image
-                      src={effectivePreviewThumb}
-                      alt={previewTitle}
-                      width={480}
-                      height={270}
-                      unoptimized
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-2 min-w-0">
-                        <span className="h-5 w-5 rounded-full bg-indigo-50 text-[#4F46E5] text-[9px] font-bold flex items-center justify-center shrink-0">
-                          YT
-                        </span>
-                        <span className="truncate font-medium">{previewCreatorLabel}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-slate-500 shrink-0 tabular-nums">
-                        <Clock className="w-3.5 h-3.5 text-slate-400" />
-                        {previewHours}h
-                      </span>
+                {previewCard ? (
+                  <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-2xs">
+                    <div className="relative aspect-video w-full bg-slate-100 overflow-hidden">
+                      <Image
+                        src={previewCard.thumbnailUrl}
+                        alt={previewCard.title}
+                        width={480}
+                        height={270}
+                        unoptimized
+                        className="w-full h-full object-cover"
+                      />
                     </div>
-                    <h3 className="font-display font-bold text-sm leading-snug text-[#0B1220] line-clamp-2">
-                      {previewTitle}
-                    </h3>
+                    <div className="p-4 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <CreatorAvatar
+                            name={previewCard.creatorLabel}
+                            avatarUrl={previewCard.avatarUrl}
+                            sizeClass="h-5 w-5 text-[9px]"
+                          />
+                          <span
+                            className="truncate font-medium"
+                            title={previewCard.creatorLabel}
+                          >
+                            {previewCard.creatorLabel}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-slate-500 shrink-0 tabular-nums">
+                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                          {previewCard.hours}h
+                        </span>
+                      </div>
+                      <h3 className="font-display font-bold text-sm leading-snug text-[#0B1220] line-clamp-2">
+                        {previewCard.title}
+                      </h3>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="rounded-2xl bg-white border border-dashed border-slate-300 overflow-hidden">
+                    <div className="aspect-video w-full bg-slate-100/80 flex items-center justify-center p-4 text-center">
+                      <p className="text-xs font-medium text-slate-400 max-w-[200px]">
+                        {mode === "multi-creator"
+                          ? "Add 2+ videos to preview your cover and creator names"
+                          : mode === "long-video"
+                          ? "Analyze a lecture to see its thumbnail and split chapters"
+                          : "Preview a playlist to see its official YouTube card"}
+                      </p>
+                    </div>
+                    <div className="p-4 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <div className="h-3 w-28 rounded-full bg-slate-100" />
+                        <div className="h-3 w-8 rounded-full bg-slate-100" />
+                      </div>
+                      <div className="h-4 w-4/5 rounded-full bg-slate-100" />
+                    </div>
+                  </div>
+                )}
 
-                <p className="text-xs text-[#526071] leading-relaxed">
-                  Cover thumbnails stay clean with zero overlaid badges. Every participating YouTuber
-                  keeps direct credit and official video views inside the player.
-                </p>
+                {previewCard && (
+                  <p className="text-[11px] font-semibold text-slate-600">
+                    {previewCard.badge}
+                  </p>
+                )}
+
+                <ul className="space-y-2 pt-2 border-t border-slate-200/80 text-xs text-[#526071]">
+                  {[
+                    "Official privacy-enhanced YouTube embed",
+                    "Auto-advance countdown & transcript AI Q&A",
+                    "Original creator views and credit preserved",
+                  ].map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-[#0D9488] shrink-0 mt-0.5" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </aside>
           </div>
 
-          {/* Live Generated Course Launch Preview */}
+          {/* Generated Course Launch Card */}
           {createdCourse && (
             <section
               aria-label="Generated structured course preview"
-              className="animate-fade-up rounded-3xl bg-white border-2 border-[#0D9488]/40 p-6 sm:p-8 shadow-sm space-y-6"
+              data-testid="created-course-banner"
+              className="animate-fade-up rounded-3xl bg-white border border-[#0D9488]/40 p-6 sm:p-8 shadow-sm space-y-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0D9488]">
@@ -891,7 +1250,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                       : importMeta?.importType === "playlist"
                       ? `Playlist Imported: ${importMeta.episodeCount} Episodes Across ${importMeta.moduleCount} Modules`
                       : importMeta?.importType === "long-video-playlist"
-                      ? `Long Lecture Split: ${importMeta.episodeCount} Study Parts`
+                      ? `Long Lecture Split: ${importMeta.episodeCount} Structured Lessons`
                       : "Course Ready"}
                   </span>
                 </div>
@@ -921,13 +1280,14 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-[#0D9488] inline-flex items-center gap-1">
                       <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                      {getAllLessonsCount(createdCourse)} Parts
+                      {getAllLessonsCount(createdCourse)} Lessons
                     </span>
                   </div>
 
                   <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0B1220]">
                     {createdCourse.title}
                   </h2>
+
                   <div className="flex items-center gap-2.5 text-sm text-[#526071]">
                     {createdCreator && (
                       <CreatorAvatar
@@ -935,24 +1295,35 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         avatarUrl={createdCreator.avatarUrl}
                         initials={createdCreator.initials}
                         accentColor={createdCreator.accentColor}
-                        sizeClass="h-7 w-7 text-[10px]"
+                        sizeClass="h-6 w-6 text-[10px]"
                       />
                     )}
-                    <p>
-                      <strong className="text-[#0B1220]">{createdCourse.instructor}</strong> ·{" "}
-                      {createdCourse.durationHours}h
+                    <p className="truncate">
+                      <strong className="text-[#0B1220]">
+                        {createdCourse.creatorNames?.length
+                          ? createdCourse.creatorNames.join(", ")
+                          : createdCourse.instructor}
+                      </strong>{" "}
+                      · {createdCourse.durationHours}h
                     </p>
                   </div>
 
-                  <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200/80 p-3.5 space-y-2 max-h-44 overflow-y-auto">
+                  <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200/80 p-3.5 space-y-2 max-h-48 overflow-y-auto">
                     {createdCourse.modules.map((mod) => (
                       <div key={mod.id} className="text-xs">
                         <p className="font-bold text-[#0B1220]">{mod.title}</p>
                         <ul className="mt-1 space-y-1 text-slate-600 pl-2">
                           {mod.lessons.map((l) => (
-                            <li key={l.id} className="truncate">
-                              • {l.title} ({l.durationMinutes} min
-                              {l.authorName ? ` · ${l.authorName}` : ""})
+                            <li key={l.id} className="flex items-center justify-between gap-2">
+                              <span className="truncate">
+                                {l.title}
+                                {l.authorName ? ` · ${l.authorName}` : ""}
+                              </span>
+                              <span className="font-mono-code text-[11px] text-slate-400 shrink-0">
+                                {typeof l.startSeconds === "number" && typeof l.endSeconds === "number"
+                                  ? `${formatSecondsCompact(l.startSeconds)}–${formatSecondsCompact(l.endSeconds)}`
+                                  : formatDurationBadge(l.durationMinutes * 60)}
+                              </span>
                             </li>
                           ))}
                         </ul>
@@ -987,27 +1358,30 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
               <h2 className="font-display font-bold text-lg text-[#0B1220]">
                 Your Created Courses ({savedCustomCourses.length})
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {savedCustomCourses.map((c) => (
                   <Link
                     key={c.slug}
                     href={`/learn/${c.slug}`}
-                    className="card-lift rounded-2xl bg-[#F9FAFB] hover:bg-white border border-slate-200 p-4 flex items-center gap-4 hover:border-[#4F46E5]/40"
+                    className="card-lift rounded-2xl bg-white border border-slate-200/90 hover:border-[#4F46E5]/45 overflow-hidden flex flex-col"
                   >
-                    <Image
-                      src={c.thumbnailUrl}
-                      alt={c.title}
-                      width={112}
-                      height={63}
-                      unoptimized
-                      className="w-24 aspect-video object-cover rounded-lg bg-slate-100 shrink-0"
-                    />
-                    <div className="min-w-0">
+                    <div className="aspect-video w-full bg-slate-100 overflow-hidden">
+                      <Image
+                        src={c.thumbnailUrl}
+                        alt={c.title}
+                        width={400}
+                        height={225}
+                        unoptimized
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="p-3.5 space-y-1">
+                      <p className="text-[11px] font-medium text-slate-500 truncate">
+                        {c.creatorNames?.length ? c.creatorNames.join(", ") : c.instructor} ·{" "}
+                        {getAllLessonsCount(c)} lessons · {c.durationHours}h
+                      </p>
                       <p className="font-display font-bold text-sm text-[#0B1220] line-clamp-2">
                         {c.title}
-                      </p>
-                      <p className="text-xs text-slate-500 truncate mt-0.5">
-                        {c.instructor} · {getAllLessonsCount(c)} parts · {c.durationHours}h
                       </p>
                     </div>
                   </Link>

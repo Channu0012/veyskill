@@ -68,6 +68,7 @@ export interface Course {
   category: CategoryId;
   categoryLabel: string;
   instructor: string;
+  creatorNames?: string[];
   creatorHandle: string;
   creatorAvatarUrl?: string;
   partnerBadge: string;

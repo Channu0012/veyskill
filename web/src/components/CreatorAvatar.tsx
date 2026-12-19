@@ -5,19 +5,29 @@ import { useState } from "react";
 interface CreatorAvatarProps {
   name: string;
   avatarUrl?: string;
-  initials: string;
-  accentColor: string;
+  initials?: string;
+  accentColor?: string;
   sizeClass?: string;
+}
+
+function deriveInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/[\s,&+/]+/)
+    .filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return name.trim().slice(0, 2).toUpperCase() || "YT";
 }
 
 export function CreatorAvatar({
   name,
   avatarUrl,
   initials,
-  accentColor,
+  accentColor = "#4F46E5",
   sizeClass = "h-11 w-11",
 }: CreatorAvatarProps) {
   const [failed, setFailed] = useState(false);
+  const resolvedInitials = initials ?? deriveInitials(name);
 
   if (avatarUrl && !failed) {
     return (
@@ -41,7 +51,7 @@ export function CreatorAvatar({
       style={{ backgroundColor: accentColor }}
       aria-label={name}
     >
-      {initials}
+      {resolvedInitials}
     </span>
   );
 }
