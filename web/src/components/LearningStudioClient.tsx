@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   Compass,
   FileText,
-  Lock,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -58,6 +57,16 @@ type StageMode =
   | { kind: "assessment"; moduleIndex: number }
   | { kind: "certificate" };
 
+function subscribeDesktopLg(cb: () => void) {
+  const mq = window.matchMedia("(min-width: 1024px)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function getIsDesktopLgSnapshot() {
+  return window.matchMedia("(min-width: 1024px)").matches;
+}
+
 function parseTimeLabelToSeconds(label: string): number {
   const parts = label
     .trim()
@@ -88,6 +97,11 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [aiOpen, setAiOpen] = useState<boolean>(false);
+  const isDesktopLg = useSyncExternalStore(
+    subscribeDesktopLg,
+    getIsDesktopLgSnapshot,
+    () => true
+  );
 
   const { user } = useVeyskillAuth();
   const [learnerNameOverride, setLearnerNameOverride] = useState<string | null>(null);
@@ -344,10 +358,13 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
 
           <button
             type="button"
-            onClick={() => setAiOpen(true)}
+            onClick={() => setAiOpen((v) => !v)}
             data-testid="open-ai-companion-btn"
-            className={`h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
-              darkMode
+            aria-pressed={aiOpen}
+            className={`h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+              aiOpen
+                ? "bg-[#4F46E5] border-[#4F46E5] text-white"
+                : darkMode
                 ? "border-slate-700 bg-slate-900 text-slate-200 hover:border-indigo-400"
                 : "border-slate-200 bg-white text-[#0B1220] hover:border-[#4F46E5] hover:text-[#4F46E5]"
             }`}
@@ -405,16 +422,39 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 const st = moduleStatuses[mIdx];
                 const isAssessmentActive =
                   stageMode.kind === "assessment" && stageMode.moduleIndex === mIdx;
+                const modPct =
+                  st.totalLessons > 0
+                    ? Math.round((st.completedLessons / st.totalLessons) * 100)
+                    : 0;
+                const showQuizCard = st.allLessonsDone || st.passed;
 
                 return (
-                  <div key={mod.id} className="space-y-1.5">
-                    <div className="px-2 flex items-center justify-between gap-2">
-                      <p className={`text-[11px] font-bold uppercase tracking-wider truncate ${mutedText}`}>
-                        Module {mIdx + 1}
-                      </p>
-                      <span className={`text-[10px] font-semibold tabular-nums ${mutedText}`}>
-                        {st.completedLessons}/{st.totalLessons}
-                      </span>
+                  <div key={mod.id} className="space-y-2">
+                    <div className="px-2 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={`text-[11px] font-bold uppercase tracking-wider truncate ${mutedText}`}>
+                          Module {mIdx + 1}
+                        </p>
+                        <span
+                          className={`text-[10px] font-bold tabular-nums px-2 py-0.5 rounded-full transition-colors duration-300 ${
+                            st.allLessonsDone
+                              ? "bg-emerald-50 text-emerald-700"
+                              : darkMode
+                              ? "bg-slate-800 text-slate-400"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {st.allLessonsDone ? "Done" : `${st.completedLessons}/${st.totalLessons}`}
+                        </span>
+                      </div>
+                      <div className={`h-1 w-full rounded-full overflow-hidden ${darkMode ? "bg-slate-800" : "bg-slate-100"}`}>
+                        <div
+                          className={`h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                            st.allLessonsDone ? "bg-emerald-500" : "bg-[#4F46E5]"
+                          }`}
+                          style={{ width: `${modPct}%` }}
+                        />
+                      </div>
                     </div>
 
                     <div className="space-y-1">
@@ -438,7 +478,8 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                           >
                             {done ? (
                               <CheckCircle2
-                                className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                key={`${lesson.id}-done`}
+                                className={`animate-check-pop w-4 h-4 mt-0.5 shrink-0 ${
                                   active ? "text-emerald-300" : "text-emerald-600"
                                 }`}
                                 aria-hidden="true"
@@ -463,52 +504,46 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                         );
                       })}
 
-                      {/* ONE CLEAN MODULE ASSESSMENT ITEM AT END OF EACH MODULE */}
-                      <button
-                        type="button"
-                        data-testid={`sidebar-assessment-${mIdx}`}
-                        onClick={() =>
-                          setStageMode({ kind: "assessment", moduleIndex: mIdx })
-                        }
-                        className={`w-full text-left px-2.5 py-2.5 rounded-xl border text-xs transition-[background-color,border-color,color] duration-150 cursor-pointer flex items-center justify-between gap-2 mt-1 ${
-                          isAssessmentActive
-                            ? "bg-[#4F46E5] border-[#4F46E5] text-white shadow-xs"
-                            : st.passed
-                            ? darkMode
-                              ? "bg-emerald-950/30 border-emerald-500/30 text-emerald-200 hover:border-emerald-400"
-                              : "bg-emerald-50/70 border-emerald-200/80 text-emerald-900 hover:border-emerald-400"
-                            : st.allLessonsDone
-                            ? darkMode
-                              ? "bg-indigo-950/30 border-indigo-500/40 text-indigo-200 hover:border-indigo-400"
-                              : "bg-indigo-50/70 border-indigo-200/90 text-[#3730A3] hover:border-[#4F46E5]"
-                            : darkMode
-                            ? "bg-slate-800/40 border-slate-800 text-slate-400 hover:border-slate-700"
-                            : "bg-[#F8FAFC] border-slate-200/80 text-slate-500 hover:border-slate-300"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          {st.passed ? (
-                            <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          ) : st.allLessonsDone ? (
-                            <ClipboardCheck className="w-4 h-4 shrink-0" />
-                          ) : (
-                            <Lock className="w-3.5 h-3.5 shrink-0" />
-                          )}
-                          <div className="min-w-0">
-                            <p className="font-bold truncate">
-                              Module {mIdx + 1} Assessment
-                            </p>
-                            <p className="text-[10px] opacity-80">
-                              {st.passed
-                                ? `Passed · ${st.bestScore}%`
-                                : st.allLessonsDone
-                                ? `${st.questionCount} questions · Ready`
-                                : `${st.questionCount} questions · Locked`}
-                            </p>
+                      {/* REVEAL QUIZ ONLY ONCE ALL VIDEOS IN THIS MODULE ARE COMPLETED */}
+                      {showQuizCard && (
+                        <button
+                          type="button"
+                          data-testid={`sidebar-assessment-${mIdx}`}
+                          onClick={() =>
+                            setStageMode({ kind: "assessment", moduleIndex: mIdx })
+                          }
+                          className={`animate-fade-up w-full text-left px-3 py-2.5 rounded-xl border text-xs transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 mt-1.5 ${
+                            isAssessmentActive
+                              ? "bg-[#4F46E5] border-[#4F46E5] text-white shadow-[0_8px_18px_-8px_rgba(79,70,229,0.65)]"
+                              : st.passed
+                              ? darkMode
+                                ? "bg-emerald-950/30 border-emerald-500/30 text-emerald-200 hover:border-emerald-400"
+                                : "bg-emerald-50/80 border-emerald-200 text-emerald-900 hover:border-emerald-400"
+                              : darkMode
+                              ? "bg-indigo-950/40 border-indigo-500/40 text-indigo-100 hover:border-indigo-400"
+                              : "bg-gradient-to-r from-indigo-50 to-teal-50/60 border-indigo-200 text-[#3730A3] hover:border-[#4F46E5]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {st.passed ? (
+                              <CheckCircle2 className="animate-check-pop w-4 h-4 shrink-0" />
+                            ) : (
+                              <ClipboardCheck className="w-4 h-4 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-bold truncate">
+                                Module {mIdx + 1} Quiz
+                              </p>
+                              <p className="text-[10px] opacity-85">
+                                {st.passed
+                                  ? `Passed · ${st.bestScore}%`
+                                  : `Unlocked · ${st.questionCount} questions`}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                      </button>
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -779,7 +814,20 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 setLearnerName(name);
               }}
               onGraded={(scorePercent) => {
-                recordModuleAssessmentScore(course.slug, openModule, scorePercent);
+                const updatedProgress = recordModuleAssessmentScore(
+                  course.slug,
+                  openModule,
+                  scorePercent
+                );
+                if (
+                  scorePercent >= 70 &&
+                  computeCourseCompletion(course, updatedProgress).eligibleForCertificate
+                ) {
+                  // Automatically open Certificate Claim Stage after brief moment to see passing score ring
+                  setTimeout(() => {
+                    setStageMode({ kind: "certificate" });
+                  }, 1400);
+                }
               }}
               onBackToLesson={(lessonId, timeLabel) => {
                 const targetId = lessonId ?? openModule.lessons[0]?.id;
@@ -828,29 +876,54 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
             />
           )}
         </main>
+
+        {/* Desktop Side-by-Side Docked AI Companion (zero video dimming or blocking!) */}
+        {aiOpen && isDesktopLg && (
+          <div className="order-3 w-[340px] xl:w-[370px] shrink-0 sticky top-20 h-[calc(100vh-100px)] animate-fade-up">
+            <AskVeyskillDrawer
+              key={`${course.slug}:${activeLesson.id}`}
+              mode="panel"
+              isOpen={true}
+              onClose={() => setAiOpen(false)}
+              darkSurface={darkMode}
+              courseTitle={course.title}
+              lessonTitle={activeLesson.title}
+              lessonSummary={activeLesson.summary}
+              youtubeId={activeLesson.youtubeId}
+              startSeconds={activeLesson.startSeconds}
+              endSeconds={activeLesson.endSeconds}
+              chapters={activeLesson.chapters}
+              quiz={activeLesson.quiz}
+              transcriptSegments={activeLesson.transcriptSegments}
+              onJumpToTimeLabel={(label) => jumpToSeconds(parseTimeLabelToSeconds(label))}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Optional Slide-Over AI Companion (Closed by default — zero screen clutter!) */}
-      <AskVeyskillDrawer
-        key={`${course.slug}:${activeLesson.id}`}
-        mode="drawer"
-        isOpen={aiOpen}
-        onClose={() => setAiOpen(false)}
-        darkSurface={darkMode}
-        courseTitle={course.title}
-        lessonTitle={activeLesson.title}
-        lessonSummary={activeLesson.summary}
-        youtubeId={activeLesson.youtubeId}
-        startSeconds={activeLesson.startSeconds}
-        endSeconds={activeLesson.endSeconds}
-        chapters={activeLesson.chapters}
-        quiz={activeLesson.quiz}
-        transcriptSegments={activeLesson.transcriptSegments}
-        onJumpToTimeLabel={(label) => {
-          jumpToSeconds(parseTimeLabelToSeconds(label));
-          setAiOpen(false);
-        }}
-      />
+      {/* Mobile / Tablet Responsive Bottom Sheet AI Companion */}
+      {aiOpen && !isDesktopLg && (
+        <AskVeyskillDrawer
+          key={`${course.slug}:${activeLesson.id}`}
+          mode="drawer"
+          isOpen={true}
+          onClose={() => setAiOpen(false)}
+          darkSurface={darkMode}
+          courseTitle={course.title}
+          lessonTitle={activeLesson.title}
+          lessonSummary={activeLesson.summary}
+          youtubeId={activeLesson.youtubeId}
+          startSeconds={activeLesson.startSeconds}
+          endSeconds={activeLesson.endSeconds}
+          chapters={activeLesson.chapters}
+          quiz={activeLesson.quiz}
+          transcriptSegments={activeLesson.transcriptSegments}
+          onJumpToTimeLabel={(label) => {
+            jumpToSeconds(parseTimeLabelToSeconds(label));
+            setAiOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -310,8 +310,8 @@ export function AskVeyskillDrawer({
       aria-label="Veyskill AI Study Tutor"
       className={
         mode === "drawer"
-          ? `fixed inset-y-0 right-0 z-50 w-full max-w-[420px] border-l shadow-[0_24px_80px_-20px_rgba(11,18,32,0.28)] flex flex-col ${surfaceBg}`
-          : `flex flex-col h-full border rounded-2xl overflow-hidden ${surfaceBg}`
+          ? `fixed inset-x-0 bottom-0 sm:inset-x-auto sm:top-0 sm:right-0 z-50 w-full sm:max-w-[400px] h-[60vh] sm:h-full rounded-t-3xl sm:rounded-none border-t sm:border-t-0 sm:border-l shadow-[0_-12px_48px_-12px_rgba(11,18,32,0.28)] sm:shadow-[0_24px_80px_-20px_rgba(11,18,32,0.28)] flex flex-col ${surfaceBg}`
+          : `flex flex-col h-full border rounded-2xl overflow-hidden shadow-[0_14px_36px_-24px_rgba(11,18,32,0.16)] ${surfaceBg}`
       }
     >
       {/* Clean Minimal Header */}
@@ -350,7 +350,7 @@ export function AskVeyskillDrawer({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
           )}
-          {mode === "drawer" && onClose && (
+          {onClose && (
             <button
               type="button"
               onClick={onClose}

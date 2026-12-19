@@ -10,7 +10,6 @@ import {
   Loader2,
   Play,
   RotateCcw,
-  Volume2,
   X,
 } from "lucide-react";
 import type { Lesson } from "@/lib/types";
@@ -21,6 +20,7 @@ interface YTPlayerInstance {
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   mute: () => void;
   unMute: () => void;
+  setVolume?: (volume: number) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
@@ -108,7 +108,6 @@ export function VeyskillYouTubePlayer({
 
   const [streamPhase, setStreamPhase] = useState<StreamPhase>("connecting");
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [mutedNotice, setMutedNotice] = useState(false);
   const [pausedOverlay, setPausedOverlay] = useState(false);
   const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
   const [finishedFinal, setFinishedFinal] = useState(false);
@@ -139,7 +138,6 @@ export function VeyskillYouTubePlayer({
       setStreamPhase("connecting");
       setCountdownSeconds(null);
       setFinishedFinal(false);
-      setMutedNotice(false);
       setPausedOverlay(false);
     }, 0);
 
@@ -216,6 +214,8 @@ export function VeyskillYouTubePlayer({
             setStreamPhase("buffering");
             try {
               if (startSec > 0) ev.target.seekTo(startSec, true);
+              ev.target.unMute();
+              ev.target.setVolume?.(100);
               ev.target.playVideo();
             } catch {}
 
@@ -225,15 +225,9 @@ export function VeyskillYouTubePlayer({
                 const state = ev.target.getPlayerState();
                 if (state === 1) {
                   hasPlayedRef.current = true;
-                  setStreamPhase("ready");
-                  startProgressMonitor(ev.target);
-                } else {
-                  ev.target.mute();
-                  ev.target.playVideo();
-                  setMutedNotice(true);
-                  setStreamPhase("ready");
-                  startProgressMonitor(ev.target);
                 }
+                setStreamPhase("ready");
+                startProgressMonitor(ev.target);
               } catch {
                 setStreamPhase("ready");
               }
@@ -310,17 +304,10 @@ export function VeyskillYouTubePlayer({
     return () => clearTimeout(tick);
   }, [countdownSeconds]);
 
-  const handleUnmute = () => {
-    try {
-      playerRef.current?.unMute();
-      playerRef.current?.playVideo();
-    } catch {}
-    setMutedNotice(false);
-  };
-
   const handleResume = () => {
     setPausedOverlay(false);
     try {
+      playerRef.current?.unMute();
       playerRef.current?.playVideo();
     } catch {}
   };
@@ -454,22 +441,6 @@ export function VeyskillYouTubePlayer({
               </div>
             </div>
           </div>
-        )}
-
-      {/* Muted Auto-Start Unmute Pill */}
-      {streamPhase === "ready" &&
-        mutedNotice &&
-        !pausedOverlay &&
-        countdownSeconds === null &&
-        !finishedFinal && (
-          <button
-            type="button"
-            onClick={handleUnmute}
-            className="btn-press absolute top-3.5 right-3.5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0B1220]/90 hover:bg-[#4F46E5] backdrop-blur-md text-white text-xs font-semibold shadow-lg border border-white/15 cursor-pointer"
-          >
-            <Volume2 className="w-4 h-4" aria-hidden="true" />
-            <span>Tap for audio</span>
-          </button>
         )}
 
       {/* End-of-Video Blur + 3s Auto-Advance Overlay (Next Lesson / Module Assessment / Certificate) */}
