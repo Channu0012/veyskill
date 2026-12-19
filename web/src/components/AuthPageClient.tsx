@@ -68,7 +68,7 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
 
   const strength = useMemo(() => computePasswordStrength(password), [password]);
   const previewLearnerName =
-    displayName.trim() || user?.displayName || (email.includes("@") ? email.split("@")[0] : "Jordan Chen");
+    displayName.trim() || user?.displayName || (email.includes("@") ? email.split("@")[0] : "Your Name");
 
   const handleGoogleContinue = () => {
     setErrorMsg(null);

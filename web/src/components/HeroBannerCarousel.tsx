@@ -286,24 +286,28 @@ export function HeroBannerCarousel() {
                     aria-selected={active}
                     aria-label={`Show banner ${idx + 1}: ${s.eyebrow}`}
                     onClick={() => setActiveIndex(idx)}
-                    className={`relative h-2.5 rounded-full transition-all duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#067647] ${
-                      active
-                        ? "w-10 bg-slate-200 overflow-hidden"
-                        : "w-2.5 bg-slate-300 hover:bg-[#067647]/60"
-                    }`}
+                    className="group/dot h-8 px-1 inline-flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#067647] rounded-full"
                   >
-                    {active && (
-                      <span
-                        key={`${s.id}-${effectivePaused ? "paused" : "auto"}`}
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-r from-[#067647] via-[#0D9488] to-[#4F46E5] rounded-full origin-left"
-                        style={{
-                          animation: effectivePaused
-                            ? "none"
-                            : `progressFill ${SLIDE_DURATION_MS}ms linear forwards`,
-                        }}
-                      />
-                    )}
+                    <span
+                      className={`relative block h-2.5 rounded-full transition-all duration-300 ${
+                        active
+                          ? "w-10 bg-slate-200 overflow-hidden"
+                          : "w-2.5 bg-slate-300 group-hover/dot:bg-[#067647]/60"
+                      }`}
+                    >
+                      {active && (
+                        <span
+                          key={`${s.id}-${effectivePaused ? "paused" : "auto"}`}
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-r from-[#067647] via-[#0D9488] to-[#4F46E5] rounded-full origin-left"
+                          style={{
+                            animation: effectivePaused
+                              ? "none"
+                              : `progressFill ${SLIDE_DURATION_MS}ms linear forwards`,
+                          }}
+                        />
+                      )}
+                    </span>
                   </button>
                 );
               })}

@@ -290,7 +290,7 @@ export default function BusinessMonetizationPage() {
                 Zero Video Production Overhead
               </span>
               <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
-                Four-Layer Monetization Architecture
+                How Veyskill Sustains Creators &amp; Teams
               </h2>
               <p className="text-sm text-[#526071]">
                 Legacy marketplaces burn 40–60% of revenue filming proprietary courses and buying ads.

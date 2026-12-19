@@ -244,14 +244,14 @@ export function TeamAnalyticsVisual() {
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-[#4F46E5]">
-            Live Organization Overview
+            Sample Workspace Preview
           </p>
           <p className="font-display font-bold text-sm text-[#0B1220]">
             Team Mastery &amp; Attribution Ledger
           </p>
         </div>
         <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-[#0D9488] text-[10px] font-bold">
-          2027 Cohort
+          Layout Example
         </span>
       </div>
 

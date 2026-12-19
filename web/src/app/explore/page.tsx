@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ExploreClient } from "@/components/ExploreClient";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
+
+export const metadata: Metadata = {
+  title: "Explore Courses — Veyskill",
+  description:
+    "Browse curated and community-built YouTube courses with structured lessons, timestamped AI Q&A, quizzes, and verifiable certificates.",
+};
 
 export const dynamic = "force-dynamic";
 

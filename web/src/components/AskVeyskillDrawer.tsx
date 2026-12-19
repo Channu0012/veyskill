@@ -27,6 +27,52 @@ interface AskVeyskillDrawerProps {
   darkSurface?: boolean;
 }
 
+function renderInlineMarkdown(line: string, keyPrefix: string) {
+  const tokens = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+  return tokens.map((part, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={key} className="font-semibold text-inherit">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={key}
+          className="px-1 py-0.5 rounded bg-slate-200/70 font-mono-code text-[0.9em]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={key} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return part;
+  });
+}
+
+function renderFormattedMessage(content: string) {
+  return content.split("\n").map((line, i) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      return <div key={`sp-${i}`} className="h-2" />;
+    }
+    return (
+      <p key={`ln-${i}`} className="leading-relaxed">
+        {renderInlineMarkdown(line, `m-${i}`)}
+      </p>
+    );
+  });
+}
+
 const STARTER_PROMPTS = [
   "Summarize with timestamps",
   "Quiz me right now",
@@ -322,14 +368,14 @@ export function AskVeyskillDrawer({
       </div>
 
       {/* Message Feed */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-[260px] max-h-[520px]">
+      <div className="flex-1 overflow-y-auto p-3.5 pb-4 space-y-3 min-h-[240px] max-h-[480px]">
         {messages.map((msg) => (
           <div
             key={msg.id}
             className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
           >
             <div
-              className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+              className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed ${
                 msg.role === "user" ? "bg-[#0B1220] text-white" : bubbleAssistant
               }`}
             >
@@ -339,7 +385,13 @@ export function AskVeyskillDrawer({
                   <span>VEYSKILL Tutor · {msg.timestamp}</span>
                 </div>
               )}
-              {msg.content || (msg.role === "assistant" ? "Reading lecture notes..." : "")}
+              <div className="space-y-0.5">
+                {msg.content
+                  ? renderFormattedMessage(msg.content)
+                  : msg.role === "assistant"
+                  ? "Reading lecture notes..."
+                  : ""}
+              </div>
 
               {msg.citations && msg.citations.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-slate-200/50 flex flex-wrap gap-1.5">

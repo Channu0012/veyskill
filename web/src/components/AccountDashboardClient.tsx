@@ -101,6 +101,22 @@ export function AccountDashboardClient() {
   const [leaderboard, setLeaderboard] = useState<RankedRow[]>([]);
   const [totalLearners, setTotalLearners] = useState<number>(0);
   const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
+  const [weekDays, setWeekDays] = useState<
+    { ymd: string; label: string; active: boolean }[]
+  >(() =>
+    Array.from({ length: 7 }, (_, i) => ({
+      ymd: `slot-${i}`,
+      label: "·",
+      active: false,
+    }))
+  );
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setWeekDays(buildLastSevenDays(streakState?.activeDays ?? []));
+    }, 0);
+    return () => clearTimeout(t);
+  }, [streakState?.activeDays]);
 
   useEffect(() => {
     if (!user) return;
@@ -191,11 +207,6 @@ export function AccountDashboardClient() {
 
     return { inProgress, customCourses, certificates };
   }, [rev]);
-
-  const weekDays = useMemo(
-    () => buildLastSevenDays(streakState?.activeDays ?? []),
-    [streakState?.activeDays]
-  );
 
   const myLiveRow = useMemo(() => {
     if (!user) return null;
@@ -550,7 +561,14 @@ export function AccountDashboardClient() {
               </div>
 
               {loadingBoard ? (
-                <p className="text-xs text-slate-500 py-4">Loading live rankings...</p>
+                <div className="space-y-2.5 py-2" aria-label="Loading live rankings">
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-12 rounded-xl bg-slate-100/80 animate-pulse"
+                    />
+                  ))}
+                </div>
               ) : leaderboard.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F9FAFB] p-6 text-center text-xs text-slate-500">
                   No learners have recorded XP yet. Finish a lesson to appear first on the live standings.

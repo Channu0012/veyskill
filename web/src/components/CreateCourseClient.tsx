@@ -653,7 +653,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                 )}
 
                 {/* Title, Topic & Cover Thumbnail Picker */}
-                <div className="pt-4 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="pt-4 border-t border-slate-200/80 space-y-4">
                   <div>
                     <label
                       htmlFor="create-course-title"

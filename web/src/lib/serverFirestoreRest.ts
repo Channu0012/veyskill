@@ -156,12 +156,29 @@ async function setFsDocStatus(
   }
 }
 
-async function listFsCollection<T>(colPath: string): Promise<T[]> {
+async function listFsCollection<T>(
+  colPath: string,
+  options?: { maskFields?: string[]; pageSize?: number; timeoutMs?: number }
+): Promise<T[]> {
   if (!PROJECT_ID) return [];
   try {
+    const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      PROJECT_ID
+    )}/databases/(default)/documents/${colPath}`;
+    const params = new URLSearchParams();
+    if (API_KEY) params.set("key", API_KEY);
+    if (options?.pageSize) params.set("pageSize", String(options.pageSize));
+    if (options?.maskFields) {
+      for (const field of options.maskFields) {
+        params.append("mask.fieldPaths", field);
+      }
+    }
+    const qs = params.toString();
+    const url = qs ? `${base}?${qs}` : base;
+
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1800);
-    const res = await fetch(docUrl(colPath), {
+    const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 2800);
+    const res = await fetch(url, {
       signal: controller.signal,
       cache: "no-store",
     });
@@ -196,7 +213,68 @@ export async function getCloudCourse(slug: string): Promise<Course | null> {
 }
 
 export async function listCloudCourses(): Promise<Course[]> {
-  return listFsCollection<Course>("courses");
+  const rows = await listFsCollection<Partial<Course>>("courses", {
+    pageSize: 40,
+    timeoutMs: 4000,
+    maskFields: [
+      "slug",
+      "title",
+      "subtitle",
+      "category",
+      "categoryLabel",
+      "instructor",
+      "creatorHandle",
+      "creatorAvatarUrl",
+      "partnerBadge",
+      "level",
+      "format",
+      "durationHours",
+      "thumbnailUrl",
+      "coverThumbnailUrl",
+      "primaryYoutubeId",
+      "skills",
+      "isCustomImported",
+      "isMultiCreator",
+      "creatorCount",
+      "verifiedYoutubeUrl",
+    ],
+  });
+
+  return rows
+    .filter(
+      (c): c is Partial<Course> & { slug: string; title: string } =>
+        Boolean(c.slug && c.title)
+    )
+    .map((c) => ({
+      slug: c.slug,
+      title: c.title,
+      subtitle: c.subtitle ?? "",
+      category: c.category ?? "software-dev",
+      categoryLabel: c.categoryLabel ?? "Software Engineering",
+      instructor: c.instructor ?? "YouTube Educator",
+      creatorHandle: c.creatorHandle ?? "",
+      creatorAvatarUrl: c.creatorAvatarUrl,
+      partnerBadge: c.partnerBadge ?? "Community Course",
+      level: c.level ?? "Beginner",
+      format: c.format ?? "Full Course",
+      durationHours: typeof c.durationHours === "number" && c.durationHours > 0 ? c.durationHours : 1,
+      thumbnailUrl:
+        c.coverThumbnailUrl ||
+        c.thumbnailUrl ||
+        (c.primaryYoutubeId
+          ? `https://i.ytimg.com/vi/${c.primaryYoutubeId}/hqdefault.jpg`
+          : "https://i.ytimg.com/vi/kCc8FmEb1nY/hqdefault.jpg"),
+      coverThumbnailUrl: c.coverThumbnailUrl,
+      primaryYoutubeId: c.primaryYoutubeId ?? "kCc8FmEb1nY",
+      skills: Array.isArray(c.skills) ? c.skills : [],
+      outcomes: [],
+      prerequisites: [],
+      modules: [],
+      isCustomImported: Boolean(c.isCustomImported),
+      isMultiCreator: Boolean(c.isMultiCreator),
+      creatorCount: c.creatorCount,
+      verifiedYoutubeUrl: c.verifiedYoutubeUrl,
+    }));
 }
 
 export async function saveCloudCourse(course: Course): Promise<boolean> {
