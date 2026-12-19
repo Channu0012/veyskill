@@ -48,6 +48,7 @@ interface ImportPayload {
   customSummary?: string;
   coverThumbnailUrl?: string;
   customSegments?: CustomSegmentInput[];
+  customDurationSeconds?: number;
   groupIntoModules?: boolean;
   category?: CategoryId;
   level?: DifficultyLevel;
@@ -377,11 +378,115 @@ async function fetchCreatorAvatarUrl(
   return matched?.avatarUrl;
 }
 
+function parseIso8601Duration(iso?: string): number {
+  if (!iso) return 0;
+  const match = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  if (!match) return 0;
+  const hrs = Number.parseInt(match[1] ?? "0", 10);
+  const mins = Number.parseInt(match[2] ?? "0", 10);
+  const secs = Number.parseInt(match[3] ?? "0", 10);
+  return hrs * 3600 + mins * 60 + secs;
+}
+
+async function fetchYoutubeDataApiDetails(videoId: string): Promise<{
+  lengthSeconds: number;
+  description: string;
+  watchHtml: string;
+} | null> {
+  const apiKey = process.env.YOUTUBE_API_KEY?.trim();
+  if (!apiKey) return null;
+  try {
+    const endpoint = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,snippet&id=${encodeURIComponent(
+      videoId
+    )}&key=${encodeURIComponent(apiKey)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      items?: {
+        contentDetails?: { duration?: string };
+        snippet?: { description?: string };
+      }[];
+    };
+    const item = data.items?.[0];
+    if (!item) return null;
+    const lengthSeconds = parseIso8601Duration(item.contentDetails?.duration);
+    if (lengthSeconds <= 0) return null;
+    return {
+      lengthSeconds,
+      description: item.snippet?.description ?? "",
+      watchHtml: "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function readCachedLongVideoMarkers(videoId: string): Promise<{
+  durationSeconds: number;
+  markers: LongVideoChapterMarker[];
+  source: ChapterSourceKind;
+} | null> {
+  const keys = [
+    `inspect_${videoId}`,
+    `vid_${videoId}_default_auto`,
+    `vid_${videoId}_Beginner_auto`,
+    `vid_${videoId}_Intermediate_auto`,
+    `vid_${videoId}_Advanced_auto`,
+  ];
+  for (const key of keys) {
+    const cached = await getCachedCourseImport(key);
+    if (!cached?.course?.modules?.length) continue;
+    const lessons = cached.course.modules.flatMap((m) => m.lessons ?? []);
+    if (lessons.length === 0) continue;
+
+    let maxEnd = 0;
+    const flatMarkers: { startSeconds: number; title: string }[] = [];
+    for (const lesson of lessons) {
+      if (typeof lesson.endSeconds === "number" && lesson.endSeconds > maxEnd) {
+        maxEnd = lesson.endSeconds;
+      }
+      if (Array.isArray(lesson.chapters) && lesson.chapters.length > 0) {
+        for (const ch of lesson.chapters) {
+          if (typeof ch.seconds === "number" && ch.label) {
+            flatMarkers.push({ startSeconds: ch.seconds, title: ch.label });
+          }
+        }
+      } else if (typeof lesson.startSeconds === "number" && lesson.title) {
+        flatMarkers.push({ startSeconds: lesson.startSeconds, title: lesson.title });
+      }
+    }
+
+    if (maxEnd <= 60) continue;
+    const sorted = flatMarkers
+      .sort((a, b) => a.startSeconds - b.startSeconds)
+      .filter((m, i, arr) => i === 0 || m.startSeconds > arr[i - 1].startSeconds + 5);
+    const markers: LongVideoChapterMarker[] = sorted.map((m, idx) => ({
+      title: m.title,
+      startSeconds: m.startSeconds,
+      endSeconds: idx < sorted.length - 1 ? sorted[idx + 1].startSeconds : maxEnd,
+    }));
+    return {
+      durationSeconds: maxEnd,
+      markers,
+      source: markers.length >= 2 ? "youtube-chapters" : "even-slices",
+    };
+  }
+  return null;
+}
+
 async function fetchWatchVideoDetails(videoId: string): Promise<{
   lengthSeconds: number;
   description: string;
   watchHtml: string;
 } | null> {
+  // Tier 1: Official YouTube Data API v3 (works reliably on serverless hosting)
+  const official = await fetchYoutubeDataApiDetails(videoId);
+  if (official) return official;
+
+  // Tier 2: Watch page metadata
   try {
     const res = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
       headers: {
@@ -769,19 +874,89 @@ export async function POST(req: Request) {
       const title = oembed.title?.trim() || `YouTube Lecture (${videoId})`;
       const authorName = oembed.author_name?.trim() || "YouTube Educator";
       const authorUrl = oembed.author_url?.trim() || canonicalWatchUrl;
-      const totalSeconds = watchDetails?.lengthSeconds ?? 0;
+      let totalSeconds = watchDetails?.lengthSeconds ?? 0;
       const [authorAvatarUrl, transcript] = await Promise.all([
         fetchCreatorAvatarUrl(authorUrl, authorName),
         fetchYoutubeTranscript(videoId, watchDetails?.watchHtml),
       ]);
 
-      const { source, markers } = resolveBestLongVideoMarkers(
-        watchDetails?.watchHtml ?? "",
-        watchDetails?.description ?? "",
-        Math.max(totalSeconds, 60),
-        transcript,
-        title
-      );
+      let source: ChapterSourceKind = "even-slices";
+      let markers: LongVideoChapterMarker[] = [];
+
+      if (totalSeconds > 60) {
+        const resolved = resolveBestLongVideoMarkers(
+          watchDetails?.watchHtml ?? "",
+          watchDetails?.description ?? "",
+          totalSeconds,
+          transcript,
+          title
+        );
+        source = resolved.source;
+        markers = resolved.markers;
+      } else {
+        // Tier 3: Reuse previously cached chapters & exact duration from Firestore
+        const cachedMeta = await readCachedLongVideoMarkers(videoId);
+        if (cachedMeta) {
+          totalSeconds = cachedMeta.durationSeconds;
+          source = cachedMeta.source;
+          markers = cachedMeta.markers;
+        }
+      }
+
+      const durationUnavailable = totalSeconds <= 60;
+      if (!durationUnavailable && markers.length >= 2) {
+        // Cache clean chapter index so future serverless requests never lose chapter data
+        void saveCachedCourseImport(`inspect_${videoId}`, {
+          sourceId: `inspect_${videoId}`,
+          importType: "long-video-playlist",
+          episodeCount: markers.length,
+          moduleCount: 1,
+          course: {
+            slug: `inspect-${videoId}`,
+            title,
+            subtitle: "",
+            category: "software-dev",
+            categoryLabel: "Software Engineering",
+            instructor: authorName,
+            creatorHandle: authorUrl,
+            partnerBadge: "Cached Chapters",
+            level: "Beginner",
+            format: "Full Course",
+            durationHours: Math.max(1, Math.round(totalSeconds / 3600)),
+            thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            primaryYoutubeId: videoId,
+            skills: [],
+            outcomes: [],
+            prerequisites: [],
+            modules: [
+              {
+                id: `inspect-${videoId}-m1`,
+                title: "Chapters",
+                summary: "",
+                lessons: markers.map((m, idx) => ({
+                  id: `inspect-${videoId}-l${idx + 1}`,
+                  title: m.title,
+                  durationMinutes: Math.max(1, Math.round((m.endSeconds - m.startSeconds) / 60)),
+                  youtubeId: videoId,
+                  startSeconds: m.startSeconds,
+                  endSeconds: m.endSeconds,
+                  summary: "",
+                  chapters: [
+                    {
+                      label: m.title,
+                      timeLabel: formatSecondsCompact(m.startSeconds),
+                      seconds: m.startSeconds,
+                      takeaway: "",
+                    },
+                  ],
+                  quiz: [],
+                })),
+              },
+            ],
+          },
+          updatedAt: new Date().toISOString(),
+        });
+      }
 
       return NextResponse.json({
         ok: true,
@@ -792,8 +967,9 @@ export async function POST(req: Request) {
           authorUrl,
           authorAvatarUrl,
           thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-          durationSeconds: Math.max(totalSeconds, 60),
-          durationLabel: formatSecondsCompact(Math.max(totalSeconds, 60)),
+          durationSeconds: Math.max(totalSeconds, 0),
+          durationLabel: durationUnavailable ? "Enter length" : formatSecondsCompact(totalSeconds),
+          durationUnavailable,
           chapterSource: source,
           markers,
           transcriptCount: transcript.length,
@@ -1179,7 +1355,32 @@ export async function POST(req: Request) {
     const skills = buildSkillsFromTitle(title, category.id);
     const slug = slugifyTitle(title, activeVideoId);
 
-    const totalSeconds = watchDetails?.lengthSeconds ?? 0;
+    let totalSeconds = watchDetails?.lengthSeconds ?? 0;
+    const cachedMetaForBuild =
+      totalSeconds <= 60 ? await readCachedLongVideoMarkers(activeVideoId) : null;
+    if (totalSeconds <= 60 && cachedMetaForBuild) {
+      totalSeconds = cachedMetaForBuild.durationSeconds;
+    }
+    if (
+      totalSeconds <= 60 &&
+      typeof body.customDurationSeconds === "number" &&
+      body.customDurationSeconds > 60
+    ) {
+      totalSeconds = Math.floor(body.customDurationSeconds);
+    }
+    const maxCustomEnd =
+      hasCustomSegments && body.customSegments
+        ? Math.max(
+            0,
+            ...body.customSegments.map((s) =>
+              typeof s.endSeconds === "number" ? s.endSeconds : s.startSeconds
+            )
+          )
+        : 0;
+    if (totalSeconds <= 60 && maxCustomEnd > 60) {
+      totalSeconds = Math.floor(maxCustomEnd);
+    }
+
     const isLongFormat =
       body.mode === "long-video" || hasCustomSegments || totalSeconds >= LONG_VIDEO_THRESHOLD_SECONDS;
 
@@ -1188,13 +1389,17 @@ export async function POST(req: Request) {
       fetchYoutubeTranscript(activeVideoId, watchDetails?.watchHtml),
     ]);
 
-    const { markers: resolvedMarkers } = resolveBestLongVideoMarkers(
+    const resolvedFromLive = resolveBestLongVideoMarkers(
       watchDetails?.watchHtml ?? "",
       watchDetails?.description ?? "",
       Math.max(totalSeconds, 60),
       transcript,
       title
     );
+    const resolvedMarkers =
+      resolvedFromLive.markers.length >= 2
+        ? resolvedFromLive.markers
+        : cachedMetaForBuild?.markers ?? resolvedFromLive.markers;
 
     let modules: Module[];
     let episodeCount = 1;

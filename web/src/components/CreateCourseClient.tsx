@@ -248,12 +248,16 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       }
       const vid = data.video;
       setInspectedLong(vid);
-      const initialPreset = vid.markers.length >= 2 ? "official" : "25";
-      const initialParts = normalizePartBoundaries(
-        buildPartsFromMarkers(vid.durationSeconds, vid.markers, initialPreset, "Lesson"),
-        vid.durationSeconds
-      );
-      setLongParts(initialParts);
+      if (vid.durationUnavailable) {
+        setLongParts([]);
+      } else {
+        const initialPreset = vid.markers.length >= 2 ? "official" : "25";
+        const initialParts = normalizePartBoundaries(
+          buildPartsFromMarkers(vid.durationSeconds, vid.markers, initialPreset, "Lesson"),
+          vid.durationSeconds
+        );
+        setLongParts(initialParts);
+      }
       setCustomTitle("");
     } catch {
       setError("Network issue analyzing that lecture. Please retry.");
@@ -394,6 +398,10 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                       subChapters: p.subChapters,
                     }))
                   : undefined,
+              customDurationSeconds:
+                inspectedLong && inspectedLong.durationSeconds > 60
+                  ? inspectedLong.durationSeconds
+                  : undefined,
               groupIntoModules,
               category: category || undefined,
               level,
@@ -492,7 +500,9 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   const canSubmit =
     !loading &&
     ((mode === "playlist" && Boolean(playlistUrl.trim())) ||
-      (mode === "long-video" && Boolean(longUrl.trim()) && (!inspectedLong || longParts.length >= 1)) ||
+      (mode === "long-video" &&
+        Boolean(longUrl.trim()) &&
+        (!inspectedLong || (!inspectedLong.durationUnavailable && longParts.length >= 1))) ||
       (mode === "multi-creator" && batchVideos.length >= 2));
 
   return (
@@ -791,6 +801,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         groupIntoModules={groupIntoModules}
                         onPartsChange={setLongParts}
                         onGroupChange={setGroupIntoModules}
+                        onVideoUpdated={setInspectedLong}
                         onResetVideo={() => {
                           setInspectedLong(null);
                           setLongParts([]);

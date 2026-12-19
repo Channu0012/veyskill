@@ -17,6 +17,7 @@ import {
   formatDurationBadge,
   formatSecondsCompact,
   normalizePartBoundaries,
+  parseDescriptionChapters,
   parseTimeInputToSeconds,
   type ChapterSourceKind,
   type LongVideoChapterMarker,
@@ -32,6 +33,7 @@ export interface InspectedLongVideo {
   thumbnailUrl: string;
   durationSeconds: number;
   durationLabel: string;
+  durationUnavailable?: boolean;
   chapterSource: ChapterSourceKind;
   markers: LongVideoChapterMarker[];
   transcriptCount: number;
@@ -45,6 +47,7 @@ interface LongVideoSplitterProps {
   groupIntoModules: boolean;
   onPartsChange: (next: LongVideoPartDraft[]) => void;
   onGroupChange: (next: boolean) => void;
+  onVideoUpdated: (next: InspectedLongVideo) => void;
   onResetVideo: () => void;
 }
 
@@ -90,6 +93,7 @@ export function LongVideoSplitter({
   groupIntoModules,
   onPartsChange,
   onGroupChange,
+  onVideoUpdated,
   onResetVideo,
 }: LongVideoSplitterProps) {
   const hasRealMarkers = video.markers.length >= 2;
@@ -101,10 +105,70 @@ export function LongVideoSplitter({
   const [cutError, setCutError] = useState<string | null>(null);
   const [editingTimeIdx, setEditingTimeIdx] = useState<number | null>(null);
   const [editingTimeVal, setEditingTimeVal] = useState("");
+  const [showPasteChapters, setShowPasteChapters] = useState(Boolean(video.durationUnavailable));
+  const [manualDurationInput, setManualDurationInput] = useState(
+    video.durationSeconds > 60 ? formatSecondsCompact(video.durationSeconds) : ""
+  );
+  const [pastedTimestamps, setPastedTimestamps] = useState("");
 
   const sourceMeta = getSourceMeta(video.chapterSource, video.markers.length);
-  const safeTotal = Math.max(60, video.durationSeconds);
+  const safeTotal = Math.max(60, video.durationSeconds || 60);
   const selectedPart = parts[Math.min(activeIdx, Math.max(0, parts.length - 1))];
+
+  const handleApplyPastedChapters = () => {
+    const parsedDuration = parseTimeInputToSeconds(manualDurationInput);
+    const roughTotal =
+      parsedDuration && parsedDuration >= 120
+        ? parsedDuration
+        : video.durationSeconds > 60
+        ? video.durationSeconds
+        : 0;
+
+    const extracted = parseDescriptionChapters(
+      pastedTimestamps,
+      roughTotal > 0 ? roughTotal : 36000
+    );
+    const inferredTotal =
+      roughTotal > 0
+        ? roughTotal
+        : extracted.length > 0
+        ? Math.max(extracted[extracted.length - 1].startSeconds + 600, 1200)
+        : 0;
+
+    if (inferredTotal < 120) {
+      setCutError("Enter the video length (e.g. 2:46:15) or paste timestamps from its YouTube description.");
+      return;
+    }
+
+    setCutError(null);
+    const finalMarkers =
+      extracted.length >= 2
+        ? parseDescriptionChapters(pastedTimestamps, inferredTotal)
+        : video.markers;
+
+    const nextVideo: InspectedLongVideo = {
+      ...video,
+      durationSeconds: inferredTotal,
+      durationLabel: formatSecondsCompact(inferredTotal),
+      durationUnavailable: false,
+      chapterSource: finalMarkers.length >= 2 ? "description-timestamps" : "even-slices",
+      markers: finalMarkers,
+    };
+    onVideoUpdated(nextVideo);
+    const nextParts = normalizePartBoundaries(
+      buildPartsFromMarkers(
+        inferredTotal,
+        finalMarkers,
+        finalMarkers.length >= 2 ? "official" : "25",
+        "Lesson"
+      ),
+      inferredTotal
+    );
+    setPreset(finalMarkers.length >= 2 ? "official" : "25");
+    onPartsChange(nextParts);
+    setActiveIdx(0);
+    setShowPasteChapters(false);
+  };
 
   const applyPreset = (target: "official" | "15" | "25" | "45") => {
     setPreset(target);
@@ -308,6 +372,17 @@ export function LongVideoSplitter({
         <button
           type="button"
           onClick={() => {
+            setShowPasteChapters((v) => !v);
+            setCutError(null);
+          }}
+          className="h-8 px-3 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+        >
+          <span>Paste timestamps</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
             setAddingCut((v) => !v);
             setCutError(null);
           }}
@@ -317,6 +392,48 @@ export function LongVideoSplitter({
           <span>Add cut point</span>
         </button>
       </div>
+
+      {/* Honest fallback / quick paste for YouTube description timestamps & exact length */}
+      {showPasteChapters && (
+        <div className="rounded-2xl bg-amber-50/60 border border-amber-200/80 p-4 space-y-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold text-[#0B1220]">
+              {video.durationUnavailable
+                ? "Add video length or paste YouTube description timestamps"
+                : "Import timestamps from YouTube description"}
+            </p>
+            <p className="text-[11px] text-slate-600">
+              Copy lines like <span className="font-mono-code">0:00 Intro</span>,{" "}
+              <span className="font-mono-code">12:30 Setup</span> straight from YouTube to generate exact lessons immediately.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={manualDurationInput}
+              onChange={(e) => setManualDurationInput(e.target.value)}
+              placeholder="Video length (e.g. 2:46:15)"
+              aria-label="Total video length"
+              className="sm:w-44 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-mono-code text-[#0B1220] focus:outline-none focus:border-[#0D9488]"
+            />
+            <button
+              type="button"
+              onClick={handleApplyPastedChapters}
+              className="h-9 px-4 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer active:scale-[0.97]"
+            >
+              Apply Chapters
+            </button>
+          </div>
+          <textarea
+            value={pastedTimestamps}
+            onChange={(e) => setPastedTimestamps(e.target.value)}
+            rows={4}
+            placeholder={"0:00 Intro & Overview\n09:45 Core Concepts\n24:10 Live Walkthrough\n58:00 Wrap Up"}
+            aria-label="Paste YouTube description timestamps"
+            className="w-full p-3 rounded-xl border border-slate-200 bg-white text-xs font-mono-code text-[#0B1220] focus:outline-none focus:border-[#0D9488]"
+          />
+        </div>
+      )}
 
       {/* Inline Add Cut Point Row */}
       {addingCut && (
@@ -368,8 +485,10 @@ export function LongVideoSplitter({
         </p>
       )}
 
-      {/* Visual Proportional Chapter Timeline Bar */}
-      <div className="space-y-2">
+      {parts.length > 0 && (
+        <>
+          {/* Visual Proportional Chapter Timeline Bar */}
+          <div className="space-y-2">
         <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
           <span className="font-mono-code">00:00</span>
           <span className="truncate px-2 text-slate-700 font-semibold">
@@ -561,6 +680,8 @@ export function LongVideoSplitter({
           </label>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
