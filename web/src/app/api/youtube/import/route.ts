@@ -1,6 +1,18 @@
 import crypto from "node:crypto";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { FEATURED_CREATORS } from "@/data/creators";
+import {
+  generateOwnerKey,
+  getServerSessionUser,
+  hashOwnerKey,
+  OWNER_KEY_COOKIE_NAME,
+} from "@/lib/authSession";
+import {
+  evaluateEducationalContent,
+  evaluateEducationalHeuristics,
+  type EduGateResult,
+} from "@/lib/eduGate";
 import {
   getCachedCourseImport,
   saveCachedCourseImport,
@@ -388,15 +400,77 @@ function parseIso8601Duration(iso?: string): number {
   return hrs * 3600 + mins * 60 + secs;
 }
 
-async function fetchYoutubeDataApiDetails(videoId: string): Promise<{
+interface WatchVideoDetails {
   lengthSeconds: number;
   description: string;
   watchHtml: string;
-} | null> {
+  tags?: string[];
+  youtubeCategoryId?: string;
+  youtubeCategoryLabel?: string;
+  topicCategories?: string[];
+  isLiveContent?: boolean;
+}
+
+function buildBlockedResponse(result: EduGateResult, offendingTitle?: string) {
+  const prefix = offendingTitle ? `"${offendingTitle.slice(0, 72)}" was blocked. ` : "";
+  return NextResponse.json(
+    {
+      ok: false,
+      code: "NON_EDUCATIONAL_CONTENT",
+      error: `${prefix}${result.reason}`,
+      eduGate: {
+        verdict: "blocked",
+        score: result.score,
+        contentType: result.contentType,
+        source: result.source,
+        reason: result.reason,
+        ...(offendingTitle ? { offendingTitle } : {}),
+      },
+    },
+    { status: 422 }
+  );
+}
+
+async function resolveCourseOwnership(): Promise<{
+  ownerUid?: string;
+  ownerTokenHash: string;
+  newOwnerCookieValue?: string;
+}> {
+  const sessionUser = await getServerSessionUser();
+  const store = await cookies();
+  const existingKey = store.get(OWNER_KEY_COOKIE_NAME)?.value;
+  if (existingKey && existingKey.length >= 12) {
+    return {
+      ownerUid: sessionUser?.uid,
+      ownerTokenHash: hashOwnerKey(existingKey),
+    };
+  }
+  const fresh = generateOwnerKey();
+  return {
+    ownerUid: sessionUser?.uid,
+    ownerTokenHash: hashOwnerKey(fresh),
+    newOwnerCookieValue: fresh,
+  };
+}
+
+function attachOwnerCookie(res: NextResponse, newOwnerCookieValue?: string): NextResponse {
+  if (newOwnerCookieValue) {
+    res.cookies.set(OWNER_KEY_COOKIE_NAME, newOwnerCookieValue, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+  }
+  return res;
+}
+
+async function fetchYoutubeDataApiDetails(videoId: string): Promise<WatchVideoDetails | null> {
   const apiKey = process.env.YOUTUBE_API_KEY?.trim();
   if (!apiKey) return null;
   try {
-    const endpoint = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,snippet&id=${encodeURIComponent(
+    const endpoint = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,snippet,topicDetails&id=${encodeURIComponent(
       videoId
     )}&key=${encodeURIComponent(apiKey)}`;
     const controller = new AbortController();
@@ -407,7 +481,13 @@ async function fetchYoutubeDataApiDetails(videoId: string): Promise<{
     const data = (await res.json()) as {
       items?: {
         contentDetails?: { duration?: string };
-        snippet?: { description?: string };
+        snippet?: {
+          description?: string;
+          tags?: string[];
+          categoryId?: string;
+          liveBroadcastContent?: string;
+        };
+        topicDetails?: { topicCategories?: string[] };
       }[];
     };
     const item = data.items?.[0];
@@ -418,6 +498,12 @@ async function fetchYoutubeDataApiDetails(videoId: string): Promise<{
       lengthSeconds,
       description: item.snippet?.description ?? "",
       watchHtml: "",
+      tags: Array.isArray(item.snippet?.tags) ? item.snippet!.tags.slice(0, 25) : undefined,
+      youtubeCategoryId: item.snippet?.categoryId,
+      topicCategories: Array.isArray(item.topicDetails?.topicCategories)
+        ? item.topicDetails!.topicCategories
+        : undefined,
+      isLiveContent: item.snippet?.liveBroadcastContent === "live",
     };
   } catch {
     return null;
@@ -477,11 +563,7 @@ async function readCachedLongVideoMarkers(videoId: string): Promise<{
   return null;
 }
 
-async function fetchWatchVideoDetails(videoId: string): Promise<{
-  lengthSeconds: number;
-  description: string;
-  watchHtml: string;
-} | null> {
+async function fetchWatchVideoDetails(videoId: string): Promise<WatchVideoDetails | null> {
   // Tier 1: Official YouTube Data API v3 (works reliably on serverless hosting)
   const official = await fetchYoutubeDataApiDetails(videoId);
   if (official) return official;
@@ -505,11 +587,28 @@ async function fetchWatchVideoDetails(videoId: string): Promise<{
       videoDetails?: {
         lengthSeconds?: string;
         shortDescription?: string;
+        keywords?: string[];
+        isLiveContent?: boolean;
+      };
+      microformat?: {
+        playerMicroformatRenderer?: {
+          category?: string;
+        };
       };
     };
     const lengthSeconds = Number.parseInt(player.videoDetails?.lengthSeconds ?? "0", 10) || 0;
     const description = player.videoDetails?.shortDescription ?? "";
-    return { lengthSeconds, description, watchHtml: html };
+    const categoryLabel = player.microformat?.playerMicroformatRenderer?.category;
+    return {
+      lengthSeconds,
+      description,
+      watchHtml: html,
+      tags: Array.isArray(player.videoDetails?.keywords)
+        ? player.videoDetails!.keywords.slice(0, 25)
+        : undefined,
+      youtubeCategoryLabel: typeof categoryLabel === "string" ? categoryLabel : undefined,
+      isLiveContent: Boolean(player.videoDetails?.isLiveContent),
+    };
   } catch {
     return null;
   }
@@ -522,7 +621,14 @@ async function fetchVideoPreviewMeta(videoId: string): Promise<{
   authorUrl: string;
   authorAvatarUrl?: string;
   thumbnailUrl: string;
+  durationSeconds: number;
   durationMinutes: number;
+  description: string;
+  tags?: string[];
+  youtubeCategoryId?: string;
+  youtubeCategoryLabel?: string;
+  topicCategories?: string[];
+  isLiveContent?: boolean;
   chapters: ChapterTimestamp[];
   transcript: TranscriptSegment[];
 } | null> {
@@ -583,7 +689,14 @@ async function fetchVideoPreviewMeta(videoId: string): Promise<{
     authorUrl,
     authorAvatarUrl,
     thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    durationSeconds: totalSeconds,
     durationMinutes,
+    description: watchDetails?.description ?? "",
+    tags: watchDetails?.tags,
+    youtubeCategoryId: watchDetails?.youtubeCategoryId,
+    youtubeCategoryLabel: watchDetails?.youtubeCategoryLabel,
+    topicCategories: watchDetails?.topicCategories,
+    isLiveContent: watchDetails?.isLiveContent,
     chapters,
     transcript,
   };
@@ -789,6 +902,27 @@ export async function POST(req: Request) {
           { status: 422 }
         );
       }
+
+      const eduCheck = await evaluateEducationalContent({
+        videoId: meta.videoId,
+        title: meta.title,
+        authorName: meta.authorName,
+        authorUrl: meta.authorUrl,
+        description: meta.description,
+        tags: meta.tags,
+        youtubeCategoryId: meta.youtubeCategoryId,
+        youtubeCategoryLabel: meta.youtubeCategoryLabel,
+        topicCategories: meta.topicCategories,
+        durationSeconds: meta.durationSeconds,
+        chapterCount: meta.chapters.length,
+        transcriptSample: meta.transcript.slice(0, 10).map((t) => t.text).join(" "),
+        isLiveContent: meta.isLiveContent,
+      });
+
+      if (!eduCheck.allowed) {
+        return buildBlockedResponse(eduCheck, meta.title);
+      }
+
       return NextResponse.json({
         ok: true,
         video: {
@@ -799,6 +933,7 @@ export async function POST(req: Request) {
           authorAvatarUrl: meta.authorAvatarUrl,
           thumbnailUrl: meta.thumbnailUrl,
           durationMinutes: meta.durationMinutes,
+          eduScore: eduCheck.score,
         },
       });
     }
@@ -820,6 +955,43 @@ export async function POST(req: Request) {
         );
       }
       const lead = playlist.entries[0];
+      const playlistTitleCheck = await evaluateEducationalContent({
+        videoId: lead.videoId,
+        title: playlist.playlistTitle,
+        authorName: lead.authorName,
+        authorUrl: lead.authorUrl,
+        isPartOfPlaylist: true,
+      });
+      if (!playlistTitleCheck.allowed && playlistTitleCheck.score <= 20) {
+        return buildBlockedResponse(playlistTitleCheck, playlist.playlistTitle);
+      }
+
+      const entryChecks = playlist.entries.map((entry) =>
+        evaluateEducationalHeuristics({
+          videoId: entry.videoId,
+          title: entry.title,
+          authorName: entry.authorName,
+          authorUrl: entry.authorUrl,
+          isPartOfPlaylist: true,
+        })
+      );
+      const hardBlockedEntries = entryChecks
+        .map((res, idx) => ({ res, title: playlist.entries[idx].title }))
+        .filter((item) => !item.res.allowed && item.res.score <= 20);
+      const allowedCount = entryChecks.filter((r) => r.allowed).length;
+
+      if (
+        hardBlockedEntries.length > 0 &&
+        (hardBlockedEntries.length / playlist.entries.length >= 0.2 ||
+          hardBlockedEntries.length >= 2 ||
+          allowedCount === 0)
+      ) {
+        return buildBlockedResponse(hardBlockedEntries[0].res, hardBlockedEntries[0].title);
+      }
+      if (!playlistTitleCheck.allowed && allowedCount === 0) {
+        return buildBlockedResponse(playlistTitleCheck, playlist.playlistTitle);
+      }
+
       const authorAvatarUrl = await fetchCreatorAvatarUrl(lead.authorUrl, lead.authorName);
       return NextResponse.json({
         ok: true,
@@ -832,6 +1004,7 @@ export async function POST(req: Request) {
           thumbnailUrl: lead.thumbnailUrl,
           episodeCount: playlist.entries.length,
           estimatedHours: Math.max(1, Math.round((playlist.entries.length * 25) / 60)),
+          eduScore: playlistTitleCheck.score,
           entries: playlist.entries.slice(0, 30).map((e) => ({
             videoId: e.videoId,
             title: e.title,
@@ -901,6 +1074,25 @@ export async function POST(req: Request) {
           source = cachedMeta.source;
           markers = cachedMeta.markers;
         }
+      }
+
+      const longEduCheck = await evaluateEducationalContent({
+        videoId,
+        title,
+        authorName,
+        authorUrl,
+        description: watchDetails?.description,
+        tags: watchDetails?.tags,
+        youtubeCategoryId: watchDetails?.youtubeCategoryId,
+        youtubeCategoryLabel: watchDetails?.youtubeCategoryLabel,
+        topicCategories: watchDetails?.topicCategories,
+        durationSeconds: totalSeconds,
+        chapterCount: markers.length,
+        transcriptSample: transcript.slice(0, 12).map((t) => t.text).join(" "),
+        isLiveContent: watchDetails?.isLiveContent,
+      });
+      if (!longEduCheck.allowed) {
+        return buildBlockedResponse(longEduCheck, title);
       }
 
       const durationUnavailable = totalSeconds <= 60;
@@ -1022,6 +1214,34 @@ export async function POST(req: Request) {
         );
       }
 
+      // Strictly verify EVERY video in the batch independently (ignores user customTitle anti-spoof!)
+      const batchEduChecks: EduGateResult[] = [];
+      for (const meta of metas) {
+        const resCheck = await evaluateEducationalContent({
+          videoId: meta.videoId,
+          title: meta.title,
+          authorName: meta.authorName,
+          authorUrl: meta.authorUrl,
+          description: meta.description,
+          tags: meta.tags,
+          youtubeCategoryId: meta.youtubeCategoryId,
+          youtubeCategoryLabel: meta.youtubeCategoryLabel,
+          topicCategories: meta.topicCategories,
+          durationSeconds: meta.durationSeconds,
+          chapterCount: meta.chapters.length,
+          transcriptSample: meta.transcript.slice(0, 10).map((t) => t.text).join(" "),
+          isLiveContent: meta.isLiveContent,
+        });
+        if (!resCheck.allowed) {
+          return buildBlockedResponse(resCheck, meta.title);
+        }
+        batchEduChecks.push(resCheck);
+      }
+      const avgBatchEduScore = Math.round(
+        batchEduChecks.reduce((s, r) => s + r.score, 0) / batchEduChecks.length
+      );
+      const ownership = await resolveCourseOwnership();
+
       const uniqueCreators = Array.from(new Set(metas.map((m) => m.authorName)));
       const creatorProfilesMap = new Map<
         string,
@@ -1132,18 +1352,33 @@ export async function POST(req: Request) {
         isCustomImported: true,
         isMultiCreator: uniqueCreators.length > 1,
         creatorCount: uniqueCreators.length,
+        ownerUid: ownership.ownerUid,
+        ownerTokenHash: ownership.ownerTokenHash,
+        status: "active",
+        certEligible: avgBatchEduScore >= 65,
+        eduGate: {
+          verdict: "approved",
+          score: avgBatchEduScore,
+          contentType: "course",
+          source: batchEduChecks[0]?.source ?? "metadata-rules",
+          reason: `All ${metas.length} videos automatically verified as educational content.`,
+          checkedAt: new Date().toISOString(),
+        },
         modules,
       };
 
-      void saveCloudCourse(course);
-      return NextResponse.json({
-        ok: true,
-        importType: "multi-creator",
-        episodeCount: metas.length,
-        moduleCount: modules.length,
-        creatorCount: uniqueCreators.length,
-        course,
-      });
+      await saveCloudCourse(course);
+      return attachOwnerCookie(
+        NextResponse.json({
+          ok: true,
+          importType: "multi-creator",
+          episodeCount: metas.length,
+          moduleCount: modules.length,
+          creatorCount: uniqueCreators.length,
+          course,
+        }),
+        ownership.newOwnerCookieValue
+      );
     }
 
     const rawUrl = body.url?.trim() ?? "";
@@ -1163,16 +1398,20 @@ export async function POST(req: Request) {
     const cacheKey = `${listId ? `pl_${listId}` : `vid_${videoId}`}_${body.level ?? "default"}_${body.category ?? "auto"}`;
     if (!customThumb && !body.customTitle && !hasCustomSegments) {
       const cached = await getCachedCourseImport(cacheKey);
-      if (cached?.course?.slug) {
-        return NextResponse.json({
-          ok: true,
-          importType: cached.importType,
-          episodeCount: cached.episodeCount,
-          moduleCount: cached.moduleCount,
-          transcriptSegmentsCount: cached.transcriptSegments?.length ?? 0,
-          course: cached.course,
-          cached: true,
-        });
+      if (cached?.course?.slug && cached.course.eduGate?.verdict !== "blocked") {
+        const ownership = await resolveCourseOwnership();
+        return attachOwnerCookie(
+          NextResponse.json({
+            ok: true,
+            importType: cached.importType,
+            episodeCount: cached.episodeCount,
+            moduleCount: cached.moduleCount,
+            transcriptSegmentsCount: cached.transcriptSegments?.length ?? 0,
+            course: cached.course,
+            cached: true,
+          }),
+          ownership.newOwnerCookieValue
+        );
       }
     }
 
@@ -1181,6 +1420,40 @@ export async function POST(req: Request) {
       const playlist = await fetchPlaylistFromYoutube(listId);
       if (playlist && playlist.entries.length > 0) {
         const primary = playlist.entries[0];
+        const playlistEduCheck = await evaluateEducationalContent({
+          videoId: primary.videoId,
+          title: playlist.playlistTitle,
+          authorName: primary.authorName,
+          authorUrl: primary.authorUrl,
+          isPartOfPlaylist: true,
+        });
+        if (!playlistEduCheck.allowed && playlistEduCheck.score <= 20) {
+          return buildBlockedResponse(playlistEduCheck, playlist.playlistTitle);
+        }
+        const entryChecks = playlist.entries.map((entry) =>
+          evaluateEducationalHeuristics({
+            videoId: entry.videoId,
+            title: entry.title,
+            authorName: entry.authorName,
+            authorUrl: entry.authorUrl,
+            isPartOfPlaylist: true,
+          })
+        );
+        const hardBlockedEntries = entryChecks
+          .map((res, idx) => ({ res, title: playlist.entries[idx].title }))
+          .filter((item) => !item.res.allowed && item.res.score <= 20);
+        const allowedCount = entryChecks.filter((r) => r.allowed).length;
+        if (
+          hardBlockedEntries.length > 0 &&
+          (hardBlockedEntries.length / playlist.entries.length >= 0.3 || allowedCount === 0)
+        ) {
+          return buildBlockedResponse(hardBlockedEntries[0].res, hardBlockedEntries[0].title);
+        }
+        if (!playlistEduCheck.allowed && allowedCount === 0) {
+          return buildBlockedResponse(playlistEduCheck, playlist.playlistTitle);
+        }
+
+        const ownership = await resolveCourseOwnership();
         const authorName = primary.authorName || "YouTube Educator";
         const courseTitle = body.customTitle?.trim() || playlist.playlistTitle;
         const category = inferCategoryFromTitle(courseTitle, body.category);
@@ -1293,6 +1566,23 @@ export async function POST(req: Request) {
           isCustomImported: true,
           isMultiCreator: uniqueAuthors.length > 1,
           creatorCount: uniqueAuthors.length,
+          ownerUid: ownership.ownerUid,
+          ownerTokenHash: ownership.ownerTokenHash,
+          status: "active",
+          certEligible: true,
+          eduGate: playlistEduCheck.allowed
+            ? playlistEduCheck.summary
+            : {
+                verdict: "approved",
+                score: Math.max(
+                  65,
+                  Math.round(entryChecks.reduce((s, r) => s + r.score, 0) / entryChecks.length)
+                ),
+                contentType: "course",
+                source: "metadata-rules",
+                reason: "Verified as an educational playlist across its lesson titles.",
+                checkedAt: new Date().toISOString(),
+              },
           modules: groundedModules,
         };
 
@@ -1305,7 +1595,7 @@ export async function POST(req: Request) {
           course,
         };
         const shouldCacheCanonical = !body.customTitle?.trim() && !customThumb;
-        void Promise.allSettled([
+        await Promise.allSettled([
           ...(shouldCacheCanonical
             ? [
                 saveCachedCourseImport(cacheKey, {
@@ -1322,7 +1612,10 @@ export async function POST(req: Request) {
           saveCloudCourse(course),
         ]);
 
-        return NextResponse.json(responsePayload);
+        return attachOwnerCookie(
+          NextResponse.json(responsePayload),
+          ownership.newOwnerCookieValue
+        );
       }
 
       if (!videoId) {
@@ -1421,6 +1714,27 @@ export async function POST(req: Request) {
       resolvedFromLive.markers.length >= 2
         ? resolvedFromLive.markers
         : cachedMetaForBuild?.markers ?? resolvedFromLive.markers;
+
+    // Strict automated educational gate against the REAL YouTube title/metadata (ignores user override!)
+    const singleEduCheck = await evaluateEducationalContent({
+      videoId: activeVideoId,
+      title: oembed.title?.trim() || title,
+      authorName,
+      authorUrl: oembed.author_url ?? canonicalWatchUrl,
+      description: watchDetails?.description,
+      tags: watchDetails?.tags,
+      youtubeCategoryId: watchDetails?.youtubeCategoryId,
+      youtubeCategoryLabel: watchDetails?.youtubeCategoryLabel,
+      topicCategories: watchDetails?.topicCategories,
+      durationSeconds: totalSeconds,
+      chapterCount: resolvedMarkers.length,
+      transcriptSample: transcript.slice(0, 12).map((t) => t.text).join(" "),
+      isLiveContent: watchDetails?.isLiveContent,
+    });
+    if (!singleEduCheck.allowed) {
+      return buildBlockedResponse(singleEduCheck, oembed.title?.trim() || title);
+    }
+    const ownership = await resolveCourseOwnership();
 
     let modules: Module[];
     let episodeCount = 1;
@@ -1555,6 +1869,11 @@ export async function POST(req: Request) {
       prerequisites: ["Follow in order — chapters advance seamlessly"],
       verifiedYoutubeUrl: canonicalWatchUrl,
       isCustomImported: true,
+      ownerUid: ownership.ownerUid,
+      ownerTokenHash: ownership.ownerTokenHash,
+      status: "active",
+      certEligible: singleEduCheck.certEligible,
+      eduGate: singleEduCheck.summary,
       modules: groundedModules,
     };
 
@@ -1575,7 +1894,7 @@ export async function POST(req: Request) {
       },
     };
     const shouldCacheSingle = !body.customTitle?.trim() && !hasCustomSegments && !customThumb;
-    void Promise.allSettled([
+    await Promise.allSettled([
       ...(shouldCacheSingle
         ? [
             saveCachedCourseImport(cacheKey, {
@@ -1592,7 +1911,10 @@ export async function POST(req: Request) {
       saveCloudCourse(course),
     ]);
 
-    return NextResponse.json(singleResponse);
+    return attachOwnerCookie(
+      NextResponse.json(singleResponse),
+      ownership.newOwnerCookieValue
+    );
   } catch (err) {
     return NextResponse.json(
       {

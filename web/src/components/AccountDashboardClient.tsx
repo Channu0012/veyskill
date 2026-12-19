@@ -16,6 +16,7 @@ import {
   Play,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Trophy,
   UserCheck,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { useVeyskillAuth } from "@/lib/authContext";
 import { subscribeLeaderboardLive } from "@/lib/cloudClient";
 import {
   computeCourseCompletion,
+  deleteCustomCourse,
   getAllAvailableCourses,
   getAllProgressMap,
   getCustomCourses,
@@ -101,6 +103,33 @@ export function AccountDashboardClient() {
   const [leaderboard, setLeaderboard] = useState<RankedRow[]>([]);
   const [totalLearners, setTotalLearners] = useState<number>(0);
   const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
+  const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
+  const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteCustom = async (slugToDelete: string) => {
+    if (deletingSlug) return;
+    setDeletingSlug(slugToDelete);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/courses/${encodeURIComponent(slugToDelete)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok && res.status !== 404) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setDeleteError(
+          body?.error || "Could not remove this course from Veyskill right now."
+        );
+        return;
+      }
+      deleteCustomCourse(slugToDelete);
+      setConfirmDeleteSlug(null);
+    } catch {
+      setDeleteError("Network error while removing this course. Please try again.");
+    } finally {
+      setDeletingSlug(null);
+    }
+  };
   const [weekDays, setWeekDays] = useState<
     { ymd: string; label: string; active: boolean }[]
   >(() =>
@@ -525,6 +554,83 @@ export function AccountDashboardClient() {
                 </div>
               )}
             </section>
+
+            {/* Your Created Courses (safe removal) */}
+            {dashboardData.customCourses.length > 0 && (
+              <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display font-bold text-lg text-[#0B1220]">
+                    Your Created Courses ({dashboardData.customCourses.length})
+                  </h2>
+                  <Link
+                    href="/create"
+                    className="text-xs font-semibold text-[#4F46E5] hover:underline"
+                  >
+                    Create New →
+                  </Link>
+                </div>
+                {deleteError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                  >
+                    {deleteError}
+                  </p>
+                )}
+                <div className="divide-y divide-slate-100">
+                  {dashboardData.customCourses.map((c) => {
+                    const confirming = confirmDeleteSlug === c.slug;
+                    return (
+                      <div
+                        key={c.slug}
+                        className="py-3 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/learn/${c.slug}`}
+                            className="text-sm font-bold text-[#0B1220] hover:text-[#4F46E5] truncate block"
+                          >
+                            {c.title}
+                          </Link>
+                          <p className="text-xs text-slate-500 truncate">
+                            {c.instructor} · {c.durationHours}h
+                          </p>
+                        </div>
+                        {confirming ? (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSlug(null)}
+                              className="h-8 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingSlug === c.slug}
+                              onClick={() => void handleDeleteCustom(c.slug)}
+                              className="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              {deletingSlug === c.slug ? "Removing..." : "Delete"}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSlug(c.slug)}
+                            aria-label={`Delete ${c.title}`}
+                            className="h-8 px-2.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Delete</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Real-Time Student Standings Table */}
             <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">

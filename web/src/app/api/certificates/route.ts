@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionUser } from "@/lib/authSession";
-import { getCloudCertificate, saveCloudCertificate } from "@/lib/serverFirestoreRest";
+import {
+  getCloudCertificate,
+  getCloudCourseRawStatus,
+  saveCloudCertificate,
+} from "@/lib/serverFirestoreRest";
 import type { IssuedCertificate } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
@@ -37,6 +41,33 @@ export async function POST(request: NextRequest) {
     }
 
     const sessionUser = await getServerSessionUser();
+    const courseResult = await getCloudCourseRawStatus(body.courseSlug);
+    if (!courseResult.ok && !courseResult.notFound) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Could not verify course eligibility right now. Please try again.",
+        },
+        { status: 503 }
+      );
+    }
+    const courseDoc = courseResult.ok ? courseResult.data : null;
+    if (
+      courseDoc &&
+      (courseDoc.status === "deleted" ||
+        courseDoc.eduGate?.verdict === "blocked" ||
+        courseDoc.certEligible === false)
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Certificates can only be issued for active, verified educational courses.",
+        },
+        { status: 403 }
+      );
+    }
+
     const cert: IssuedCertificate = {
       certId: body.certId,
       sha256Hash: body.sha256Hash,

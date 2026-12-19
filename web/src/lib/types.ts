@@ -67,6 +67,34 @@ export interface CreatorBadge {
   channelUrl?: string;
 }
 
+export interface CourseEduGateSummary {
+  verdict: "approved" | "blocked";
+  score: number;
+  contentType:
+    | "course"
+    | "tutorial"
+    | "lecture"
+    | "music"
+    | "movie"
+    | "podcast"
+    | "interview"
+    | "talk"
+    | "motivation"
+    | "review"
+    | "documentary"
+    | "entertainment"
+    | "gaming"
+    | "vlog"
+    | "comedy"
+    | "sports"
+    | "news"
+    | "short"
+    | "unknown";
+  source: "youtube-api+rules" | "watch-meta+rules" | "llm-verified" | "metadata-rules";
+  reason: string;
+  checkedAt: string;
+}
+
 export interface Course {
   slug: string;
   title: string;
@@ -94,6 +122,12 @@ export interface Course {
   isMultiCreator?: boolean;
   creatorCount?: number;
   verifiedYoutubeUrl?: string;
+  ownerUid?: string;
+  ownerTokenHash?: string;
+  status?: "active" | "deleted";
+  deletedAt?: string;
+  certEligible?: boolean;
+  eduGate?: CourseEduGateSummary;
 }
 
 export interface CareerTrack {

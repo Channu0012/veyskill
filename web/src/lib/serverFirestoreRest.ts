@@ -82,27 +82,46 @@ function docUrl(docPath: string): string {
   return API_KEY ? `${base}?key=${encodeURIComponent(API_KEY)}` : base;
 }
 
-async function getFsDoc<T>(docPath: string): Promise<T | null> {
-  if (!PROJECT_ID) return null;
+async function getFsDocStatus<T>(
+  docPath: string
+): Promise<
+  | { ok: true; data: T; notFound: false; status: 200 }
+  | { ok: false; data: null; notFound: boolean; status: number }
+> {
+  if (!PROJECT_ID) {
+    return { ok: false, data: null, notFound: false, status: 500 };
+  }
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1800);
+    const timer = setTimeout(() => controller.abort(), 3800);
     const res = await fetch(docUrl(docPath), {
       signal: controller.signal,
       cache: "no-store",
     });
     clearTimeout(timer);
-    if (!res.ok) return null;
+    if (res.status === 404) {
+      return { ok: false, data: null, notFound: true, status: 404 };
+    }
+    if (!res.ok) {
+      return { ok: false, data: null, notFound: false, status: res.status };
+    }
     const json = (await res.json()) as FirestoreDocResponse;
-    if (!json.fields) return null;
+    if (!json.fields) {
+      return { ok: false, data: null, notFound: true, status: 404 };
+    }
     const obj: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(json.fields)) {
       obj[k] = fromFsValue(v);
     }
-    return obj as T;
+    return { ok: true, data: obj as T, notFound: false, status: 200 };
   } catch {
-    return null;
+    return { ok: false, data: null, notFound: false, status: 503 };
   }
+}
+
+async function getFsDoc<T>(docPath: string): Promise<T | null> {
+  const result = await getFsDocStatus<T>(docPath);
+  return result.ok ? result.data : null;
 }
 
 async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise<boolean> {
@@ -114,7 +133,7 @@ async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1800);
+    const timer = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(docUrl(docPath), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -126,6 +145,44 @@ async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+async function patchFsDocFields(
+  docPath: string,
+  data: Record<string, unknown>
+): Promise<{ ok: boolean; status: number }> {
+  if (!PROJECT_ID) return { ok: false, status: 500 };
+  try {
+    const fields: Record<string, FirestoreValue> = {};
+    const keys: string[] = [];
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined) {
+        fields[k] = toFsValue(v);
+        keys.push(k);
+      }
+    }
+    if (keys.length === 0) return { ok: false, status: 400 };
+    const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      PROJECT_ID
+    )}/databases/(default)/documents/${docPath}`;
+    const params = new URLSearchParams();
+    if (API_KEY) params.set("key", API_KEY);
+    for (const k of keys) params.append("updateMask.fieldPaths", k);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2400);
+    const res = await fetch(`${base}?${params.toString()}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields }),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    return { ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false, status: 503 };
   }
 }
 
@@ -209,12 +266,33 @@ export async function saveCloudCertificate(cert: IssuedCertificate): Promise<boo
 }
 
 export async function getCloudCourse(slug: string): Promise<Course | null> {
+  const doc = await getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`);
+  if (!doc || doc.status === "deleted" || doc.eduGate?.verdict === "blocked") {
+    return null;
+  }
+  return doc;
+}
+
+export async function getCloudCourseRaw(slug: string): Promise<Course | null> {
   return getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`);
+}
+
+export async function getCloudCourseRawStatus(slug: string) {
+  return getFsDocStatus<Course>(`courses/${encodeURIComponent(slug)}`);
+}
+
+export async function softDeleteCloudCourse(
+  slug: string
+): Promise<{ ok: boolean; status: number }> {
+  return patchFsDocFields(`courses/${encodeURIComponent(slug)}`, {
+    status: "deleted",
+    deletedAt: new Date().toISOString(),
+  });
 }
 
 export async function listCloudCourses(): Promise<Course[]> {
   const rows = await listFsCollection<Partial<Course>>("courses", {
-    pageSize: 40,
+    pageSize: 60,
     timeoutMs: 4000,
     maskFields: [
       "slug",
@@ -239,13 +317,22 @@ export async function listCloudCourses(): Promise<Course[]> {
       "isMultiCreator",
       "creatorCount",
       "verifiedYoutubeUrl",
+      "ownerUid",
+      "status",
+      "certEligible",
+      "eduGate",
     ],
   });
 
   return rows
     .filter(
       (c): c is Partial<Course> & { slug: string; title: string } =>
-        Boolean(c.slug && c.title)
+        Boolean(
+          c.slug &&
+            c.title &&
+            c.status !== "deleted" &&
+            c.eduGate?.verdict !== "blocked"
+        )
     )
     .map((c) => ({
       slug: c.slug,
@@ -285,6 +372,10 @@ export async function listCloudCourses(): Promise<Course[]> {
       isMultiCreator: Boolean(c.isMultiCreator),
       creatorCount: c.creatorCount,
       verifiedYoutubeUrl: c.verifiedYoutubeUrl,
+      ownerUid: c.ownerUid,
+      status: c.status ?? "active",
+      certEligible: c.certEligible ?? true,
+      eduGate: c.eduGate,
     }));
 }
 

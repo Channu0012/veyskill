@@ -94,6 +94,11 @@ export function saveCustomCourse(course: Course): void {
   writeJson(STORAGE_KEYS.customCourses, [course, ...existing]);
 }
 
+export function deleteCustomCourse(slug: string): void {
+  const existing = getCustomCourses().filter((item) => item.slug !== slug);
+  writeJson(STORAGE_KEYS.customCourses, existing);
+}
+
 export function getAllAvailableCourses(): Course[] {
   return [...getCustomCourses(), ...CURATED_COURSES];
 }

@@ -4,7 +4,20 @@ import type { VeyskillUser } from "@/lib/types";
 
 export const SESSION_COOKIE_NAME = "veyskill_session";
 export const OAUTH_STATE_COOKIE_NAME = "veyskill_oauth_state";
+export const OWNER_KEY_COOKIE_NAME = "veyskill_owner_key";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+export function hashOwnerKey(rawKey: string): string {
+  return crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(`owner:${rawKey}`, "utf8")
+    .digest("hex")
+    .slice(0, 32);
+}
+
+export function generateOwnerKey(): string {
+  return crypto.randomBytes(18).toString("base64url");
+}
 
 interface SignedSessionPayload {
   user: VeyskillUser;

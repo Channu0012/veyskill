@@ -18,6 +18,7 @@ import {
   Play,
   Plus,
   Scissors,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   Users,
@@ -33,7 +34,7 @@ import {
 } from "@/components/LongVideoSplitter";
 import { getAllLessonsCount } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
-import { getCustomCourses, saveCustomCourse } from "@/lib/storage";
+import { deleteCustomCourse, getCustomCourses, saveCustomCourse } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
 import {
   buildPartsFromMarkers,
@@ -166,6 +167,14 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   const [loading, setLoading] = useState(false);
   const [buildStepIdx, setBuildStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [blockedMeta, setBlockedMeta] = useState<{
+    contentType: string;
+    reason: string;
+    offendingTitle?: string;
+  } | null>(null);
+  const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
+  const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [importMeta, setImportMeta] = useState<{
     importType?: string;
     episodeCount?: number;
@@ -173,6 +182,55 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     creatorCount?: number;
   } | null>(null);
   const [createdCourse, setCreatedCourse] = useState<Course | null>(null);
+
+  const handleApiErrorResponse = (data: {
+    code?: string;
+    error?: string;
+    eduGate?: {
+      contentType?: string;
+      reason?: string;
+      offendingTitle?: string;
+    };
+  }, fallback: string) => {
+    if (data.code === "NON_EDUCATIONAL_CONTENT" && data.eduGate) {
+      setBlockedMeta({
+        contentType: data.eduGate.contentType || "non-educational",
+        reason: data.eduGate.reason || data.error || fallback,
+        offendingTitle: data.eduGate.offendingTitle,
+      });
+      setError(null);
+      return;
+    }
+    setBlockedMeta(null);
+    setError(data.error || fallback);
+  };
+
+  const handleDeleteCreatedCourse = async (slugToDelete: string) => {
+    if (deletingSlug) return;
+    setDeletingSlug(slugToDelete);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/courses/${encodeURIComponent(slugToDelete)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok && res.status !== 404) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setDeleteError(
+          body?.error || "Could not remove this course from Veyskill right now."
+        );
+        return;
+      }
+      deleteCustomCourse(slugToDelete);
+      if (createdCourse?.slug === slugToDelete) {
+        setCreatedCourse(null);
+      }
+      setConfirmDeleteSlug(null);
+    } catch {
+      setDeleteError("Network error while removing this course. Please try again.");
+    } finally {
+      setDeletingSlug(null);
+    }
+  };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const savedCustomCourses = rev >= 0 ? getCustomCourses() : [];
@@ -197,6 +255,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       return;
     }
     setError(null);
+    setBlockedMeta(null);
     setInspectingPlaylist(true);
     setCreatedCourse(null);
     try {
@@ -207,11 +266,13 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        code?: string;
         playlist?: InspectedPlaylist;
         error?: string;
+        eduGate?: { contentType?: string; reason?: string; offendingTitle?: string };
       };
       if (!res.ok || !data.playlist) {
-        setError(data.error || "Could not load that playlist. Make sure it is public.");
+        handleApiErrorResponse(data, "Could not load that playlist. Make sure it is public.");
         return;
       }
       setInspectedPlaylist(data.playlist);
@@ -231,6 +292,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       return;
     }
     setError(null);
+    setBlockedMeta(null);
     setInspectingLong(true);
     setCreatedCourse(null);
     try {
@@ -241,11 +303,13 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        code?: string;
         video?: InspectedLongVideo;
         error?: string;
+        eduGate?: { contentType?: string; reason?: string; offendingTitle?: string };
       };
       if (!res.ok || !data.video) {
-        setError(data.error || "Could not inspect that YouTube video.");
+        handleApiErrorResponse(data, "Could not inspect that YouTube video.");
         return;
       }
       const vid = data.video;
@@ -273,6 +337,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     const candidate = (rawToAdd ?? batchInputUrl).trim();
     if (!candidate || inspectingBatch) return;
     setError(null);
+    setBlockedMeta(null);
     setInspectingBatch(true);
     try {
       const res = await fetch("/api/youtube/import", {
@@ -282,11 +347,13 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        code?: string;
         video?: InspectedBatchVideo;
         error?: string;
+        eduGate?: { contentType?: string; reason?: string; offendingTitle?: string };
       };
       if (!res.ok || !data.video) {
-        setError(data.error || "Could not load that YouTube video link.");
+        handleApiErrorResponse(data, "Could not load that YouTube video link.");
         return;
       }
       setBatchVideos((prev) => {
@@ -422,16 +489,18 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        code?: string;
         importType?: string;
         episodeCount?: number;
         moduleCount?: number;
         creatorCount?: number;
         course?: Course;
         error?: string;
+        eduGate?: { contentType?: string; reason?: string; offendingTitle?: string };
       };
 
       if (!res.ok || !data.ok || !data.course) {
-        setError(data.error || "Unable to fetch metadata from YouTube.");
+        handleApiErrorResponse(data, "Unable to fetch metadata from YouTube.");
         return;
       }
 
@@ -1149,7 +1218,39 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                   </div>
                 )}
 
-                {error && (
+                {blockedMeta && (
+                  <div
+                    role="alert"
+                    data-testid="edu-gate-blocked-banner"
+                    className="rounded-2xl bg-amber-50/80 border border-amber-200 p-4 flex items-start gap-3"
+                  >
+                    <span className="h-9 w-9 rounded-xl bg-white border border-amber-200/90 text-amber-700 inline-flex items-center justify-center shrink-0">
+                      <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-xs sm:text-sm font-bold text-[#0B1220]">
+                          Educational Content Only
+                        </p>
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-amber-200 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                          {blockedMeta.contentType === "short"
+                            ? "Too Short"
+                            : blockedMeta.contentType}
+                        </span>
+                      </div>
+                      {blockedMeta.offendingTitle && (
+                        <p className="text-xs font-semibold text-amber-900 truncate">
+                          {blockedMeta.offendingTitle}
+                        </p>
+                      )}
+                      <p className="text-xs text-slate-700 leading-relaxed">
+                        {blockedMeta.reason}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {error && !blockedMeta && (
                   <div
                     role="alert"
                     className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-700 font-medium"
@@ -1360,47 +1461,105 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             </section>
           )}
 
-          {/* Saved Custom Courses */}
+          {/* Saved Custom Courses with safe delete */}
           {savedCustomCourses.length > 0 && (
             <section className="space-y-4">
               <h2 className="font-display font-bold text-lg text-[#0B1220]">
                 Your Created Courses ({savedCustomCourses.length})
               </h2>
+              {deleteError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                >
+                  {deleteError}
+                </p>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {savedCustomCourses.map((c) => {
                   const rowCreators = resolveCourseCreators(c);
+                  const isConfirming = confirmDeleteSlug === c.slug;
+                  const isDeleting = deletingSlug === c.slug;
                   return (
-                    <Link
+                    <div
                       key={c.slug}
-                      href={`/learn/${c.slug}`}
-                      className="card-lift rounded-2xl bg-white border border-slate-200/90 hover:border-[#4F46E5]/45 overflow-hidden flex flex-col"
+                      data-testid={`saved-course-${c.slug}`}
+                      className="rounded-2xl bg-white border border-slate-200/90 hover:border-[#4F46E5]/45 overflow-hidden flex flex-col transition-colors"
                     >
-                      <div className="aspect-video w-full bg-slate-100 overflow-hidden">
-                        <Image
-                          src={c.thumbnailUrl}
-                          alt={c.title}
-                          width={400}
-                          height={225}
-                          unoptimized
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="p-3.5 space-y-1.5">
-                        <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500 min-w-0">
-                          <CreatorAvatarStack
-                            creators={rowCreators}
-                            sizeClass="h-4 w-4 text-[8px]"
-                            maxVisible={5}
+                      <Link href={`/learn/${c.slug}`} className="flex flex-col flex-1">
+                        <div className="aspect-video w-full bg-slate-100 overflow-hidden">
+                          <Image
+                            src={c.thumbnailUrl}
+                            alt={c.title}
+                            width={400}
+                            height={225}
+                            unoptimized
+                            className="w-full h-full object-cover"
                           />
-                          <span className="truncate">
-                            {rowCreators.map((cr) => cr.name).join(", ")} · {getAllLessonsCount(c)} lessons · {c.durationHours}h
-                          </span>
                         </div>
-                        <p className="font-display font-bold text-sm text-[#0B1220] line-clamp-2">
-                          {c.title}
-                        </p>
+                        <div className="p-3.5 pb-2 space-y-1.5 flex-1">
+                          <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500 min-w-0">
+                            <CreatorAvatarStack
+                              creators={rowCreators}
+                              sizeClass="h-4 w-4 text-[8px]"
+                              maxVisible={5}
+                            />
+                            <span className="truncate">
+                              {rowCreators.map((cr) => cr.name).join(", ")} · {getAllLessonsCount(c)} lessons · {c.durationHours}h
+                            </span>
+                          </div>
+                          <p className="font-display font-bold text-sm text-[#0B1220] line-clamp-2">
+                            {c.title}
+                          </p>
+                        </div>
+                      </Link>
+
+                      <div className="px-3.5 py-2.5 border-t border-slate-100 flex items-center justify-between gap-2 bg-[#FAFBFD]">
+                        {isConfirming ? (
+                          <>
+                            <span className="text-[11px] font-semibold text-rose-700">
+                              Remove course?
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => setConfirmDeleteSlug(null)}
+                                className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                data-testid={`confirm-delete-${c.slug}`}
+                                onClick={() => void handleDeleteCreatedCourse(c.slug)}
+                                className="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                {isDeleting ? "Removing..." : "Delete"}
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0D9488]">
+                              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Verified Edu</span>
+                            </span>
+                            <button
+                              type="button"
+                              data-testid={`delete-course-${c.slug}`}
+                              onClick={() => setConfirmDeleteSlug(c.slug)}
+                              aria-label={`Delete ${c.title}`}
+                              className="h-7 px-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Delete</span>
+                            </button>
+                          </>
+                        )}
                       </div>
-                    </Link>
+                    </div>
                   );
                 })}
               </div>
