@@ -175,6 +175,92 @@ export function recordLessonQuizScore(
   });
 }
 
+export function getModuleAssessmentQuestions(mod: Course["modules"][number]): {
+  question: Course["modules"][number]["lessons"][number]["quiz"][number];
+  lessonId: string;
+  lessonTitle: string;
+}[] {
+  const seen = new Set<string>();
+  const collected: {
+    question: Course["modules"][number]["lessons"][number]["quiz"][number];
+    lessonId: string;
+    lessonTitle: string;
+  }[] = [];
+
+  for (const lesson of mod.lessons) {
+    for (const q of lesson.quiz ?? []) {
+      const sig = q.prompt.trim().toLowerCase();
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      collected.push({ question: q, lessonId: lesson.id, lessonTitle: lesson.title });
+    }
+  }
+  return collected.slice(0, 8);
+}
+
+export function computeModuleStatus(
+  mod: Course["modules"][number],
+  progress: CourseProgress
+): {
+  totalLessons: number;
+  completedLessons: number;
+  allLessonsDone: boolean;
+  bestScore: number | null;
+  passed: boolean;
+  questionCount: number;
+} {
+  const totalLessons = mod.lessons.length;
+  const completedLessons = mod.lessons.filter((l) =>
+    progress.completedLessonIds.includes(l.id)
+  ).length;
+  const allLessonsDone = totalLessons > 0 && completedLessons === totalLessons;
+  const scores = mod.lessons
+    .map((l) => progress.quizScores[l.id])
+    .filter((s): s is number => typeof s === "number");
+  const passedAll =
+    totalLessons > 0 && mod.lessons.every((l) => (progress.quizScores[l.id] ?? 0) >= 70);
+  const bestScore =
+    scores.length === totalLessons && scores.length > 0
+      ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
+      : scores.length > 0
+      ? Math.max(...scores)
+      : null;
+
+  return {
+    totalLessons,
+    completedLessons,
+    allLessonsDone,
+    bestScore,
+    passed: passedAll,
+    questionCount: getModuleAssessmentQuestions(mod).length,
+  };
+}
+
+export function recordModuleAssessmentScore(
+  slug: string,
+  mod: Course["modules"][number],
+  scorePercent: number
+): CourseProgress {
+  const current = getCourseProgress(slug);
+  const rounded = Math.round(scorePercent);
+  const updatedQuizScores: Record<string, number> = { ...current.quizScores };
+  const completedSet = new Set(current.completedLessonIds);
+
+  for (const lesson of mod.lessons) {
+    updatedQuizScores[lesson.id] = Math.max(updatedQuizScores[lesson.id] ?? 0, rounded);
+    if (rounded >= 70) {
+      completedSet.add(lesson.id);
+    }
+  }
+
+  return saveCourseProgress(slug, {
+    ...current,
+    completedLessonIds: Array.from(completedSet),
+    quizScores: updatedQuizScores,
+    lastLessonId: mod.lessons[mod.lessons.length - 1]?.id ?? current.lastLessonId,
+  });
+}
+
 export function recordConceptDefense(
   slug: string,
   lessonId: string,

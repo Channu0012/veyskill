@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Clock, Send, X } from "lucide-react";
-import { VeyskillAiPrismIcon } from "@/components/VeyskillIcons";
+import { ArrowUp, Clock, RotateCcw, Sparkles, X } from "lucide-react";
 import type {
   ChapterTimestamp,
   QuizQuestion,
@@ -42,7 +41,7 @@ function renderInlineMarkdown(line: string, keyPrefix: string) {
       return (
         <code
           key={key}
-          className="px-1 py-0.5 rounded bg-slate-200/70 font-mono-code text-[0.9em]"
+          className="px-1.5 py-0.5 rounded-md bg-slate-200/70 font-mono-code text-[0.88em]"
         >
           {part.slice(1, -1)}
         </code>
@@ -66,7 +65,7 @@ function renderFormattedMessage(content: string) {
       return <div key={`sp-${i}`} className="h-2" />;
     }
     return (
-      <p key={`ln-${i}`} className="leading-relaxed">
+      <p key={`ln-${i}`} className="leading-[1.6]">
         {renderInlineMarkdown(line, `m-${i}`)}
       </p>
     );
@@ -75,9 +74,8 @@ function renderFormattedMessage(content: string) {
 
 const STARTER_PROMPTS = [
   "Summarize with timestamps",
-  "Quiz me right now",
-  "What are common mistakes here?",
   "Explain this step by step",
+  "Quiz me with a practice question",
 ];
 
 export function AskVeyskillDrawer({
@@ -90,7 +88,7 @@ export function AskVeyskillDrawer({
   chapters,
   quiz,
   transcriptSegments,
-  mode = "panel",
+  mode = "drawer",
   isOpen = true,
   onClose,
   onJumpToTimeLabel,
@@ -99,15 +97,7 @@ export function AskVeyskillDrawer({
   const [hydratedTranscript, setHydratedTranscript] = useState<TranscriptSegment[]>(
     transcriptSegments ?? []
   );
-  const [messages, setMessages] = useState<TutorMessage[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content: `Synced to "${lessonTitle}". Ask a concept question, paste code or an error you hit, or try a quick quiz check.`,
-      citations: chapters.slice(0, 2).map((c) => c.timeLabel),
-      timestamp: "Ready",
-    },
-  ]);
+  const [messages, setMessages] = useState<TutorMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const msgCounterRef = useRef(0);
@@ -135,6 +125,15 @@ export function AskVeyskillDrawer({
       active = false;
     };
   }, [youtubeId, startSeconds, endSeconds, transcriptSegments]);
+
+  useEffect(() => {
+    if (mode !== "drawer" || !isOpen || !onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mode, isOpen, onClose]);
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -212,9 +211,7 @@ export function AskVeyskillDrawer({
           buffer = frames.pop() ?? "";
 
           for (const frame of frames) {
-            const line = frame
-              .split("\n")
-              .find((l) => l.startsWith("data: "));
+            const line = frame.split("\n").find((l) => l.startsWith("data: "));
             if (!line) continue;
             try {
               const evt = JSON.parse(line.slice(6)) as {
@@ -264,7 +261,6 @@ export function AskVeyskillDrawer({
           followUps?: string[];
           mode?: string;
         };
-
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
@@ -272,7 +268,7 @@ export function AskVeyskillDrawer({
                   ...m,
                   content:
                     data.reply ||
-                    "Ask any question about this lecture and I'll walk through it step by step.",
+                    "Ask any question about this lesson and I'll walk through it step by step.",
                   citations: data.citations ?? [],
                   followUps: data.followUps ?? [],
                   timestamp:
@@ -306,158 +302,217 @@ export function AskVeyskillDrawer({
     void sendMessage(input);
   };
 
-  const shellClass =
-    mode === "drawer"
-      ? "fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl flex flex-col"
-      : darkSurface
-      ? "flex flex-col h-full bg-slate-900 text-slate-100 border border-slate-800 rounded-xl overflow-hidden"
-      : "flex flex-col h-full bg-white text-slate-900 border border-slate-200 rounded-xl overflow-hidden";
+  const surfaceBg = darkSurface ? "bg-[#0F172A] text-slate-100 border-slate-800" : "bg-white text-[#0B1220] border-slate-200";
+  const muted = darkSurface ? "text-slate-400" : "text-slate-500";
 
-  const headerBorder = darkSurface
-    ? "border-slate-800 bg-slate-900"
-    : "border-slate-200 bg-[#F9FAFB]";
-  const bubbleAssistant = darkSurface
-    ? "bg-slate-800 text-slate-100 border border-slate-700"
-    : "bg-slate-50 text-slate-800 border border-slate-200";
-  const pillClass = darkSurface
-    ? "bg-slate-800 hover:bg-slate-700 text-indigo-300 border-slate-700"
-    : "bg-indigo-50/70 hover:bg-indigo-100 text-[#4F46E5] border-indigo-200";
-
-  return (
-    <aside aria-label="Veyskill AI Study Tutor" className={shellClass}>
-      <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${headerBorder}`}>
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="h-8 w-8 rounded-lg bg-white border border-indigo-200/80 inline-flex items-center justify-center shrink-0">
-            <VeyskillAiPrismIcon className="w-4 h-4" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="font-display font-bold text-sm truncate">Ask Veyskill AI</h2>
-            <p className={`text-[11px] truncate ${darkSurface ? "text-slate-400" : "text-slate-500"}`}>
-              Synced to: {lessonTitle}
-            </p>
-          </div>
-        </div>
-        {mode === "drawer" && onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close AI tutor drawer"
-            className="h-9 w-9 rounded-lg hover:bg-slate-200/70 inline-flex items-center justify-center text-slate-600 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Quick Starter Prompt Pills */}
+  const panelContent = (
+    <aside
+      aria-label="Veyskill AI Study Tutor"
+      className={
+        mode === "drawer"
+          ? `fixed inset-y-0 right-0 z-50 w-full max-w-[420px] border-l shadow-[0_24px_80px_-20px_rgba(11,18,32,0.28)] flex flex-col ${surfaceBg}`
+          : `flex flex-col h-full border rounded-2xl overflow-hidden ${surfaceBg}`
+      }
+    >
+      {/* Clean Minimal Header */}
       <div
-        className={`px-3 py-2.5 border-b flex flex-wrap gap-1.5 ${
+        className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${
           darkSurface ? "border-slate-800" : "border-slate-100"
         }`}
       >
-        {STARTER_PROMPTS.map((prompt) => (
-          <button
-            key={prompt}
-            type="button"
-            onClick={() => void sendMessage(prompt)}
-            className={`btn-press px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${pillClass}`}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`h-8 w-8 rounded-xl inline-flex items-center justify-center shrink-0 ${
+              darkSurface
+                ? "bg-slate-800 text-slate-200"
+                : "bg-slate-100 text-[#0B1220]"
+            }`}
           >
-            {prompt}
-          </button>
-        ))}
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-display font-bold text-sm tracking-tight">Veyskill AI</h2>
+            <p className={`text-[11px] truncate ${muted}`}>{lessonTitle}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMessages([])}
+              aria-label="Clear chat"
+              title="New conversation"
+              className={`h-8 w-8 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
+                darkSurface ? "text-slate-400 hover:bg-slate-800" : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              }`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {mode === "drawer" && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close AI tutor drawer"
+              className={`h-8 w-8 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
+                darkSurface ? "text-slate-400 hover:bg-slate-800" : "text-slate-500 hover:bg-slate-100 hover:text-[#0B1220]"
+              }`}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Message Feed */}
-      <div className="flex-1 overflow-y-auto p-3.5 pb-4 space-y-3 min-h-[240px] max-h-[480px]">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
-          >
+      <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+        {messages.length === 0 ? (
+          <div className="h-full flex flex-col justify-center gap-6 py-8">
+            <div className="space-y-1.5">
+              <p className="font-display font-bold text-lg tracking-tight">
+                Stuck on something?
+              </p>
+              <p className={`text-xs sm:text-sm leading-relaxed ${muted}`}>
+                Ask anything about this lesson and jump straight to the exact timestamp where it&apos;s explained.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {STARTER_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => void sendMessage(prompt)}
+                  className={`w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium transition-[background-color,border-color,transform] duration-150 active:scale-[0.99] cursor-pointer ${
+                    darkSurface
+                      ? "bg-slate-800/50 border-slate-700 hover:border-slate-500 text-slate-200"
+                      : "bg-[#F8FAFC] border-slate-200/90 hover:bg-white hover:border-[#4F46E5]/50 text-[#0B1220]"
+                  }`}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          messages.map((msg) => (
             <div
-              className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed ${
-                msg.role === "user" ? "bg-[#0B1220] text-white" : bubbleAssistant
-              }`}
+              key={msg.id}
+              className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
             >
-              {msg.role === "assistant" && (
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#4F46E5] mb-1">
-                  <VeyskillAiPrismIcon className="w-3.5 h-3.5" />
-                  <span>VEYSKILL Tutor · {msg.timestamp}</span>
+              {msg.role === "user" ? (
+                <div
+                  className={`max-w-[85%] rounded-2xl rounded-br-sm px-4 py-2.5 text-sm leading-relaxed ${
+                    darkSurface ? "bg-white text-[#0B1220]" : "bg-[#0B1220] text-white"
+                  }`}
+                >
+                  {msg.content}
                 </div>
-              )}
-              <div className="space-y-0.5">
-                {msg.content
-                  ? renderFormattedMessage(msg.content)
-                  : msg.role === "assistant"
-                  ? "Reading lecture notes..."
-                  : ""}
-              </div>
+              ) : (
+                <div className="w-full space-y-2.5 text-sm">
+                  <div className="space-y-1">
+                    {msg.content ? (
+                      renderFormattedMessage(msg.content)
+                    ) : (
+                      <span className={`text-xs ${muted}`}>Thinking...</span>
+                    )}
+                  </div>
 
-              {msg.citations && msg.citations.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-slate-200/50 flex flex-wrap gap-1.5">
-                  {msg.citations.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => onJumpToTimeLabel?.(t)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono-code font-semibold bg-indigo-50 text-[#4F46E5] hover:bg-indigo-100 cursor-pointer"
-                    >
-                      <Clock className="w-3 h-3" aria-hidden="true" />
-                      Jump {t}
-                    </button>
-                  ))}
-                </div>
-              )}
+                  {msg.citations && msg.citations.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {msg.citations.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => onJumpToTimeLabel?.(t)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono-code font-semibold bg-indigo-50 text-[#4F46E5] hover:bg-indigo-100 cursor-pointer transition-colors"
+                        >
+                          <Clock className="w-3 h-3" aria-hidden="true" />
+                          <span>{t}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
-              {msg.role === "assistant" && msg.followUps && msg.followUps.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {msg.followUps.map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => void sendMessage(f)}
-                      className="px-2 py-0.5 rounded-full border border-slate-200 bg-white hover:border-[#4F46E5] text-[11px] font-medium text-slate-600 hover:text-[#4F46E5] cursor-pointer"
-                    >
-                      {f}
-                    </button>
-                  ))}
+                  {msg.followUps && msg.followUps.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {msg.followUps.map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          disabled={loading}
+                          onClick={() => void sendMessage(f)}
+                          className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                            darkSurface
+                              ? "border-slate-700 text-slate-300 hover:border-slate-500"
+                              : "border-slate-200 text-slate-600 hover:border-[#4F46E5] hover:text-[#4F46E5]"
+                          }`}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          </div>
-        ))}
+          ))
+        )}
         <div ref={feedEndRef} />
       </div>
 
-      {/* Input Bar */}
+      {/* Sleek Bottom Composer */}
       <form
         onSubmit={handleSubmit}
-        className={`p-3 border-t flex items-center gap-2 ${
-          darkSurface ? "border-slate-800 bg-slate-900" : "border-slate-200 bg-slate-50"
-        }`}
+        className={`p-4 border-t ${darkSurface ? "border-slate-800" : "border-slate-100"}`}
       >
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask a question, paste code, or type A/B/C/D..."
-          aria-label="Ask AI Study Tutor"
-          className={`flex-1 h-10 px-3 rounded-lg border text-xs sm:text-sm focus:outline-none focus:border-[#4F46E5] ${
+        <div
+          className={`rounded-2xl border p-1.5 pl-4 flex items-center gap-2 transition-[border-color,background-color] duration-150 ${
             darkSurface
-              ? "bg-slate-800 border-slate-700 text-white placeholder:text-slate-400"
-              : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-500"
+              ? "bg-slate-900 border-slate-700 focus-within:border-indigo-400"
+              : "bg-[#F8FAFC] border-slate-200 focus-within:bg-white focus-within:border-[#4F46E5]"
           }`}
-        />
-        <button
-          type="submit"
-          disabled={loading || !input.trim()}
-          aria-label="Send message to tutor"
-          className="btn-press h-10 px-3.5 rounded-lg bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-50 text-white inline-flex items-center justify-center cursor-pointer"
         >
-          <Send className="w-4 h-4" aria-hidden="true" />
-        </button>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask about this lesson..."
+            aria-label="Ask AI Study Tutor"
+            className="flex-1 h-9 bg-transparent text-sm placeholder:text-slate-400 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={loading || !input.trim()}
+            aria-label="Send message to tutor"
+            className={`h-8 w-8 rounded-full inline-flex items-center justify-center shrink-0 transition-[background-color,opacity,transform] duration-150 active:scale-[0.94] cursor-pointer disabled:cursor-not-allowed ${
+              input.trim() && !loading
+                ? "bg-[#0B1220] hover:bg-[#4F46E5] text-white"
+                : darkSurface
+                ? "bg-slate-800 text-slate-500"
+                : "bg-slate-200 text-slate-400"
+            }`}
+          >
+            <ArrowUp className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
       </form>
     </aside>
   );
+
+  if (mode === "drawer") {
+    return (
+      <>
+        <div
+          aria-hidden="true"
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-[#0B1220]/25 backdrop-blur-[2px]"
+        />
+        {panelContent}
+      </>
+    );
+  }
+
+  return panelContent;
 }

@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   CheckCircle2,
+  ClipboardCheck,
   ExternalLink,
+  GraduationCap,
   Loader2,
   Play,
   RotateCcw,
@@ -20,6 +22,7 @@ interface YTPlayerInstance {
   mute: () => void;
   unMute: () => void;
   getCurrentTime: () => number;
+  getDuration: () => number;
   getPlayerState: () => number;
   destroy: () => void;
 }
@@ -73,46 +76,52 @@ function ensureYouTubeIframeApi(onReady: () => void): void {
   }
 }
 
+export interface PlayerNextStep {
+  kind: "lesson" | "assessment" | "certificate";
+  title: string;
+  subtitle?: string;
+}
+
 interface VeyskillYouTubePlayerProps {
   lesson: Lesson;
-  nextLesson: Lesson | null;
+  nextStep: PlayerNextStep | null;
   seekRequest: { seconds: number; nonce: number } | null;
   darkSurface?: boolean;
   onLessonFinished: (lessonId: string) => void;
   onAdvanceNext: () => void;
-  onOpenQuiz: () => void;
 }
 
 type StreamPhase = "connecting" | "buffering" | "ready" | "slow_retry";
 
 export function VeyskillYouTubePlayer({
   lesson,
-  nextLesson,
+  nextStep,
   seekRequest,
   darkSurface = false,
   onLessonFinished,
   onAdvanceNext,
-  onOpenQuiz,
 }: VeyskillYouTubePlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const endedGuardRef = useRef<boolean>(false);
+  const hasPlayedRef = useRef<boolean>(false);
 
   const [streamPhase, setStreamPhase] = useState<StreamPhase>("connecting");
   const [reloadNonce, setReloadNonce] = useState(0);
   const [mutedNotice, setMutedNotice] = useState(false);
+  const [pausedOverlay, setPausedOverlay] = useState(false);
   const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
   const [finishedFinal, setFinishedFinal] = useState(false);
 
   const onLessonFinishedRef = useRef(onLessonFinished);
   const onAdvanceNextRef = useRef(onAdvanceNext);
-  const nextLessonRef = useRef(nextLesson);
+  const nextStepRef = useRef(nextStep);
 
   useEffect(() => {
     onLessonFinishedRef.current = onLessonFinished;
     onAdvanceNextRef.current = onAdvanceNext;
-    nextLessonRef.current = nextLesson;
-  }, [onLessonFinished, onAdvanceNext, nextLesson]);
+    nextStepRef.current = nextStep;
+  }, [onLessonFinished, onAdvanceNext, nextStep]);
 
   const startSec = lesson.startSeconds ?? 0;
   const endSec = lesson.endSeconds;
@@ -123,6 +132,7 @@ export function VeyskillYouTubePlayer({
     let autoplayTimer: ReturnType<typeof setTimeout> | null = null;
     let slowWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
     endedGuardRef.current = false;
+    hasPlayedRef.current = false;
 
     const resetOverlayTimer = setTimeout(() => {
       if (!active) return;
@@ -130,9 +140,9 @@ export function VeyskillYouTubePlayer({
       setCountdownSeconds(null);
       setFinishedFinal(false);
       setMutedNotice(false);
+      setPausedOverlay(false);
     }, 0);
 
-    // Detect slow connection / script block so users never see an unexplained dead box
     slowWatchdogTimer = setTimeout(() => {
       if (!active) return;
       setStreamPhase((prev) => (prev === "connecting" ? "slow_retry" : prev));
@@ -141,15 +151,38 @@ export function VeyskillYouTubePlayer({
     const triggerEndOverlay = () => {
       if (!active || endedGuardRef.current) return;
       endedGuardRef.current = true;
+      setPausedOverlay(false);
       try {
         playerRef.current?.pauseVideo();
       } catch {}
       onLessonFinishedRef.current(lesson.id);
-      if (nextLessonRef.current) {
+      if (nextStepRef.current) {
         setCountdownSeconds(3);
       } else {
         setFinishedFinal(true);
       }
+    };
+
+    const startProgressMonitor = (target: YTPlayerInstance) => {
+      if (pollTimer !== null) return;
+      pollTimer = setInterval(() => {
+        if (!active || endedGuardRef.current) return;
+        try {
+          const current = target.getCurrentTime();
+          if (typeof endSec === "number" && endSec > startSec) {
+            // Stop cleanly before chapter cut so YouTube never shows unrelated cards
+            if (current >= endSec - 0.5) {
+              triggerEndOverlay();
+            }
+          } else {
+            // Stop cleanly 1.2s before native YouTube end so end-screen recommendations never flash
+            const total = target.getDuration();
+            if (total > 20 && current >= total - 1.2) {
+              triggerEndOverlay();
+            }
+          }
+        } catch {}
+      }, 250);
     };
 
     ensureYouTubeIframeApi(() => {
@@ -169,7 +202,10 @@ export function VeyskillYouTubePlayer({
           start: startSec,
           rel: 0,
           modestbranding: 1,
+          iv_load_policy: 3,
+          cc_load_policy: 0,
           playsinline: 1,
+          controls: 1,
           enablejsapi: 1,
           origin: typeof window !== "undefined" ? window.location.origin : "",
         },
@@ -179,9 +215,7 @@ export function VeyskillYouTubePlayer({
             if (slowWatchdogTimer) clearTimeout(slowWatchdogTimer);
             setStreamPhase("buffering");
             try {
-              if (startSec > 0) {
-                ev.target.seekTo(startSec, true);
-              }
+              if (startSec > 0) ev.target.seekTo(startSec, true);
               ev.target.playVideo();
             } catch {}
 
@@ -190,12 +224,15 @@ export function VeyskillYouTubePlayer({
               try {
                 const state = ev.target.getPlayerState();
                 if (state === 1) {
+                  hasPlayedRef.current = true;
                   setStreamPhase("ready");
+                  startProgressMonitor(ev.target);
                 } else {
                   ev.target.mute();
                   ev.target.playVideo();
                   setMutedNotice(true);
                   setStreamPhase("ready");
+                  startProgressMonitor(ev.target);
                 }
               } catch {
                 setStreamPhase("ready");
@@ -206,21 +243,19 @@ export function VeyskillYouTubePlayer({
             if (!active) return;
             if (ev.data === 3) {
               setStreamPhase("buffering");
-            } else if (ev.data === 1 || ev.data === 2) {
+              setPausedOverlay(false);
+            } else if (ev.data === 1) {
+              hasPlayedRef.current = true;
               setStreamPhase("ready");
-            }
-            if (ev.data === 1 && pollTimer === null && typeof endSec === "number" && endSec > startSec) {
-              pollTimer = setInterval(() => {
-                if (!active) return;
-                try {
-                  const t = ev.target.getCurrentTime();
-                  if (t >= endSec - 0.35) {
-                    triggerEndOverlay();
-                  }
-                } catch {}
-              }, 250);
-            }
-            if (ev.data === 0) {
+              setPausedOverlay(false);
+              startProgressMonitor(ev.target);
+            } else if (ev.data === 2) {
+              setStreamPhase("ready");
+              // Show calm Veyskill Resume HUD so YouTube's paused "More videos" shelf doesn't dominate
+              if (hasPlayedRef.current && !endedGuardRef.current) {
+                setPausedOverlay(true);
+              }
+            } else if (ev.data === 0) {
               triggerEndOverlay();
             }
           },
@@ -245,7 +280,12 @@ export function VeyskillYouTubePlayer({
 
   useEffect(() => {
     if (!seekRequest || !playerRef.current) return;
-    const seekUiTimer = setTimeout(() => setStreamPhase("buffering"), 0);
+    const seekUiTimer = setTimeout(() => {
+      setStreamPhase("buffering");
+      setPausedOverlay(false);
+      setCountdownSeconds(null);
+      setFinishedFinal(false);
+    }, 0);
     try {
       endedGuardRef.current = false;
       playerRef.current.seekTo(seekRequest.seconds, true);
@@ -278,9 +318,17 @@ export function VeyskillYouTubePlayer({
     setMutedNotice(false);
   };
 
+  const handleResume = () => {
+    setPausedOverlay(false);
+    try {
+      playerRef.current?.playVideo();
+    } catch {}
+  };
+
   const handleReplayCurrent = () => {
     setCountdownSeconds(null);
     setFinishedFinal(false);
+    setPausedOverlay(false);
     endedGuardRef.current = false;
     try {
       playerRef.current?.seekTo(startSec, true);
@@ -293,20 +341,20 @@ export function VeyskillYouTubePlayer({
     countdownSeconds !== null ? strokeDash * ((3 - countdownSeconds) / 3) : 0;
 
   return (
-    <div className="relative rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/90 shadow-md aspect-video">
+    <div className="relative rounded-2xl overflow-hidden bg-[#0B1220] shadow-[0_24px_60px_-28px_rgba(11,18,32,0.45)] ring-1 ring-black/10 aspect-video">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Low-Internet / Pre-Play & Buffering Loading Overlay */}
+      {/* Connecting / Buffering / Slow Connection Overlay */}
       {(streamPhase === "connecting" || streamPhase === "buffering" || streamPhase === "slow_retry") &&
         countdownSeconds === null &&
         !finishedFinal && (
           <div
             role="status"
             aria-live="polite"
-            className={`absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center transition-opacity ${
+            className={`absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center transition-opacity duration-200 ${
               streamPhase === "buffering"
-                ? "bg-white/70 backdrop-blur-md pointer-events-none"
-                : "bg-white/90 backdrop-blur-md"
+                ? "bg-[#0B1220]/50 backdrop-blur-sm pointer-events-none"
+                : "bg-[#0B1220]/90 backdrop-blur-md"
             }`}
           >
             <Image
@@ -314,35 +362,33 @@ export function VeyskillYouTubePlayer({
               alt=""
               fill
               unoptimized
-              className="object-cover opacity-15 blur-sm pointer-events-none"
+              className="object-cover opacity-20 blur-sm pointer-events-none"
             />
-            <div className="relative z-10 flex flex-col items-center gap-3 max-w-sm">
+            <div className="relative z-10 flex flex-col items-center gap-3 max-w-sm text-white">
               {streamPhase !== "slow_retry" ? (
                 <>
-                  <span className="h-12 w-12 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center">
-                    <Loader2 className="w-6 h-6 text-[#4F46E5] animate-spin" aria-hidden="true" />
+                  <span className="h-12 w-12 rounded-full bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur-md">
+                    <Loader2 className="w-5 h-5 text-white animate-spin" aria-hidden="true" />
                   </span>
                   <div className="space-y-1">
-                    <p className="font-display font-bold text-sm text-[#0B1220]">
-                      {streamPhase === "buffering"
-                        ? "Buffering lecture stream..."
-                        : "Loading YouTube lecture..."}
+                    <p className="font-display font-semibold text-sm">
+                      {streamPhase === "buffering" ? "Buffering lesson..." : "Preparing your lesson..."}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      Adapting cleanly to your connection speed
+                    <p className="text-xs text-slate-300">
+                      Streaming via official YouTube embed
                     </p>
                   </div>
                 </>
               ) : (
                 <>
-                  <p className="font-display font-bold text-sm text-[#0B1220]">
+                  <p className="font-display font-bold text-sm">
                     Slow connection detected while loading video
                   </p>
                   <div className="flex flex-wrap justify-center gap-2">
                     <button
                       type="button"
                       onClick={() => setReloadNonce((n) => n + 1)}
-                      className="btn-press h-9 px-4 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-4 rounded-full bg-white hover:bg-slate-100 text-[#0B1220] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Retry Stream</span>
@@ -351,7 +397,7 @@ export function VeyskillYouTubePlayer({
                       href={`https://www.youtube.com/watch?v=${lesson.youtubeId}&t=${startSec}s`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn-press h-9 px-4 rounded-full bg-white border border-slate-300 text-[#0B1220] text-xs font-semibold inline-flex items-center gap-1.5"
+                      className="h-9 px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                     >
                       <span>Open on YouTube</span>
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -363,26 +409,77 @@ export function VeyskillYouTubePlayer({
           </div>
         )}
 
-      {/* Muted Auto-Start Unmute Pill */}
-      {streamPhase === "ready" && mutedNotice && countdownSeconds === null && !finishedFinal && (
-        <button
-          type="button"
-          onClick={handleUnmute}
-          className="btn-press absolute top-3.5 right-3.5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 backdrop-blur-md text-[#0B1220] text-xs font-semibold shadow-lg border border-slate-200 cursor-pointer"
-        >
-          <Volume2 className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
-          <span>Auto-started · Tap for audio</span>
-        </button>
-      )}
+      {/* Calm Dismissible Pause Overlay (masks YouTube's paused "More videos" shelf cleanly) */}
+      {pausedOverlay &&
+        streamPhase === "ready" &&
+        countdownSeconds === null &&
+        !finishedFinal && (
+          <div
+            role="dialog"
+            aria-label="Lesson paused"
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-[#0B1220]/72 backdrop-blur-md text-white transition-opacity duration-200"
+          >
+            <button
+              type="button"
+              onClick={() => setPausedOverlay(false)}
+              aria-label="Dismiss pause overlay to access player controls"
+              className="absolute top-3.5 right-3.5 h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 inline-flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-4 h-4 text-white" />
+            </button>
+            <div className="max-w-md space-y-4">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-teal-300">
+                Paused
+              </p>
+              <h3 className="font-display font-bold text-lg sm:text-xl leading-snug line-clamp-2">
+                {lesson.title}
+              </h3>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleResume}
+                  className="h-11 px-6 rounded-full bg-white hover:bg-indigo-50 text-[#0B1220] text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-lg cursor-pointer transition-[transform,background-color] duration-150 active:scale-[0.97]"
+                >
+                  <Play className="w-4 h-4 fill-[#0B1220]" aria-hidden="true" />
+                  <span>Resume Lesson</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReplayCurrent}
+                  className="h-11 px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Restart</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
-      {/* End-of-Video Screen Blur + 3-Second Countdown Overlay */}
-      {countdownSeconds !== null && nextLesson && (
+      {/* Muted Auto-Start Unmute Pill */}
+      {streamPhase === "ready" &&
+        mutedNotice &&
+        !pausedOverlay &&
+        countdownSeconds === null &&
+        !finishedFinal && (
+          <button
+            type="button"
+            onClick={handleUnmute}
+            className="btn-press absolute top-3.5 right-3.5 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0B1220]/90 hover:bg-[#4F46E5] backdrop-blur-md text-white text-xs font-semibold shadow-lg border border-white/15 cursor-pointer"
+          >
+            <Volume2 className="w-4 h-4" aria-hidden="true" />
+            <span>Tap for audio</span>
+          </button>
+        )}
+
+      {/* End-of-Video Blur + 3s Auto-Advance Overlay (Next Lesson / Module Assessment / Certificate) */}
+      {countdownSeconds !== null && nextStep && (
         <div
           role="dialog"
           aria-live="polite"
           aria-label="Up next countdown"
           className={`absolute inset-0 z-30 flex items-center justify-center p-6 backdrop-blur-2xl transition-opacity duration-200 ${
-            darkSurface ? "bg-slate-950/80 text-white" : "bg-white/85 text-[#0B1220]"
+            darkSurface ? "bg-[#0B1220]/90 text-white" : "bg-[#0B1220]/84 text-white"
           }`}
         >
           <div className="max-w-md w-full text-center space-y-5">
@@ -395,14 +492,14 @@ export function VeyskillYouTubePlayer({
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="4"
-                  className="opacity-15"
+                  className="opacity-20"
                 />
                 <circle
                   cx="32"
                   cy="32"
                   r="26"
                   fill="none"
-                  stroke="#4F46E5"
+                  stroke={nextStep.kind === "assessment" ? "#14B8A6" : "#6366F1"}
                   strokeWidth="4"
                   strokeLinecap="round"
                   strokeDasharray={strokeDash}
@@ -416,12 +513,23 @@ export function VeyskillYouTubePlayer({
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0D9488]">
-                Up Next Automatically
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-teal-300 inline-flex items-center gap-1.5">
+                {nextStep.kind === "assessment" && <ClipboardCheck className="w-3.5 h-3.5" />}
+                {nextStep.kind === "certificate" && <GraduationCap className="w-3.5 h-3.5" />}
+                <span>
+                  {nextStep.kind === "assessment"
+                    ? "Module Complete · Next Step"
+                    : nextStep.kind === "certificate"
+                    ? "Course Complete"
+                    : "Up Next Automatically"}
+                </span>
               </p>
               <h3 className="font-display font-bold text-lg sm:text-xl leading-snug line-clamp-2">
-                {nextLesson.title}
+                {nextStep.title}
               </h3>
+              {nextStep.subtitle && (
+                <p className="text-xs text-slate-300">{nextStep.subtitle}</p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -431,61 +539,53 @@ export function VeyskillYouTubePlayer({
                   setCountdownSeconds(null);
                   onAdvanceNext();
                 }}
-                className="btn-press h-10 px-5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-10 px-5 rounded-full bg-white hover:bg-indigo-50 text-[#0B1220] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
               >
-                <Play className="w-3.5 h-3.5 fill-white" aria-hidden="true" />
-                <span>Start Now</span>
+                <Play className="w-3.5 h-3.5 fill-[#0B1220]" aria-hidden="true" />
+                <span>
+                  {nextStep.kind === "assessment"
+                    ? "Start Assessment"
+                    : nextStep.kind === "certificate"
+                    ? "View Certificate"
+                    : "Start Now"}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={handleReplayCurrent}
-                className="btn-press h-10 px-4 rounded-full bg-white hover:bg-slate-100 border border-slate-300 text-[#0B1220] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-10 px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Cancel &amp; Replay</span>
+                <span>Replay Lesson</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Final Lesson Completion Blur Overlay */}
+      {/* Final Completion Overlay */}
       {finishedFinal && (
         <div
           role="dialog"
-          aria-label="Course lessons complete"
-          className={`absolute inset-0 z-30 flex items-center justify-center p-6 backdrop-blur-2xl ${
-            darkSurface ? "bg-slate-950/85 text-white" : "bg-white/88 text-[#0B1220]"
-          }`}
+          aria-label="Lesson complete"
+          className="absolute inset-0 z-30 flex items-center justify-center p-6 backdrop-blur-2xl bg-[#0B1220]/88 text-white"
         >
           <div className="max-w-md w-full text-center space-y-4">
-            <div className="h-12 w-12 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 flex items-center justify-center mx-auto">
+            <div className="h-12 w-12 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/40 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
             </div>
-            <h3 className="font-display font-bold text-xl">All Episodes Complete</h3>
-            <p className="text-xs sm:text-sm opacity-80">
-              Finish the final graded assessment below to confirm mastery.
+            <h3 className="font-display font-bold text-xl">Lesson Complete</h3>
+            <p className="text-xs sm:text-sm text-slate-300">
+              Complete the module assessment in the syllabus sidebar to unlock your next step.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setFinishedFinal(false);
-                  onOpenQuiz();
-                }}
-                className="btn-press h-10 px-5 rounded-full bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold cursor-pointer"
-              >
-                Open Final Quiz
-              </button>
-              <button
-                type="button"
-                onClick={handleReplayCurrent}
-                className="btn-press h-10 px-4 rounded-full bg-white hover:bg-slate-100 border border-slate-300 text-[#0B1220] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Replay Episode</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleReplayCurrent}
+              className="h-10 px-5 rounded-full bg-white hover:bg-indigo-50 text-[#0B1220] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Replay Lesson</span>
+            </button>
           </div>
         </div>
       )}
