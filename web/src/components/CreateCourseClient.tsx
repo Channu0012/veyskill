@@ -385,7 +385,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           ? {
               mode: "long-video",
               url: longUrl.trim(),
-              customTitle: customTitle.trim() || undefined,
               customSegments:
                 inspectedLong && longParts.length >= 1
                   ? longParts.map((p) => ({
@@ -402,7 +401,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           : {
               mode: "playlist",
               url: playlistUrl.trim(),
-              customTitle: customTitle.trim() || undefined,
               category: category || undefined,
               level,
             };
@@ -444,12 +442,12 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     }
   };
 
-  // Derive authentic live card preview data (NO fake placeholder Karpathy thumbnail!)
+  // Derive authentic live card preview data (auto-titled from YouTube for Playlist & Long Split!)
   const previewCard = useMemo(() => {
     if (mode === "playlist" && inspectedPlaylist) {
       return {
         thumbnailUrl: inspectedPlaylist.thumbnailUrl,
-        title: customTitle.trim() || inspectedPlaylist.title,
+        title: inspectedPlaylist.title,
         creatorLabel: inspectedPlaylist.authorName,
         avatarUrl: inspectedPlaylist.authorAvatarUrl,
         hours: inspectedPlaylist.estimatedHours,
@@ -459,7 +457,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     if (mode === "long-video" && inspectedLong) {
       return {
         thumbnailUrl: inspectedLong.thumbnailUrl,
-        title: customTitle.trim() || inspectedLong.title,
+        title: inspectedLong.title,
         creatorLabel: inspectedLong.authorName,
         avatarUrl: inspectedLong.authorAvatarUrl,
         hours: Math.max(1, Math.round(inspectedLong.durationSeconds / 3600)),
@@ -498,25 +496,30 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       (mode === "multi-creator" && batchVideos.length >= 2));
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#0B1220]">
+    <div className="min-h-screen flex flex-col bg-[#F5F7FB] text-[#0B1220]">
       <Navbar />
 
       <main className="relative flex-1 overflow-x-clip">
-        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-[28rem]" />
+        {/* Soft atmospheric studio backdrop so white workspace cards stand out cleanly */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[32rem] bg-[radial-gradient(ellipse_75%_60%_at_20%_0%,rgba(79,70,229,0.10),transparent_65%),radial-gradient(ellipse_65%_55%_at_85%_10%,rgba(13,148,136,0.08),transparent_65%)]"
+        />
+        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-[24rem] opacity-70" />
 
-        <div className="relative max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-8">
+        <div className="relative max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-7">
           {/* Calm Studio Header */}
           <header className="space-y-4 max-w-4xl">
             <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#4F46E5]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
                 Course Studio
               </p>
               <h1 className="font-display font-extrabold text-3xl sm:text-[2.6rem] leading-[1.08] tracking-tight text-[#0B1220] text-balance">
                 Turn YouTube into a structured course.
               </h1>
               <p className="text-sm sm:text-base text-[#526071] max-w-2xl">
-                Import a playlist, divide a long lecture into chapter lessons, or bundle videos
-                from multiple creators with your own cover image.
+                Titles, thumbnails, and creator credits load straight from YouTube. Just pick a
+                mode and build.
               </p>
             </div>
 
@@ -524,7 +527,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             <div
               role="tablist"
               aria-label="Course builder mode"
-              className="inline-flex gap-1 rounded-2xl bg-slate-100/90 border border-slate-200/80 p-1 w-full sm:w-auto"
+              className="inline-flex gap-1 rounded-2xl bg-white/80 backdrop-blur-sm border border-slate-200/90 shadow-[0_2px_10px_-6px_rgba(11,18,32,0.10)] p-1 w-full sm:w-auto"
             >
               {(
                 [
@@ -569,11 +572,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                     }}
                     className={`flex-1 sm:flex-none px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] cursor-pointer ${
                       active
-                        ? "bg-white text-[#0B1220] shadow-[0_1px_3px_rgba(11,18,32,0.08)]"
-                        : "text-slate-600 hover:text-[#0B1220]"
+                        ? "bg-[#0B1220] text-white shadow-[0_4px_12px_-4px_rgba(11,18,32,0.35)]"
+                        : "text-slate-600 hover:text-[#0B1220] hover:bg-slate-100/70"
                     }`}
                   >
-                    <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${active ? tab.accent : "text-slate-400"}`} />
+                    <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${active ? "text-white" : tab.accent}`} />
                     <span className="sm:hidden">{tab.shortLabel}</span>
                     <span className="hidden sm:inline">{tab.label}</span>
                   </button>
@@ -585,16 +588,16 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           {/* 2-Column Workspace */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
             {/* LEFT: Active Studio Builder */}
-            <section className="lg:col-span-8 rounded-3xl bg-white border border-slate-200/90 shadow-[0_12px_40px_-24px_rgba(11,18,32,0.16)] p-5 sm:p-7">
+            <section className="lg:col-span-8 rounded-3xl bg-white border border-slate-200/80 shadow-[0_18px_48px_-28px_rgba(11,18,32,0.22),0_1px_2px_rgba(11,18,32,0.04)] p-5 sm:p-7">
               <form onSubmit={handleBuildCourse} className="space-y-6">
                 {/* === MODE 1: PLAYLIST === */}
                 {mode === "playlist" && (
                   <div className="space-y-5">
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       <label htmlFor="playlist-url-input" className="block text-sm font-bold text-[#0B1220]">
-                        1. Paste a public YouTube playlist link
+                        Paste a public YouTube playlist link
                       </label>
-                      <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200 p-1.5 flex flex-col sm:flex-row gap-2 focus-within:bg-white focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-indigo-500/15 transition-colors">
+                      <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-1.5 flex flex-col sm:flex-row gap-2 focus-within:bg-white focus-within:border-[#4F46E5] focus-within:ring-4 focus-within:ring-indigo-500/10 transition-[background-color,border-color,box-shadow] duration-150">
                         <input
                           id="playlist-url-input"
                           type="text"
@@ -611,13 +614,13 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                           }}
                           placeholder="https://www.youtube.com/playlist?list=..."
                           aria-label="YouTube Playlist or Video URL"
-                          className="flex-1 h-10 px-3 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
+                          className="flex-1 h-11 px-3.5 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
                         />
                         <button
                           type="button"
                           disabled={inspectingPlaylist || !playlistUrl.trim()}
                           onClick={() => void handleInspectPlaylist()}
-                          className="h-10 px-4 rounded-xl bg-white border border-slate-200 hover:border-[#4F46E5] hover:text-[#4F46E5] disabled:opacity-50 text-xs font-semibold text-[#0B1220] inline-flex items-center justify-center gap-1.5 shrink-0 transition-[border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                          className="h-11 px-5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400 text-xs font-semibold text-[#4338CA] inline-flex items-center justify-center gap-1.5 shrink-0 transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
                         >
                           {inspectingPlaylist ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -637,13 +640,13 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                               setPlaylistUrl(s.url);
                               void handleInspectPlaylist(s.url);
                             }}
-                            className="font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                            className="px-2.5 py-1 rounded-full bg-indigo-50/70 hover:bg-indigo-100 text-[#4F46E5] font-semibold transition-colors cursor-pointer"
                           >
                             {s.label}
                           </button>
                         ))}
                         <span className="text-slate-300">·</span>
-                        <span>Uses the playlist&apos;s official YouTube thumbnail.</span>
+                        <span>Title &amp; thumbnail load automatically from YouTube.</span>
                       </div>
                     </div>
 
@@ -691,9 +694,9 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                     {!inspectedLong ? (
                       <div className="space-y-3">
                         <label htmlFor="long-url-input" className="block text-sm font-bold text-[#0B1220]">
-                          1. Paste a long-form YouTube lecture to divide into lessons
+                          Paste a long-form YouTube lecture to divide into lessons
                         </label>
-                        <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200 p-1.5 flex flex-col sm:flex-row gap-2 focus-within:bg-white focus-within:border-[#0D9488] focus-within:ring-2 focus-within:ring-teal-500/15 transition-colors">
+                        <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-1.5 flex flex-col sm:flex-row gap-2 focus-within:bg-white focus-within:border-[#0D9488] focus-within:ring-4 focus-within:ring-teal-500/10 transition-[background-color,border-color,box-shadow] duration-150">
                           <input
                             id="long-url-input"
                             type="text"
@@ -710,14 +713,14 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                             }}
                             placeholder="https://www.youtube.com/watch?v=..."
                             aria-label="YouTube long-form lecture URL"
-                            className="flex-1 h-10 px-3 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
+                            className="flex-1 h-11 px-3.5 bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none"
                           />
                           <button
                             type="button"
                             disabled={inspectingLong || !longUrl.trim()}
                             data-testid="analyze-long-btn"
                             onClick={() => void handleInspectLongVideo()}
-                            className="h-10 px-5 rounded-xl bg-[#0B1220] hover:bg-[#0D9488] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                            className="h-11 px-5 rounded-xl bg-gradient-to-b from-[#14B8A6] to-[#0D9488] hover:from-[#0D9488] hover:to-[#0F766E] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:border disabled:border-slate-200 text-white text-xs font-semibold shadow-[0_6px_16px_-6px_rgba(13,148,136,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-2 shrink-0 transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
                           >
                             {inspectingLong ? (
                               <>
@@ -828,7 +831,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                           type="button"
                           disabled={inspectingBatch || !batchInputUrl.trim()}
                           onClick={() => void handleAddBatchVideo()}
-                          className="h-10 px-4 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                          className="h-11 px-5 rounded-xl bg-gradient-to-b from-[#6366F1] to-[#4F46E5] hover:from-[#4F46E5] hover:to-[#4338CA] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:border disabled:border-slate-200 text-white text-xs font-semibold shadow-[0_6px_16px_-6px_rgba(79,70,229,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-1.5 shrink-0 transition-[box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
                         >
                           {inspectingBatch ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1019,43 +1022,37 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                   </div>
                 )}
 
-                {/* Shared Title + Topic + Level + Submit Bar */}
+                {/* Shared Topic + Level + Submit Bar (Title ONLY shown in Batch mode!) */}
                 <div className="pt-5 border-t border-slate-100 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="create-course-title"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Course Title{" "}
-                      <span className="font-normal text-slate-400">
-                        {mode === "multi-creator"
-                          ? "(recommended for Explore)"
-                          : "(optional — defaults to YouTube title)"}
-                      </span>
-                    </label>
-                    <input
-                      id="create-course-title"
-                      type="text"
-                      value={customTitle}
-                      onChange={(e) => setCustomTitle(e.target.value)}
-                      placeholder={
-                        mode === "multi-creator"
-                          ? "e.g., Neural Networks & Transformers Masterclass"
-                          : mode === "playlist"
-                          ? inspectedPlaylist?.title || "Leave blank to keep original YouTube title"
-                          : inspectedLong?.title || "Leave blank to keep original YouTube title"
-                      }
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0B1220] focus:outline-none focus:border-[#4F46E5]"
-                    />
-                  </div>
+                  {mode === "multi-creator" && (
+                    <div>
+                      <label
+                        htmlFor="create-course-title"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        Batch Course Title{" "}
+                        <span className="font-normal text-slate-400">
+                          (auto-suggested if left blank)
+                        </span>
+                      </label>
+                      <input
+                        id="create-course-title"
+                        type="text"
+                        value={customTitle}
+                        onChange={(e) => setCustomTitle(e.target.value)}
+                        placeholder="e.g., Neural Networks & Transformers Masterclass"
+                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0B1220] focus:outline-none focus:border-[#4F46E5] focus:ring-4 focus:ring-indigo-500/10"
+                      />
+                    </div>
+                  )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={category}
                         onChange={(e) => setCategory(e.target.value as CategoryId | "")}
                         aria-label="Course topic"
-                        className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
+                        className="h-10 px-3.5 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
                       >
                         <option value="">Topic: Auto-Detect</option>
                         <option value="ai-ml">AI &amp; Deep Learning</option>
@@ -1070,7 +1067,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         value={level}
                         onChange={(e) => setLevel(e.target.value as DifficultyLevel)}
                         aria-label="Difficulty level"
-                        className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
+                        className="h-10 px-3.5 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#4F46E5]"
                       >
                         <option value="Beginner">Beginner</option>
                         <option value="Intermediate">Intermediate</option>
@@ -1088,7 +1085,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                           ? "build-long-video-btn"
                           : "build-playlist-btn"
                       }
-                      className="btn-press h-10 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                      className="h-11 px-6 rounded-xl bg-gradient-to-b from-[#6366F1] to-[#4338CA] hover:from-[#5B52F0] hover:to-[#3730A3] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:shadow-none text-white text-xs sm:text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(67,56,202,0.7),inset_0_1px_0_rgba(255,255,255,0.22)] inline-flex items-center gap-2 transition-[box-shadow,transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:cursor-not-allowed"
                     >
                       {loading ? (
                         <>
@@ -1148,7 +1145,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
 
             {/* RIGHT: STICKY CLEAN EXPLORE CARD PREVIEW */}
             <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-              <div className="rounded-3xl bg-[#F9FAFB] border border-slate-200/90 p-5 space-y-4">
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-[0_18px_48px_-28px_rgba(11,18,32,0.18),0_1px_2px_rgba(11,18,32,0.04)] p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#0B1220]">Explore Card Preview</span>
                   <span className="text-[11px] font-medium text-slate-500">Zero overlays</span>
