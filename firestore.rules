@@ -159,6 +159,25 @@ service cloud.firestore {
       }
     }
 
+    match /team_leads/{ticketId} {
+      allow get: if ticketId.matches('^VTM-2027-[A-Z0-9]+$');
+      allow list: if false;
+      allow create: if ticketId.matches('^VTM-2027-[A-Z0-9]+$')
+        && request.resource.data.keys().hasAll([
+          'ticketId',
+          'workEmail',
+          'seats',
+          'currency',
+          'estimatedAnnualValue',
+          'createdAt'
+        ])
+        && request.resource.data.ticketId == ticketId
+        && request.resource.data.workEmail is string
+        && request.resource.data.seats is number
+        && request.resource.data.seats >= 5;
+      allow update, delete: if false;
+    }
+
     match /creator_requests/{ticketId} {
       allow get: if ticketId.matches('^VCR-2027-[A-Z0-9]+$');
       allow list: if false;

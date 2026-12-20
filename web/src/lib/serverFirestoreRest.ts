@@ -6,6 +6,7 @@ import type {
   IssuedCertificate,
   StreakState,
   StudentRankingEntry,
+  TeamLeadRequest,
   TeamMemberProgress,
   TeamPathway,
   TranscriptSegment,
@@ -416,6 +417,13 @@ export async function getCloudTeamPathway(teamId: string): Promise<TeamPathway |
   return getFsDoc<TeamPathway>(`team_paths/${encodeURIComponent(teamId)}`);
 }
 
+export async function listCloudTeamPathways(): Promise<TeamPathway[]> {
+  return listFsCollection<TeamPathway>("team_paths", {
+    pageSize: 80,
+    timeoutMs: 3800,
+  });
+}
+
 export async function saveCloudTeamPathway(team: TeamPathway): Promise<boolean> {
   return setFsDoc(
     `team_paths/${encodeURIComponent(team.teamId)}`,
@@ -423,9 +431,17 @@ export async function saveCloudTeamPathway(team: TeamPathway): Promise<boolean> 
   );
 }
 
+export async function patchCloudTeamPathway(
+  teamId: string,
+  fields: Record<string, unknown>
+): Promise<{ ok: boolean; status: number }> {
+  return patchFsDocFields(`team_paths/${encodeURIComponent(teamId)}`, fields);
+}
+
 export async function listCloudTeamMembers(teamId: string): Promise<TeamMemberProgress[]> {
   return listFsCollection<TeamMemberProgress>(
-    `team_paths/${encodeURIComponent(teamId)}/members`
+    `team_paths/${encodeURIComponent(teamId)}/members`,
+    { pageSize: 100, timeoutMs: 3800 }
   );
 }
 
@@ -437,6 +453,41 @@ export async function saveCloudTeamMember(
     `team_paths/${encodeURIComponent(teamId)}/members/${encodeURIComponent(member.memberId)}`,
     member as unknown as Record<string, unknown>
   );
+}
+
+export async function patchCloudTeamMember(
+  teamId: string,
+  memberId: string,
+  fields: Record<string, unknown>
+): Promise<{ ok: boolean; status: number }> {
+  return patchFsDocFields(
+    `team_paths/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`,
+    fields
+  );
+}
+
+export async function saveCloudTeamLead(lead: TeamLeadRequest): Promise<boolean> {
+  return setFsDoc(
+    `team_leads/${encodeURIComponent(lead.ticketId)}`,
+    lead as unknown as Record<string, unknown>
+  );
+}
+
+export async function publishTeamActivityPing(teamId: string): Promise<void> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1600);
+    await fetch(`${RTDB_BASE}/team_activity/${encodeURIComponent(teamId)}.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updatedAt: new Date().toISOString() }),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+  } catch {
+    // Non-blocking real-time signal
+  }
 }
 
 export async function saveCloudCreatorRequest(req: CreatorPartnerRequest): Promise<boolean> {

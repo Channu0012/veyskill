@@ -241,6 +241,13 @@ export interface TeamPathway {
   teamName: string;
   organizationDomain?: string;
   leadName: string;
+  ownerUid?: string;
+  inviteCode?: string;
+  plan?: "starter" | "pro" | "enterprise";
+  seatLimit?: number;
+  dueDate?: string;
+  showPeerScores?: boolean;
+  status?: "active" | "archived";
   courseSlugs: string[];
   targetScore: number;
   createdAt: string;
@@ -249,11 +256,30 @@ export interface TeamPathway {
 
 export interface TeamMemberProgress {
   memberId: string;
+  uid?: string;
+  role?: "owner" | "member";
   name: string;
   email?: string;
   completedSlugs: string[];
-  averageScore: number;
+  completedLessons?: number;
+  totalLessons?: number;
+  percentComplete?: number;
+  averageScore: number | null;
+  verifiedByServer?: boolean;
+  removed?: boolean;
   lastActiveAt: string;
+}
+
+export interface TeamLeadRequest {
+  ticketId: string;
+  workEmail: string;
+  organizationName?: string;
+  seats: number;
+  currency: "USD" | "INR";
+  estimatedAnnualValue: number;
+  creatorPoolEstimate: number;
+  priorityTrack?: string;
+  createdAt: string;
 }
 
 export interface CreatorPartnerRequest {

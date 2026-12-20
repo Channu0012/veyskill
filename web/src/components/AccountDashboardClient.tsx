@@ -19,6 +19,7 @@ import {
   Trash2,
   Trophy,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -106,6 +107,48 @@ export function AccountDashboardClient() {
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [myTeams, setMyTeams] = useState<
+    {
+      teamId: string;
+      teamName: string;
+      role: "owner" | "member";
+      seatLimit: number;
+      memberCount: number;
+      courseCount: number;
+      inviteCode?: string;
+    }[]
+  >([]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    fetch("/api/teams")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (data: {
+          ok?: boolean;
+          teams?: {
+            teamId: string;
+            teamName: string;
+            role: "owner" | "member";
+            seatLimit: number;
+            memberCount: number;
+            courseCount: number;
+            inviteCode?: string;
+          }[];
+        } | null) => {
+          if (active && Array.isArray(data?.teams)) {
+            setMyTeams(data.teams);
+          }
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const visibleMyTeams = user ? myTeams : [];
 
   const handleDeleteCustom = async (slugToDelete: string) => {
     if (deletingSlug) return;
@@ -628,6 +671,50 @@ export function AccountDashboardClient() {
                       </div>
                     );
                   })}
+                </div>
+              </section>
+            )}
+
+            {/* Your Team Pathways */}
+            {visibleMyTeams.length > 0 && (
+              <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display font-bold text-lg text-[#0B1220] flex items-center gap-2">
+                    <Users className="w-4 h-4 text-[#4F46E5]" />
+                    Your Team Pathways ({visibleMyTeams.length})
+                  </h2>
+                  <Link
+                    href="/business#workspace-builder"
+                    className="text-xs font-semibold text-[#4F46E5] hover:underline"
+                  >
+                    Open Teams →
+                  </Link>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {visibleMyTeams.map((t) => (
+                    <Link
+                      key={t.teamId}
+                      href={
+                        t.inviteCode
+                          ? `/team/${t.teamId}?invite=${encodeURIComponent(t.inviteCode)}`
+                          : `/team/${t.teamId}`
+                      }
+                      className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 rounded-xl px-2 -mx-2 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0B1220] truncate">
+                          {t.teamName}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {t.memberCount}/{t.seatLimit} seats · {t.courseCount} courses ·{" "}
+                          {t.role === "owner" ? "Owner" : "Member"}
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-[#4F46E5] shrink-0">
+                        View →
+                      </span>
+                    </Link>
+                  ))}
                 </div>
               </section>
             )}

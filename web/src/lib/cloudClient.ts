@@ -211,6 +211,67 @@ export function subscribeCoursePresence(
   };
 }
 
+export function subscribeTeamActivity(
+  teamId: string,
+  onUpdate: (updatedAt: string) => void
+): () => void {
+  if (typeof window === "undefined" || !teamId) {
+    return () => {};
+  }
+
+  let disposed = false;
+  let cleanupInner: (() => void) | null = null;
+  let seenInitial = false;
+
+  void (async () => {
+    try {
+      const [{ getRealtimeDb }, { onValue, ref }] = await Promise.all([
+        import("@/lib/firebase"),
+        import("firebase/database"),
+      ]);
+
+      if (disposed) return;
+      const rtdb = getRealtimeDb();
+      if (!rtdb) return;
+
+      const activityRef = ref(rtdb, `team_activity/${safeSlugKey(teamId)}`);
+      const unsubscribe = onValue(
+        activityRef,
+        (snapshot) => {
+          if (disposed) return;
+          const val = snapshot.val() as { updatedAt?: string } | null;
+          if (!seenInitial) {
+            seenInitial = true;
+            return;
+          }
+          if (val?.updatedAt) {
+            onUpdate(val.updatedAt);
+          }
+        },
+        () => {
+          // Non-blocking fallback handled by manual refresh
+        }
+      );
+
+      cleanupInner = () => unsubscribe();
+      if (disposed) {
+        cleanupInner();
+        cleanupInner = null;
+      }
+    } catch {
+      // Ignore RTDB offline errors cleanly
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    if (cleanupInner) {
+      cleanupInner();
+      cleanupInner = null;
+    }
+  };
+}
+
 export function subscribeLeaderboardLive(
   onUpdate: (entries: StudentRankingEntry[]) => void
 ): () => void {
