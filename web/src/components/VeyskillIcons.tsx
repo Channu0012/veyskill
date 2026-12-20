@@ -203,3 +203,56 @@ export function VeyskillSparkIcon({ className = "w-5 h-5" }: VeyskillIconProps) 
     </svg>
   );
 }
+
+interface VeyskillSearchLensIconProps extends VeyskillIconProps {
+  active?: boolean;
+}
+
+export function VeyskillSearchLensIcon({
+  className = "w-5 h-5",
+  active = false,
+}: VeyskillSearchLensIconProps) {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}-lens`} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop stopColor={active ? "#4F46E5" : "#475569"} />
+          <stop offset="1" stopColor={active ? "#0D9488" : "#64748B"} />
+        </linearGradient>
+        <radialGradient id={`${id}-fill`} cx="35%" cy="32%" r="70%">
+          <stop offset="0%" stopColor={active ? "#6366F1" : "#94A3B8"} stopOpacity={active ? "0.24" : "0.14"} />
+          <stop offset="100%" stopColor={active ? "#0D9488" : "#CBD5E1"} stopOpacity={active ? "0.08" : "0.04"} />
+        </radialGradient>
+      </defs>
+      <circle
+        cx="10.75"
+        cy="10.75"
+        r="6.75"
+        fill={`url(#${id}-fill)`}
+        stroke={`url(#${id}-lens)`}
+        strokeWidth={active ? "2" : "1.85"}
+      />
+      <path
+        d="M7.6 9.35C8.1 7.9 9.25 6.95 10.75 6.75"
+        stroke={active ? "#4F46E5" : "#94A3B8"}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        opacity={active ? "0.85" : "0.65"}
+      />
+      <path
+        d="M15.85 15.85L20.25 20.25"
+        stroke={`url(#${id}-lens)`}
+        strokeWidth={active ? "2.35" : "2.1"}
+        strokeLinecap="round"
+      />
+      <circle
+        cx="17.25"
+        cy="5.1"
+        r={active ? "1.15" : "0"}
+        fill="#0D9488"
+        opacity={active ? "1" : "0"}
+      />
+    </svg>
+  );
+}

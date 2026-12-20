@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { ArrowRight, RotateCcw, Search } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, Link2, PlayCircle, RotateCcw, X } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CourseCard } from "@/components/CourseCard";
-import { VeyskillSparkIcon } from "@/components/VeyskillIcons";
+import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { SearchHighlight } from "@/components/SearchHighlight";
+import { VeyskillSearchLensIcon, VeyskillSparkIcon } from "@/components/VeyskillIcons";
 import { CATEGORIES, CURATED_COURSES } from "@/data/courses";
 import {
   computeCourseCompletion,
@@ -15,7 +17,12 @@ import {
   getAllProgressMap,
 } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
-import { searchEntireSite } from "@/lib/search";
+import {
+  isYoutubeSearchInput,
+  POPULAR_SEARCH_TOPICS,
+  saveRecentSearch,
+  searchEntireSite,
+} from "@/lib/search";
 import type { CategoryId, Course, CourseProgress } from "@/lib/types";
 
 function ExploreInner({
@@ -27,6 +34,7 @@ function ExploreInner({
   initialQuery: string;
   initialCategory: CategoryId | "all";
 }) {
+  const router = useRouter();
   const rev = useStorageRevision();
   const courses = useMemo(() => {
     const localAndCurated = rev >= 0 ? getAllAvailableCourses() : CURATED_COURSES;
@@ -41,13 +49,22 @@ function ExploreInner({
 
   const progressMap: Record<string, CourseProgress> = rev >= 0 ? getAllProgressMap() : {};
   const [query, setQuery] = useState(initialQuery);
+  const [focused, setFocused] = useState(false);
   const [category, setCategory] = useState<CategoryId | "all">(initialCategory);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const trimmedQuery = query.trim();
+  const isYtUrl = useMemo(() => isYoutubeSearchInput(trimmedQuery), [trimmedQuery]);
 
   const searchHits = useMemo(() => {
-    const q = query.trim();
-    if (!q) return null;
-    return searchEntireSite(q, courses, { courses: 60, lessons: 6, creators: 4, destinations: 2 });
-  }, [query, courses]);
+    if (!trimmedQuery) return null;
+    return searchEntireSite(trimmedQuery, courses, {
+      courses: 60,
+      lessons: 6,
+      creators: 4,
+      destinations: 2,
+    });
+  }, [trimmedQuery, courses]);
 
   const filtered = useMemo(() => {
     const matchedCourseSlugs = searchHits
@@ -70,9 +87,21 @@ function ExploreInner({
     return list;
   }, [courses, category, searchHits]);
 
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!trimmedQuery) return;
+    if (isYtUrl) {
+      router.push(`/create?url=${encodeURIComponent(trimmedQuery)}`);
+      return;
+    }
+    saveRecentSearch(trimmedQuery);
+    inputRef.current?.blur();
+  };
+
   const resetFilters = () => {
     setQuery("");
     setCategory("all");
+    inputRef.current?.focus();
   };
 
   return (
@@ -81,32 +110,90 @@ function ExploreInner({
 
       <main className="flex-1">
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-          {/* Clean Search Header */}
+          {/* Clean Smart Search Header */}
           <div className="max-w-2xl mx-auto text-center space-y-5">
             <h1 className="font-display font-extrabold text-2xl sm:text-4xl text-[#0B1220] tracking-tight">
               Explore Courses
             </h1>
 
-            <div className="relative">
-              <Search
-                className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
+            <form
+              onSubmit={handleSubmit}
+              role="search"
+              className={`flex items-center h-13 rounded-full border pl-4 pr-2 transition-[background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                focused
+                  ? "bg-white border-[#4F46E5]/55 shadow-[0_0_0_4px_rgba(79,70,229,0.09),0_12px_28px_-14px_rgba(11,18,32,0.16)]"
+                  : "bg-[#F6F7FB] hover:bg-[#EFF2F8] border-slate-200/90 hover:border-slate-300"
+              }`}
+            >
+              <span aria-hidden="true" className="pr-3 inline-flex items-center shrink-0">
+                {isYtUrl ? (
+                  <Link2 className="w-5 h-5 text-[#4F46E5]" />
+                ) : (
+                  <VeyskillSearchLensIcon
+                    className="w-5 h-5"
+                    active={focused || trimmedQuery.length > 0}
+                  />
+                )}
+              </span>
+
               <input
-                type="search"
+                ref={inputRef}
+                type="text"
                 value={query}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search topics, creators, lessons, or paste a YouTube link..."
                 aria-label="Search courses"
-                className="w-full h-12 pl-11 pr-5 rounded-full border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#4F46E5] focus:ring-4 focus:ring-indigo-500/10 transition-all"
+                className="flex-1 min-w-0 h-full bg-transparent text-sm text-[#0B1220] placeholder:text-slate-400 focus:outline-none pr-2"
               />
-            </div>
+
+              {trimmedQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    inputRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
+                  className="h-8 w-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 inline-flex items-center justify-center mr-1 cursor-pointer transition-[background-color,color] duration-150"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+
+              <button
+                type="submit"
+                className={`h-9 px-4 rounded-full text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.96] ${
+                  isYtUrl
+                    ? "bg-gradient-to-b from-[#6366F1] to-[#4338CA]"
+                    : "bg-[#0B1220] hover:bg-[#4F46E5]"
+                }`}
+              >
+                <span>{isYtUrl ? "Create" : "Search"}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </form>
+
+            {/* Typo correction suggestion */}
+            {searchHits?.didYouMean && (
+              <p className="text-xs text-slate-500">
+                Showing closest matches for{" "}
+                <button
+                  type="button"
+                  onClick={() => setQuery(searchHits.didYouMean!)}
+                  className="font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                >
+                  {searchHits.didYouMean}
+                </button>
+              </p>
+            )}
 
             {searchHits?.looksLikeYoutubeUrl && (
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-semibold text-[#4F46E5]">
                 <span>YouTube link detected</span>
                 <Link
-                  href={`/create?url=${encodeURIComponent(query.trim())}`}
+                  href={`/create?url=${encodeURIComponent(trimmedQuery)}`}
                   className="inline-flex items-center gap-1 underline"
                 >
                   Open in Create Course <ArrowRight className="w-3.5 h-3.5" />
@@ -136,6 +223,41 @@ function ExploreInner({
             </div>
           </div>
 
+          {/* Matching Creators Row when searching */}
+          {searchHits && searchHits.creators.length > 0 && (
+            <section
+              aria-label="Matching educators"
+              className="flex flex-wrap items-center gap-2.5"
+            >
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 pr-1">
+                Creators
+              </span>
+              {searchHits.creators.map((cr) => (
+                <button
+                  key={cr.name}
+                  type="button"
+                  onClick={() => setQuery(cr.name.replace(/\s*\([^)]*\)\s*/g, "").trim())}
+                  className="btn-press inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-slate-200 bg-white hover:border-[#4F46E5]/50 text-xs font-semibold text-[#0B1220] cursor-pointer"
+                >
+                  <CreatorAvatar
+                    name={cr.name}
+                    avatarUrl={cr.avatarUrl}
+                    accentColor="#4F46E5"
+                    sizeClass="h-6 w-6 text-[9px]"
+                  />
+                  <span>
+                    <SearchHighlight text={cr.name} query={trimmedQuery} />
+                  </span>
+                  {cr.courseCount > 0 && (
+                    <span className="text-[10.5px] font-mono-code text-slate-400">
+                      {cr.courseCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </section>
+          )}
+
           {/* Direct Lesson Matches when actively searching */}
           {searchHits && searchHits.lessons.length > 0 && (
             <section
@@ -145,19 +267,27 @@ function ExploreInner({
               <p className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
                 Matching Lessons ({searchHits.lessons.length})
               </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div
+                className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${
+                  searchHits.lessons.length === 4 ? "lg:grid-cols-2" : "lg:grid-cols-3"
+                }`}
+              >
                 {searchHits.lessons.map((hit) => (
                   <Link
                     key={`${hit.courseSlug}-${hit.lessonId}`}
                     href={`/learn/${hit.courseSlug}?lesson=${encodeURIComponent(hit.lessonId)}`}
-                    className="btn-press rounded-xl border border-slate-200 hover:border-[#4F46E5]/50 bg-white p-3.5 flex flex-col justify-between gap-1"
+                    className="btn-press rounded-xl border border-slate-200 hover:border-[#4F46E5]/50 bg-white p-3.5 flex items-start gap-2.5"
                   >
-                    <span className="font-display font-bold text-xs sm:text-sm text-[#0B1220] line-clamp-1">
-                      {hit.lessonTitle}
-                    </span>
-                    <span className="text-[11px] text-slate-500 line-clamp-1">
-                      {hit.matchHint}
-                    </span>
+                    <PlayCircle className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <span className="font-display font-bold text-xs sm:text-sm text-[#0B1220] line-clamp-1 block">
+                        <SearchHighlight text={hit.lessonTitle} query={trimmedQuery} />
+                      </span>
+                      <span className="text-[11px] text-slate-500 line-clamp-1 block">
+                        {hit.timeLabel ? `[${hit.timeLabel}] ` : ""}
+                        {hit.matchHint}
+                      </span>
+                    </div>
                   </Link>
                 ))}
               </div>
@@ -182,9 +312,23 @@ function ExploreInner({
                 No courses matched &quot;{query || "this topic"}&quot;
               </h2>
               <p className="text-sm text-[#526071] max-w-md mx-auto">
-                Have a specific playlist or lecture in mind? Paste the YouTube link in Create Course
-                and start studying in seconds.
+                Try a suggested topic below, or paste a YouTube playlist or lecture in Create Course.
               </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {POPULAR_SEARCH_TOPICS.map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => {
+                      setCategory("all");
+                      setQuery(topic);
+                    }}
+                    className="btn-press px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-[#4F46E5] hover:text-[#4F46E5] text-xs font-semibold text-slate-600 cursor-pointer"
+                  >
+                    {topic}
+                  </button>
+                ))}
+              </div>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                 <button
                   type="button"
