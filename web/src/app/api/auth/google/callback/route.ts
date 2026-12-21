@@ -6,6 +6,7 @@ import {
   OAUTH_STATE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
 } from "@/lib/authSession";
+import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
 import type { CloudAuthAccount } from "@/lib/serverFirestoreRest";
 import type { VeyskillUser } from "@/lib/types";
@@ -43,7 +44,9 @@ async function unifyGoogleUserAccount(
   const existing = await findAccountByEmail(oauthUser.email, hostname);
   const nowIso = new Date().toISOString();
   const unifiedUid = existing?.uid || oauthUser.uid;
-  const displayName = existing?.displayName || oauthUser.displayName;
+  const candidateName = existing?.displayName || oauthUser.displayName || "";
+  const invalidName = isInvalidCertificateName(candidateName, oauthUser.email);
+  const displayName = invalidName ? oauthUser.email.split("@")[0] : candidateName;
   const photoUrl = oauthUser.photoUrl || existing?.photoUrl;
 
   const account: CloudAuthAccount = {
@@ -64,9 +67,10 @@ async function unifyGoogleUserAccount(
   return {
     uid: unifiedUid,
     email: oauthUser.email,
-    displayName,
+    displayName: invalidName ? "" : displayName,
     photoUrl,
     provider: "google-oauth",
+    needsNameConfirmation: invalidName,
   };
 }
 

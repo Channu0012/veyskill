@@ -161,9 +161,11 @@ export interface CourseProgress {
 
 export interface IssuedCertificate {
   certId: string;
+  shortCode?: string;
   sha256Hash: string;
   courseSlug: string;
   courseTitle: string;
+  certificateTitle?: string;
   instructor: string;
   learnerName: string;
   issuedAt: string;
@@ -190,6 +192,7 @@ export interface VeyskillUser {
   displayName: string;
   photoUrl?: string;
   provider: "google-oauth" | "email";
+  needsNameConfirmation?: boolean;
 }
 
 export interface StreakState {

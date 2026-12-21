@@ -358,12 +358,12 @@ export function AccountDashboardClient() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={user.photoUrl}
-                      alt={user.displayName}
+                      alt={user.displayName || "Learner"}
                       className="w-full h-full object-cover"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    user.displayName.slice(0, 1).toUpperCase()
+                    (user.displayName || user.email || "L").slice(0, 1).toUpperCase()
                   )}
                 </div>
                 <div className="min-w-0 space-y-1">
@@ -378,7 +378,7 @@ export function AccountDashboardClient() {
                     </span>
                   </div>
                   <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B1220] truncate">
-                    {user.displayName}
+                    {user.displayName || "Complete your profile"}
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500 truncate">{user.email}</p>
                 </div>

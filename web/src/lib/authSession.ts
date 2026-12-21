@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import type { VeyskillUser } from "@/lib/types";
 
 export const SESSION_COOKIE_NAME = "veyskill_session";
@@ -153,12 +154,16 @@ export async function exchangeGoogleAuthCode(
           picture?: string;
         };
         if (profile.sub && profile.email) {
+          const cleanEmail = profile.email.trim().toLowerCase();
+          const googleName = profile.name?.trim() || "";
+          const invalidName = isInvalidCertificateName(googleName, cleanEmail);
           return {
             uid: `google_${profile.sub}`,
-            email: profile.email.trim().toLowerCase(),
-            displayName: profile.name?.trim() || profile.email.split("@")[0],
+            email: cleanEmail,
+            displayName: invalidName ? "" : googleName,
             photoUrl: profile.picture,
             provider: "google-oauth",
+            needsNameConfirmation: invalidName,
           };
         }
       }

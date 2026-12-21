@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import {
   ArrowRight,
   Award,
@@ -9,8 +10,14 @@ import {
   Lock,
   ShieldCheck,
 } from "lucide-react";
+import { OfficialCertificateCanvas } from "@/components/OfficialCertificateCanvas";
+import {
+  buildCourseCertificateTitle,
+  generateShortCodeFromSeed,
+  isInvalidCertificateName,
+} from "@/lib/certificateFormat";
 import { computeModuleStatus } from "@/lib/storage";
-import type { Course, CourseProgress } from "@/lib/types";
+import type { Course, CourseProgress, IssuedCertificate } from "@/lib/types";
 
 interface CertificateClaimStageProps {
   course: Course;
@@ -18,6 +25,7 @@ interface CertificateClaimStageProps {
   averageScore: number;
   eligible: boolean;
   learnerName: string;
+  learnerEmail?: string;
   claiming: boolean;
   darkSurface?: boolean;
   onLearnerNameChange: (name: string) => void;
@@ -31,6 +39,7 @@ export function CertificateClaimStage({
   averageScore,
   eligible,
   learnerName,
+  learnerEmail,
   claiming,
   darkSurface = false,
   onLearnerNameChange,
@@ -42,7 +51,31 @@ export function CertificateClaimStage({
     : "bg-white border-slate-200/90 text-[#0B1220]";
   const muted = darkSurface ? "text-slate-400" : "text-[#526071]";
 
-  const passedModulesCount = course.modules.filter((m) => computeModuleStatus(m, progress).passed).length;
+  const passedModulesCount = course.modules.filter(
+    (m) => computeModuleStatus(m, progress).passed
+  ).length;
+  const cleanCourseTitle = useMemo(() => buildCourseCertificateTitle(course), [course]);
+  const nameIsInvalid = isInvalidCertificateName(learnerName, learnerEmail);
+
+  const previewCert = useMemo<IssuedCertificate>(() => {
+    const now = new Date();
+    const previewCode = generateShortCodeFromSeed(`${course.slug}|${learnerName || "preview"}`);
+    return {
+      certId: `VEY-${now.getFullYear()}-${previewCode}`,
+      shortCode: previewCode,
+      sha256Hash: "preview",
+      courseSlug: course.slug,
+      courseTitle: course.title,
+      certificateTitle: cleanCourseTitle,
+      instructor: course.instructor,
+      learnerName: nameIsInvalid ? "Your Full Name" : learnerName.trim(),
+      issuedAt: now.toISOString(),
+      averageScore: Math.max(70, Math.round(averageScore || 70)),
+      totalHours: course.durationHours,
+      skills: course.skills.slice(0, 5),
+      verifyPath: `/c/${previewCode}`,
+    };
+  }, [course, cleanCourseTitle, learnerName, nameIsInvalid, averageScore]);
 
   return (
     <section
@@ -59,12 +92,12 @@ export function CertificateClaimStage({
           </div>
           <h2 className="font-display font-bold text-2xl sm:text-3xl tracking-tight">
             {eligible
-              ? "Your Verified Certificate Is Unlocked"
+              ? "Your Official Veyskill Certificate Is Unlocked"
               : "Complete Every Module to Unlock Your Certificate"}
           </h2>
           <p className={`text-sm max-w-xl ${muted}`}>
             {eligible
-              ? `Congratulations! You finished every lesson and averaged ${averageScore}% across all module assessments.`
+              ? `Congratulations! Confirm your full name below — it will be printed permanently on your certificate for ${cleanCourseTitle}.`
               : `Finish every lesson and score 70% or above on each module assessment (${passedModulesCount} of ${course.modules.length} modules passed).`}
           </p>
         </div>
@@ -74,60 +107,79 @@ export function CertificateClaimStage({
         </div>
       </div>
 
-      {/* Live Serif Diploma Preview (when eligible) */}
+      {/* Live Official Template Preview */}
       {eligible && (
-        <div className="rounded-2xl border-2 border-[#0B1220]/10 bg-gradient-to-br from-[#F8FAFC] via-white to-indigo-50/40 p-6 sm:p-8 text-center space-y-4">
-          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#4F46E5]">
-            Veyskill Verified Credential
-          </p>
-          <p className="text-xs text-slate-500">This certifies that</p>
-          <p className="font-certificate text-3xl sm:text-4xl font-bold text-[#0B1220]">
-            {learnerName.trim() || "Your Full Name"}
-          </p>
-          <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            has successfully completed all modules and assessments for{" "}
-            <strong className="text-[#0B1220]">{course.title}</strong> ({course.durationHours}h)
-            with an average score of <strong className="text-emerald-700">{averageScore}%</strong>.
-          </p>
-          <div className="pt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            SHA-256 Cryptographically Verifiable
+        <div className="space-y-3">
+          <OfficialCertificateCanvas cert={previewCert} />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
+            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Live preview on official Veyskill template · Scannable short QR link
+            </span>
+            <span>
+              Course name on certificate:{" "}
+              <strong className={darkSurface ? "text-slate-100" : "text-[#0B1220]"}>
+                {cleanCourseTitle}
+              </strong>
+            </span>
           </div>
         </div>
       )}
 
-      {/* Claim Controls */}
+      {/* Full Name Confirmation & Issue Controls */}
       {eligible && (
-        <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/90 p-5 flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
-          <div className="flex-1 space-y-1.5">
-            <label htmlFor="cert-claim-name" className="block text-xs font-bold text-slate-700">
-              Full Name on Certificate
-            </label>
-            <input
-              id="cert-claim-name"
-              type="text"
-              value={learnerName}
-              onChange={(e) => onLearnerNameChange(e.target.value)}
-              placeholder="Enter your full name"
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0B1220] focus:outline-none focus:border-[#0D9488]"
-            />
+        <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/90 p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <label
+                htmlFor="cert-claim-name"
+                className="block text-xs font-bold text-slate-700"
+              >
+                Full Name on Certificate{" "}
+                <span className="font-normal text-slate-500">(locked once issued)</span>
+              </label>
+              <input
+                id="cert-claim-name"
+                type="text"
+                value={learnerName}
+                onChange={(e) => onLearnerNameChange(e.target.value)}
+                placeholder="Enter your real full name (e.g. Channu Patil)"
+                className={`w-full h-11 px-3.5 rounded-xl border bg-white text-sm text-[#0B1220] focus:outline-none ${
+                  learnerName.trim().length > 0 && nameIsInvalid
+                    ? "border-rose-300 focus:border-rose-500"
+                    : "border-slate-200 focus:border-[#0D9488]"
+                }`}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={claiming || nameIsInvalid}
+              data-testid="issue-certificate-btn"
+              onClick={onClaimCertificate}
+              className="h-11 px-6 rounded-xl bg-gradient-to-b from-[#10B981] to-[#059669] disabled:opacity-50 text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(5,150,105,0.65)] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-[0.97]"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>{claiming ? "Issuing Certificate..." : "Issue Official Certificate"}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={claiming || learnerName.trim().length < 2}
-            onClick={onClaimCertificate}
-            className="h-11 px-6 rounded-xl bg-gradient-to-b from-[#10B981] to-[#059669] disabled:opacity-50 text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(5,150,105,0.65)] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-[0.97]"
-          >
-            <GraduationCap className="w-4 h-4" />
-            <span>{claiming ? "Issuing Credential..." : "Issue Verified Certificate"}</span>
-          </button>
+
+          {learnerName.trim().length > 0 && nameIsInvalid && (
+            <p role="alert" className="text-xs font-semibold text-rose-600">
+              Please enter your real full name — email addresses or usernames cannot be printed on
+              Veyskill certificates.
+            </p>
+          )}
         </div>
       )}
 
       {/* Step-by-Step Module Checklist */}
       <div className="space-y-2.5">
         <h3 className="font-display font-bold text-sm">Course Completion Checklist</h3>
-        <div className={`rounded-2xl border divide-y overflow-hidden ${darkSurface ? "border-slate-800 divide-slate-800" : "border-slate-200/90 divide-slate-100"}`}>
+        <div
+          className={`rounded-2xl border divide-y overflow-hidden ${
+            darkSurface ? "border-slate-800 divide-slate-800" : "border-slate-200/90 divide-slate-100"
+          }`}
+        >
           {course.modules.map((mod, idx) => {
             const st = computeModuleStatus(mod, progress);
             return (

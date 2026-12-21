@@ -30,6 +30,7 @@ import {
   type PlayerNextStep,
 } from "@/components/VeyskillYouTubePlayer";
 import { useVeyskillAuth } from "@/lib/authContext";
+import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import { persistCertificateToCloud, subscribeCoursePresence } from "@/lib/cloudClient";
 import {
   computeCourseCompletion,
@@ -117,9 +118,14 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
     });
   }, [courseSlugForPresence]);
 
-  const learnerNameInput =
-    learnerNameOverride ??
-    (user?.displayName || (rev >= 0 ? getLearnerName() : "Open Scholar"));
+  const rawStoredName = rev >= 0 ? getLearnerName() : "";
+  const candidateLearnerName =
+    user?.displayName && !isInvalidCertificateName(user.displayName, user.email)
+      ? user.displayName
+      : !isInvalidCertificateName(rawStoredName, user?.email)
+      ? rawStoredName
+      : "";
+  const learnerNameInput = learnerNameOverride ?? candidateLearnerName;
 
   const flatLessons = useMemo(
     () => (course ? course.modules.flatMap((m) => m.lessons) : []),
@@ -257,6 +263,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
         {
           assessmentMethod: hasDefense ? "checkpoints-plus-defense" : "checkpoints",
           ownerUid: user?.uid,
+          email: user?.email,
         }
       );
       await persistCertificateToCloud(cert, user?.uid);
@@ -852,6 +859,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
               averageScore={completion.averageQuizScore}
               eligible={completion.eligibleForCertificate}
               learnerName={learnerNameInput}
+              learnerEmail={user?.email}
               claiming={claimingCert}
               darkSurface={darkMode}
               onLearnerNameChange={(name) => {

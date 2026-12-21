@@ -23,6 +23,7 @@ import {
   setLearnerName,
   subscribeStorage,
 } from "@/lib/storage";
+import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import type { StreakState, VeyskillUser } from "@/lib/types";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -35,14 +36,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [anonymousRank, setAnonymousRank] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [namePromptValue, setNamePromptValue] = useState("");
+  const [namePromptSaving, setNamePromptSaving] = useState(false);
+  const [namePromptError, setNamePromptError] = useState<string | null>(null);
+  const [namePromptDismissed, setNamePromptDismissed] = useState(false);
 
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const needsNamePrompt = Boolean(
+    user &&
+      !namePromptDismissed &&
+      (user.needsNameConfirmation || isInvalidCertificateName(user.displayName, user.email))
+  );
+
+  const handleSaveConfirmedName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || namePromptSaving) return;
+    const clean = namePromptValue.trim().replace(/\s+/g, " ");
+    if (isInvalidCertificateName(clean, user.email)) {
+      setNamePromptError("Enter your real full name (not an email address or username).");
+      return;
+    }
+    setNamePromptSaving(true);
+    setNamePromptError(null);
+    try {
+      const res = await fetch("/api/auth/update-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName: clean }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        user?: VeyskillUser;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        setNamePromptError(data.error || "Could not save your name right now.");
+        return;
+      }
+      setLearnerName(data.user.displayName);
+      setUser({ ...data.user, needsNameConfirmation: false });
+      setNamePromptValue("");
+      setNamePromptDismissed(true);
+    } catch {
+      setNamePromptError("Network error while saving your name. Please try again.");
+    } finally {
+      setNamePromptSaving(false);
+    }
+  };
 
   const hydrateCloudForUser = useCallback(async (signedUser: VeyskillUser) => {
     setCloudSyncing(true);
     try {
       const currentName = getLearnerName();
-      if (currentName === "Open Scholar" && signedUser.displayName) {
+      if (
+        currentName === "Open Scholar" &&
+        signedUser.displayName &&
+        !isInvalidCertificateName(signedUser.displayName, signedUser.email)
+      ) {
         setLearnerName(signedUser.displayName);
       }
 
@@ -348,6 +399,82 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           </div>
+        </div>
+      )}
+
+      {needsNamePrompt && user && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="veyskill-name-prompt-title"
+          data-testid="certificate-name-prompt"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm p-4"
+        >
+          <form
+            onSubmit={handleSaveConfirmedName}
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] space-y-4"
+          >
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 border border-teal-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0D9488]">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Certificate Name
+            </div>
+            <div className="space-y-1">
+              <h2
+                id="veyskill-name-prompt-title"
+                className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
+              >
+                Enter your full name
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                This exact name appears on your profile and every official Veyskill certificate —
+                not your email address.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="confirm-cert-name-input"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Full Name
+              </label>
+              <input
+                id="confirm-cert-name-input"
+                type="text"
+                autoFocus
+                required
+                minLength={2}
+                maxLength={80}
+                value={namePromptValue}
+                onChange={(e) => setNamePromptValue(e.target.value)}
+                placeholder="e.g. Channu Patil"
+                className="w-full h-11 px-4 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
+              />
+              {namePromptError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600">
+                  {namePromptError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="submit"
+                disabled={namePromptSaving}
+                data-testid="save-confirmed-name-btn"
+                className="btn-press flex-1 h-11 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+              >
+                {namePromptSaving ? "Saving..." : "Save Full Name"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setNamePromptDismissed(true)}
+                className="h-11 px-4 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Later
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </AuthContext.Provider>

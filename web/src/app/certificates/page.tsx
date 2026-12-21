@@ -9,6 +9,7 @@ import { Footer } from "@/components/Footer";
 import { SpotlightTiltCard } from "@/components/MotionPrimitives";
 import { CreatorAndCertVisual } from "@/components/ShowcaseVisuals";
 import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
+import { getCertificateDisplayTitle, getCertificateShortCode } from "@/lib/certificateFormat";
 import { CURATED_COURSES, VERIFIED_DEMO_CERTIFICATES } from "@/data/courses";
 import {
   computeCourseCompletion,
@@ -31,6 +32,10 @@ export default function CertificatesPage() {
     e.preventDefault();
     const id = lookupId.trim();
     if (!id) return;
+    if (/^[A-HJ-NP-Z2-9]{6,8}$/i.test(id)) {
+      router.push(`/c/${encodeURIComponent(id.toUpperCase())}`);
+      return;
+    }
     router.push(`/verify/${encodeURIComponent(id)}`);
   };
 
@@ -80,7 +85,7 @@ export default function CertificatesPage() {
                     type="text"
                     value={lookupId}
                     onChange={(e) => setLookupId(e.target.value)}
-                    placeholder="Verify ID (e.g. VEY-2027-DL01-KARPATHY)"
+                    placeholder="Enter short code (DL7K9P) or ID (VEY-...)"
                     aria-label="Lookup certificate verification ID"
                     className="w-full h-11 pl-10 pr-3.5 rounded-full border border-slate-200 bg-white text-xs sm:text-sm focus:outline-none focus:border-[#4F46E5]"
                   />
@@ -119,7 +124,7 @@ export default function CertificatesPage() {
                         Verified Graduate · {cert.averageScore}% Avg
                       </span>
                       <h3 className="font-certificate font-bold text-xl text-[#0B1220] mt-1">
-                        {cert.courseTitle}
+                        {getCertificateDisplayTitle(cert)}
                       </h3>
                     </div>
                     <VeyskillCredentialCrestIcon className="w-8 h-8 shrink-0" />
@@ -129,10 +134,10 @@ export default function CertificatesPage() {
                     <code className="font-mono-code text-[#0B1220]">{cert.certId}</code>
                   </p>
                   <Link
-                    href={cert.verifyPath}
+                    href={`/c/${getCertificateShortCode(cert)}`}
                     className="btn-press inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold"
                   >
-                    <span>Open Official Certificate &amp; PDF</span>
+                    <span>Open Official Certificate &amp; Download</span>
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
                 </SpotlightTiltCard>
@@ -210,17 +215,17 @@ export default function CertificatesPage() {
                     <span>Verification Format Preview</span>
                   </div>
                   <h3 className="font-certificate font-bold text-lg text-slate-900">
-                    {cert.courseTitle}
+                    {getCertificateDisplayTitle(cert)}
                   </h3>
                   <p className="text-xs text-slate-600">
                     Graduate: <strong>{cert.learnerName}</strong> · Score: {cert.averageScore}%
                   </p>
                 </div>
                 <Link
-                  href={cert.verifyPath}
+                  href={`/c/${getCertificateShortCode(cert)}`}
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4F46E5] hover:underline"
                 >
-                  Inspect Verification Page ({cert.certId})
+                  Open Sample Certificate ({getCertificateShortCode(cert)})
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
               </div>

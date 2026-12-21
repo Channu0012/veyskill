@@ -1030,15 +1030,15 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={user.photoUrl}
-                        alt={user.displayName}
+                        alt={user.displayName || "Learner"}
                         className="w-full h-full object-cover"
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      user.displayName.slice(0, 1).toUpperCase()
+                      (user.displayName || user.email || "L").slice(0, 1).toUpperCase()
                     )}
                   </span>
-                  <span className="max-w-[120px] truncate">{user.displayName}</span>
+                  <span className="max-w-[120px] truncate">{user.displayName || "Add name"}</span>
                   {(streakState?.currentDays ?? 0) > 0 && (
                     <span
                       title="Active daily study streak"
@@ -1197,7 +1197,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   onClick={() => setMobileOpen(false)}
                   className="px-3.5 py-2.5 rounded-lg text-[#0B1220] hover:bg-slate-100 flex items-center justify-between"
                 >
-                  <span>My Account ({user.displayName})</span>
+                  <span>My Account ({user.displayName || "Profile"})</span>
                   {standings?.myRank && (
                     <span className="text-xs font-mono-code font-bold text-[#0D9488]">
                       #{standings.myRank}

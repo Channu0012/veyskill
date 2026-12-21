@@ -266,6 +266,33 @@ export async function saveCloudCertificate(cert: IssuedCertificate): Promise<boo
   );
 }
 
+export interface ShortCertMapping {
+  shortCode: string;
+  certId: string;
+  createdAt: string;
+}
+
+export async function getShortCertMap(shortCode: string): Promise<ShortCertMapping | null> {
+  const clean = shortCode.trim().toUpperCase();
+  if (!/^[A-HJ-NP-Z2-9]{6,8}$/.test(clean)) return null;
+  return getFsDoc<ShortCertMapping>(`short_certs/${encodeURIComponent(clean)}`);
+}
+
+export async function saveShortCertMap(mapping: ShortCertMapping): Promise<boolean> {
+  return setFsDoc(
+    `short_certs/${encodeURIComponent(mapping.shortCode.toUpperCase())}`,
+    mapping as unknown as Record<string, unknown>
+  );
+}
+
+export async function getCloudCertificateByShortCode(
+  shortCode: string
+): Promise<IssuedCertificate | null> {
+  const mapping = await getShortCertMap(shortCode);
+  if (!mapping?.certId) return null;
+  return getCloudCertificate(mapping.certId);
+}
+
 export async function getCloudCourse(slug: string): Promise<Course | null> {
   const doc = await getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`);
   if (!doc || doc.status === "deleted" || doc.eduGate?.verdict === "blocked") {

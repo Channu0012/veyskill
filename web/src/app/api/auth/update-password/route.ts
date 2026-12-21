@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/authSession";
+import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
 import type { CloudAuthAccount } from "@/lib/serverFirestoreRest";
 
@@ -30,11 +31,15 @@ export async function POST(request: NextRequest) {
 
     const hostname = request.nextUrl.hostname;
     const existing = await findAccountByEmail(sessionUser.email, hostname);
-    const newName = body.displayName?.trim() || sessionUser.displayName;
+    const newName = (body.displayName?.trim() || sessionUser.displayName || "").replace(/\s+/g, " ");
 
-    if (newName.length < 2 || newName.length > 80) {
+    if (isInvalidCertificateName(newName, sessionUser.email)) {
       return NextResponse.json(
-        { ok: false, error: "Display name must be 2–80 characters." },
+        {
+          ok: false,
+          error:
+            "Please enter your real full name (not an email address or username prefix).",
+        },
         { status: 400 }
       );
     }
@@ -81,7 +86,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const nextUser = { ...sessionUser, displayName: newName };
+    const nextUser = {
+      ...sessionUser,
+      displayName: newName,
+      needsNameConfirmation: false,
+    };
     const token = createSignedSessionToken(nextUser);
     const res = NextResponse.json({
       ok: true,

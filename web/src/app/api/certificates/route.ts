@@ -1,22 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionUser } from "@/lib/authSession";
 import {
+  formatCertificateTitle,
+  generateShortCodeFromSeed,
+  isInvalidCertificateName,
+  normalizeCertificateName,
+} from "@/lib/certificateFormat";
+import {
   getCloudCertificate,
+  getCloudCertificateByShortCode,
   getCloudCourseRawStatus,
   saveCloudCertificate,
+  saveShortCertMap,
 } from "@/lib/serverFirestoreRest";
 import type { IssuedCertificate } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   const certId = request.nextUrl.searchParams.get("certId")?.trim();
-  if (!certId) {
+  const shortCode = request.nextUrl.searchParams.get("code")?.trim().toUpperCase();
+
+  if (!certId && !shortCode) {
     return NextResponse.json(
-      { ok: false, error: "certId query parameter is required." },
+      { ok: false, error: "certId or code query parameter is required." },
       { status: 400 }
     );
   }
 
-  const cert = await getCloudCertificate(certId);
+  const cert = shortCode
+    ? await getCloudCertificateByShortCode(shortCode)
+    : await getCloudCertificate(certId!);
+
   if (!cert) {
     return NextResponse.json({ ok: false, found: false, cert: null });
   }
@@ -41,6 +54,18 @@ export async function POST(request: NextRequest) {
     }
 
     const sessionUser = await getServerSessionUser();
+    const cleanLearnerName = normalizeCertificateName(body.learnerName);
+    if (isInvalidCertificateName(cleanLearnerName, sessionUser?.email)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Please enter your real full name for the certificate (not an email address or placeholder).",
+        },
+        { status: 400 }
+      );
+    }
+
     const courseResult = await getCloudCourseRawStatus(body.courseSlug);
     if (!courseResult.ok && !courseResult.notFound) {
       return NextResponse.json(
@@ -68,18 +93,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const shortCode =
+      body.shortCode && /^[A-HJ-NP-Z2-9]{6,8}$/.test(body.shortCode.toUpperCase())
+        ? body.shortCode.toUpperCase()
+        : generateShortCodeFromSeed(`${body.certId}|${body.sha256Hash}`);
+
+    const cleanCertTitle =
+      body.certificateTitle?.trim() ||
+      formatCertificateTitle(body.courseTitle, {
+        slug: body.courseSlug,
+        instructor: body.instructor || courseDoc?.instructor,
+        categoryLabel: courseDoc?.categoryLabel,
+      });
+
+    const issuedAt = body.issuedAt || new Date().toISOString();
+
     const cert: IssuedCertificate = {
       certId: body.certId,
+      shortCode,
       sha256Hash: body.sha256Hash,
       courseSlug: body.courseSlug,
       courseTitle: body.courseTitle,
-      instructor: body.instructor || "YouTube Educator",
-      learnerName: body.learnerName,
-      issuedAt: body.issuedAt || "2027-01-15T12:00:00.000Z",
-      averageScore: Math.max(70, Math.round(Number(body.averageScore) || 70)),
+      certificateTitle: cleanCertTitle,
+      instructor: body.instructor || courseDoc?.instructor || "YouTube Educator",
+      learnerName: cleanLearnerName,
+      issuedAt,
+      averageScore: Math.max(70, Math.min(100, Math.round(Number(body.averageScore) || 70))),
       totalHours: Math.max(1, Number(body.totalHours) || 1),
       skills: Array.isArray(body.skills) ? body.skills.slice(0, 6) : [],
-      verifyPath: body.verifyPath || `/verify/${body.certId}`,
+      verifyPath: `/c/${shortCode}`,
       assessmentMethod:
         body.assessmentMethod === "checkpoints-plus-defense"
           ? "checkpoints-plus-defense"
@@ -87,7 +129,15 @@ export async function POST(request: NextRequest) {
       ownerUid: sessionUser?.uid ?? body.ownerUid,
     };
 
-    const persisted = await saveCloudCertificate(cert);
+    const [persisted] = await Promise.all([
+      saveCloudCertificate(cert),
+      saveShortCertMap({
+        shortCode,
+        certId: cert.certId,
+        createdAt: issuedAt,
+      }),
+    ]);
+
     return NextResponse.json({ ok: true, persisted, cert });
   } catch {
     return NextResponse.json(

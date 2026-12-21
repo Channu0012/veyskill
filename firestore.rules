@@ -4,7 +4,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /certificates/{certId} {
       allow get, list: if true;
-      allow create, update: if certId.matches('^VEY-2027-[A-Z0-9-]+$')
+      allow create, update: if certId.matches('^VEY-20[2-9][0-9]-[A-Z0-9-]+$')
         && request.resource.data.keys().hasAll([
           'certId',
           'sha256Hash',
@@ -21,6 +21,17 @@ service cloud.firestore {
         && request.resource.data.learnerName.size() >= 2
         && request.resource.data.learnerName.size() <= 100;
       allow delete: if false;
+    }
+
+    match /short_certs/{shortCode} {
+      allow get: if shortCode.matches('^[A-HJ-NP-Z2-9]{6,8}$');
+      allow list: if false;
+      allow create: if shortCode.matches('^[A-HJ-NP-Z2-9]{6,8}$')
+        && request.resource.data.keys().hasAll(['shortCode', 'certId', 'createdAt'])
+        && request.resource.data.shortCode == shortCode
+        && request.resource.data.certId is string
+        && request.resource.data.certId.matches('^VEY-20[2-9][0-9]-[A-Z0-9-]+$');
+      allow update, delete: if false;
     }
 
     match /courses/{slug} {

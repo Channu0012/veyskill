@@ -1,4 +1,11 @@
 import { CURATED_COURSES, VERIFIED_DEMO_CERTIFICATES } from "@/data/courses";
+import {
+  buildCourseCertificateTitle,
+  generateShortCodeFromSeed,
+  getCertificateShortCode,
+  isInvalidCertificateName,
+  normalizeCertificateName,
+} from "@/lib/certificateFormat";
 import type {
   ConceptDefenseRecord,
   Course,
@@ -415,9 +422,21 @@ export function getEarnedCertificates(): IssuedCertificate[] {
 }
 
 export function findCertificateById(certId: string): IssuedCertificate | undefined {
-  const earned = getEarnedCertificates().find((c) => c.certId === certId);
+  const clean = certId.trim();
+  const earned = getEarnedCertificates().find((c) => c.certId === clean);
   if (earned) return earned;
-  return VERIFIED_DEMO_CERTIFICATES[certId];
+  return VERIFIED_DEMO_CERTIFICATES[clean];
+}
+
+export function findCertificateByShortCode(code: string): IssuedCertificate | undefined {
+  const clean = code.trim().toUpperCase();
+  const earned = getEarnedCertificates().find(
+    (c) => getCertificateShortCode(c) === clean
+  );
+  if (earned) return earned;
+  return Object.values(VERIFIED_DEMO_CERTIFICATES).find(
+    (c) => getCertificateShortCode(c) === clean
+  );
 }
 
 export async function sha256Hex(input: string): Promise<string> {
@@ -447,44 +466,44 @@ export async function issueCourseCertificate(
   options?: {
     assessmentMethod?: "checkpoints-plus-defense" | "checkpoints";
     ownerUid?: string;
+    email?: string;
   }
 ): Promise<IssuedCertificate> {
+  const cleanName = normalizeCertificateName(learnerName);
+  if (isInvalidCertificateName(cleanName, options?.email)) {
+    throw new Error("Please enter your real full name before issuing your certificate.");
+  }
+
+  // Immutable once issued for employer trust (returns existing certificate for this course)
   const existing = getEarnedCertificates().find((c) => c.courseSlug === course.slug);
-  const cleanName = learnerName.trim() || "Open Scholar";
-  if (
-    existing &&
-    existing.learnerName === cleanName &&
-    existing.averageScore >= averageScore &&
-    (!options?.assessmentMethod ||
-      existing.assessmentMethod === options.assessmentMethod)
-  ) {
+  if (existing) {
     return existing;
   }
 
-  const slugTag = course.slug
-    .replace(/[^a-z0-9]/gi, "")
-    .slice(0, 6)
-    .toUpperCase();
-  const payload = `VEYSKILL|${course.slug}|${cleanName}|${averageScore}|${course.instructor}`;
-  const sha256Hash = await sha256Hex(payload);
-  const certId = `VEY-2027-${slugTag}-${sha256Hash.slice(0, 6).toUpperCase()}`;
-
   const now = new Date();
-  const normalizedIso =
-    now.getUTCFullYear() < 2027 ? "2027-01-15T12:00:00.000Z" : now.toISOString();
+  const issueYear = now.getFullYear();
+  const issuedIso = now.toISOString();
+  const cleanCertTitle = buildCourseCertificateTitle(course);
+
+  const payload = `VEYSKILL|${course.slug}|${cleanName}|${Math.round(averageScore)}|${issuedIso}`;
+  const sha256Hash = await sha256Hex(payload);
+  const shortCode = generateShortCodeFromSeed(`${course.slug}|${cleanName}|${sha256Hash}`);
+  const certId = `VEY-${issueYear}-${shortCode}`;
 
   const cert: IssuedCertificate = {
     certId,
+    shortCode,
     sha256Hash,
     courseSlug: course.slug,
     courseTitle: course.title,
+    certificateTitle: cleanCertTitle,
     instructor: course.instructor,
     learnerName: cleanName,
-    issuedAt: normalizedIso,
-    averageScore: Math.max(70, Math.round(averageScore)),
+    issuedAt: issuedIso,
+    averageScore: Math.max(70, Math.min(100, Math.round(averageScore))),
     totalHours: course.durationHours,
     skills: course.skills.slice(0, 5),
-    verifyPath: `/verify/${certId}`,
+    verifyPath: `/c/${shortCode}`,
     assessmentMethod: options?.assessmentMethod ?? "checkpoints",
     ...(options?.ownerUid ? { ownerUid: options.ownerUid } : {}),
   };
