@@ -193,6 +193,7 @@ export interface VeyskillUser {
   photoUrl?: string;
   provider: "google-oauth" | "email";
   needsNameConfirmation?: boolean;
+  certNameConfirmed?: boolean;
 }
 
 export interface StreakState {

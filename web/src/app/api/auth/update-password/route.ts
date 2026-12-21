@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
       passwordHash: body.newPassword ? hashPassword(body.newPassword) : existing?.passwordHash,
       provider: existing?.provider || sessionUser.provider,
       hasPassword: Boolean(body.newPassword || existing?.hasPassword),
+      certNameConfirmed: true,
       createdAt: existing?.createdAt || nowIso,
       updatedAt: nowIso,
     };
@@ -90,6 +91,7 @@ export async function POST(request: NextRequest) {
       ...sessionUser,
       displayName: newName,
       needsNameConfirmation: false,
+      certNameConfirmed: true,
     };
     const token = createSignedSessionToken(nextUser);
     const res = NextResponse.json({

@@ -80,6 +80,7 @@ export async function POST(request: NextRequest) {
       passwordHash: hashPassword(password),
       provider: "email",
       hasPassword: true,
+      certNameConfirmed: true,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -112,6 +113,7 @@ export async function POST(request: NextRequest) {
       email,
       displayName,
       provider: "email",
+      certNameConfirmed: true,
     };
 
     const token = createSignedSessionToken(user);

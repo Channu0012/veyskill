@@ -58,6 +58,7 @@ export async function POST(request: NextRequest) {
       displayName: account.displayName,
       photoUrl: account.photoUrl,
       provider: "email",
+      certNameConfirmed: Boolean(account.certNameConfirmed),
     };
 
     const token = createSignedSessionToken(user);

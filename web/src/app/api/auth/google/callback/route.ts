@@ -49,6 +49,7 @@ async function unifyGoogleUserAccount(
   const displayName = invalidName ? oauthUser.email.split("@")[0] : candidateName;
   const photoUrl = oauthUser.photoUrl || existing?.photoUrl;
 
+  const alreadyConfirmed = Boolean(existing?.certNameConfirmed) && !invalidName;
   const account: CloudAuthAccount = {
     accountKey: existing?.accountKey || accountKeyForEmail(oauthUser.email),
     uid: unifiedUid,
@@ -58,6 +59,7 @@ async function unifyGoogleUserAccount(
     passwordHash: existing?.passwordHash,
     provider: existing?.provider || "google-oauth",
     hasPassword: Boolean(existing?.hasPassword),
+    certNameConfirmed: alreadyConfirmed,
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso,
   };
@@ -71,6 +73,7 @@ async function unifyGoogleUserAccount(
     photoUrl,
     provider: "google-oauth",
     needsNameConfirmation: invalidName,
+    certNameConfirmed: alreadyConfirmed,
   };
 }
 

@@ -1,13 +1,10 @@
 "use client";
 
 import { CheckCircle2, Clock, Play, Sparkles } from "lucide-react";
-import { CreatorAvatar } from "@/components/CreatorAvatar";
 import {
   VeyskillAiPrismIcon,
-  VeyskillCredentialCrestIcon,
   VeyskillSplitTimelineIcon,
 } from "@/components/VeyskillIcons";
-import { FEATURED_CREATORS } from "@/data/creators";
 
 /**
  * Pure coded web product visuals (Stripe / Linear / Apple aesthetic) — zero AI stock art.
@@ -177,61 +174,6 @@ export function CalmAutoFlowVisual() {
         <div className="rounded-xl bg-[#F9FAFB] border border-slate-200/80 p-2.5 flex items-center gap-2">
           <CheckCircle2 className="w-3.5 h-3.5 text-[#0D9488] shrink-0" aria-hidden="true" />
           <span className="font-semibold text-[#0B1220] truncate">Zero Feed Clutter</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function CreatorAndCertVisual() {
-  const sampleCreators = FEATURED_CREATORS.slice(0, 3);
-  return (
-    <div className="rounded-2xl bg-white border border-slate-200/90 shadow-xs p-4 space-y-3 text-left">
-      {/* Real Verified Creators Strip */}
-      <div className="rounded-xl bg-[#F9FAFB] border border-slate-200/80 p-3 flex items-center justify-between gap-3">
-        <div className="flex items-center -space-x-2">
-          {sampleCreators.map((c) => (
-            <CreatorAvatar
-              key={c.id}
-              name={c.name}
-              avatarUrl={c.avatarUrl}
-              initials={c.initials}
-              accentColor={c.accentColor}
-              sizeClass="h-8 w-8 ring-2 ring-white"
-            />
-          ))}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-[#0B1220] truncate">
-            Direct YouTube Creator Credit
-          </p>
-          <p className="text-[10px] text-[#0D9488] font-medium truncate">
-            100% embed attribution · Zero mirroring
-          </p>
-        </div>
-      </div>
-
-      {/* Crisp Verifiable SHA-256 Diploma Mini Card */}
-      <div className="rounded-xl border border-indigo-200/70 bg-gradient-to-br from-white to-indigo-50/35 p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <VeyskillCredentialCrestIcon className="w-5 h-5" />
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
-              Veyskill Verified Credential
-            </span>
-          </div>
-          <span className="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-[10px] font-bold text-[#0D9488]">
-            94% Verified
-          </span>
-        </div>
-
-        <p className="font-certificate font-bold text-base text-[#0B1220]">
-          Deep Learning &amp; Neural Architecture Mastery
-        </p>
-
-        <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[10px] font-mono-code text-slate-500">
-          <span>VEY-2027-DL01-KARPATHY</span>
-          <span>SHA-256 Digest</span>
         </div>
       </div>
     </div>

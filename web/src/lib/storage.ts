@@ -1,4 +1,4 @@
-import { CURATED_COURSES, VERIFIED_DEMO_CERTIFICATES } from "@/data/courses";
+import { CURATED_COURSES } from "@/data/courses";
 import {
   buildCourseCertificateTitle,
   generateShortCodeFromSeed,
@@ -423,20 +423,12 @@ export function getEarnedCertificates(): IssuedCertificate[] {
 
 export function findCertificateById(certId: string): IssuedCertificate | undefined {
   const clean = certId.trim();
-  const earned = getEarnedCertificates().find((c) => c.certId === clean);
-  if (earned) return earned;
-  return VERIFIED_DEMO_CERTIFICATES[clean];
+  return getEarnedCertificates().find((c) => c.certId === clean);
 }
 
 export function findCertificateByShortCode(code: string): IssuedCertificate | undefined {
   const clean = code.trim().toUpperCase();
-  const earned = getEarnedCertificates().find(
-    (c) => getCertificateShortCode(c) === clean
-  );
-  if (earned) return earned;
-  return Object.values(VERIFIED_DEMO_CERTIFICATES).find(
-    (c) => getCertificateShortCode(c) === clean
-  );
+  return getEarnedCertificates().find((c) => getCertificateShortCode(c) === clean);
 }
 
 export async function sha256Hex(input: string): Promise<string> {

@@ -606,6 +606,7 @@ export interface CloudAuthAccount {
   passwordHash?: string;
   provider: "google-oauth" | "email";
   hasPassword: boolean;
+  certNameConfirmed?: boolean;
   createdAt: string;
   updatedAt: string;
 }

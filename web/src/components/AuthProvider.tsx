@@ -39,15 +39,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [namePromptValue, setNamePromptValue] = useState("");
   const [namePromptSaving, setNamePromptSaving] = useState(false);
   const [namePromptError, setNamePromptError] = useState<string | null>(null);
-  const [namePromptDismissed, setNamePromptDismissed] = useState(false);
+  const [dismissedUid, setDismissedUid] = useState<string | null>(null);
 
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Ask every signed-in user once to confirm/customize the exact name they want on certificates
+  const isDismissedInSession = Boolean(
+    user &&
+      (dismissedUid === user.uid ||
+        (typeof window !== "undefined" &&
+          window.sessionStorage?.getItem(`veyskill_name_prompt_dismissed_${user.uid}`) === "1"))
+  );
+
   const needsNamePrompt = Boolean(
     user &&
-      !namePromptDismissed &&
-      (user.needsNameConfirmation || isInvalidCertificateName(user.displayName, user.email))
+      !isDismissedInSession &&
+      (!user.certNameConfirmed ||
+        user.needsNameConfirmation ||
+        isInvalidCertificateName(user.displayName, user.email))
   );
+
+  const handleDismissNamePrompt = () => {
+    if (!user) return;
+    try {
+      window.sessionStorage?.setItem(`veyskill_name_prompt_dismissed_${user.uid}`, "1");
+    } catch {
+      // Ignore storage quota errors
+    }
+    setDismissedUid(user.uid);
+  };
 
   const handleSaveConfirmedName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,9 +95,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setLearnerName(data.user.displayName);
-      setUser({ ...data.user, needsNameConfirmation: false });
+      setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
       setNamePromptValue("");
-      setNamePromptDismissed(true);
+      try {
+        window.sessionStorage?.removeItem(`veyskill_name_prompt_dismissed_${user.uid}`);
+      } catch {
+        // Ignore
+      }
     } catch {
       setNamePromptError("Network error while saving your name. Please try again.");
     } finally {
@@ -95,6 +119,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         !isInvalidCertificateName(signedUser.displayName, signedUser.email)
       ) {
         setLearnerName(signedUser.displayName);
+      }
+
+      if (
+        signedUser.displayName &&
+        !isInvalidCertificateName(signedUser.displayName, signedUser.email)
+      ) {
+        setNamePromptValue((prev) => prev || signedUser.displayName);
       }
 
       const bundle = await fetchUserBundleFromCloud();
@@ -423,11 +454,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 id="veyskill-name-prompt-title"
                 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
               >
-                Enter your full name
+                Choose your certificate name
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                This exact name appears on your profile and every official Veyskill certificate —
-                not your email address.
+                Enter the exact name you want printed on future Veyskill certificates after you
+                complete a course. You can edit it anytime in Account Settings.
               </p>
             </div>
 
@@ -436,7 +467,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 htmlFor="confirm-cert-name-input"
                 className="block text-xs font-semibold text-slate-700"
               >
-                Full Name
+                Full Name for Certificates
               </label>
               <input
                 id="confirm-cert-name-input"
@@ -464,11 +495,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 data-testid="save-confirmed-name-btn"
                 className="btn-press flex-1 h-11 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
               >
-                {namePromptSaving ? "Saving..." : "Save Full Name"}
+                {namePromptSaving ? "Saving..." : "Save Certificate Name"}
               </button>
               <button
                 type="button"
-                onClick={() => setNamePromptDismissed(true)}
+                onClick={handleDismissNamePrompt}
                 className="h-11 px-4 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
                 Later

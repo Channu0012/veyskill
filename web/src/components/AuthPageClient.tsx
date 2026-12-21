@@ -67,10 +67,6 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
   const [recoveryInfo, setRecoveryInfo] = useState<string | null>(null);
 
   const strength = useMemo(() => computePasswordStrength(password), [password]);
-  const previewLearnerName =
-    displayName.trim() ||
-    (user?.displayName && !user.needsNameConfirmation ? user.displayName : "") ||
-    "Your Full Name";
 
   const handleGoogleContinue = () => {
     setErrorMsg(null);
@@ -492,30 +488,42 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
               real time across desktop and mobile.
             </p>
 
-            {/* Interactive Live Certificate Preview Card */}
+            {/* Clean Sync & Verification Highlights (No pre-completion certificate preview) */}
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#0D9488]" />
                   <span className="text-xs font-bold uppercase tracking-wider text-[#0B1220]">
-                    Live Credential Preview
+                    Your Account Includes
                   </span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
-                  SHA-256 Registry
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-[#4F46E5]">
+                  Real-Time Sync
                 </span>
               </div>
 
-              <div className="space-y-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Issued To
-                </p>
-                <p className="font-certificate font-bold text-2xl text-[#0B1220] truncate">
-                  {previewLearnerName}
-                </p>
-                <p className="text-xs font-semibold text-[#4F46E5]">
-                  Deep Learning &amp; LLMs: Zero to GPT Architecture
-                </p>
+              <div className="space-y-3 text-sm text-slate-600">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#4F46E5] shrink-0 mt-0.5" />
+                  <span>
+                    Set the exact <strong className="text-[#0B1220]">full name</strong> you want
+                    printed on future certificates right after signing in.
+                  </span>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
+                  <span>
+                    Track daily study streaks, global rankings, and module assessments across all
+                    devices.
+                  </span>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>
+                    Certificates unlock only after completing every lesson and scoring &gt;= 70% on
+                    assessments.
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5 pt-1 text-center">
@@ -528,8 +536,8 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                   <p className="text-xs font-bold text-[#0B1220] mt-0.5">OAuth + Scrypt</p>
                 </div>
                 <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200/70 p-2.5">
-                  <p className="text-[10px] font-semibold text-slate-500 uppercase">Proof</p>
-                  <p className="text-xs font-bold text-[#0D9488] mt-0.5">Defense + Quiz</p>
+                  <p className="text-[10px] font-semibold text-slate-500 uppercase">Verify</p>
+                  <p className="text-xs font-bold text-[#0D9488] mt-0.5">QR + SHA-256</p>
                 </div>
               </div>
             </div>

@@ -119,10 +119,10 @@ export function VerifyCertClient({
           </p>
           <div className="flex justify-center gap-3 pt-2">
             <Link
-              href="/c/DL7K9P"
+              href="/explore"
               className="btn-press px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold"
             >
-              Inspect Sample Credential
+              Explore Courses
             </Link>
             <Link
               href="/certificates"

@@ -30,6 +30,166 @@ function loadTemplateImage(): Promise<HTMLImageElement> {
   return templateImagePromise;
 }
 
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function isInFinderPattern(row: number, col: number, count: number): boolean {
+  const inTopLeft = row < 7 && col < 7;
+  const inTopRight = row < 7 && col >= count - 7;
+  const inBottomLeft = row >= count - 7 && col < 7;
+  return inTopLeft || inTopRight || inBottomLeft;
+}
+
+/**
+ * Renders a luxury, full-box designer QR code sized precisely to fill the
+ * template's bottom-right ornate frame (clean inner white 258 × 235 px centered at 1709.5, 1131.5).
+ * Uses Error Correction H (30% recovery) so the center Veyskill "V" seal, rounded modules,
+ * and antique-gold finder pupils remain effortlessly scannable on every phone camera.
+ */
+function drawDesignerQrCode(
+  ctx: CanvasRenderingContext2D,
+  qrUrl: string,
+  centerX: number,
+  centerY: number
+) {
+  const qr = QRCode.create(qrUrl, { errorCorrectionLevel: "H" });
+  const moduleCount = qr.modules.size;
+  const data = qr.modules.data;
+
+  // Crisp pure white backing mat filling the ornate box edges cleanly
+  const matW = 248;
+  const matH = 226;
+  ctx.fillStyle = "#FFFFFF";
+  drawRoundedRect(ctx, centerX - matW / 2, centerY - matH / 2, matW, matH, 8);
+  ctx.fill();
+
+  // Fill the inner height boldly with balanced quiet zone on every side
+  const qrSize = 216;
+  const cell = qrSize / moduleCount;
+  const originX = centerX - qrSize / 2;
+  const originY = centerY - qrSize / 2;
+
+  // Center Veyskill monogram safe exclusion zone (keeps ~19% width protected by EC=H)
+  const badgeRadius = qrSize * 0.115; // ~24.8px radius (~50px diameter)
+  const excludeRadius = badgeRadius + cell * 0.9;
+
+  // 1. Draw rounded-squircle data modules in deep charcoal (#0B1220)
+  ctx.fillStyle = "#0B1220";
+  for (let row = 0; row < moduleCount; row++) {
+    for (let col = 0; col < moduleCount; col++) {
+      if (isInFinderPattern(row, col, moduleCount)) continue;
+      if (!data[row * moduleCount + col]) continue;
+
+      const mx = originX + col * cell;
+      const my = originY + row * cell;
+      const mcx = mx + cell / 2;
+      const mcy = my + cell / 2;
+      const dist = Math.hypot(mcx - centerX, mcy - centerY);
+      if (dist < excludeRadius) continue;
+
+      const gap = cell * 0.08;
+      const size = cell - gap * 2;
+      drawRoundedRect(ctx, mx + gap, my + gap, size, size, size * 0.28);
+      ctx.fill();
+    }
+  }
+
+  // 2. Draw custom designer finder eyes (rounded charcoal border + brushed-gold inner pupil)
+  const finderOrigins: [number, number][] = [
+    [0, 0],
+    [0, moduleCount - 7],
+    [moduleCount - 7, 0],
+  ];
+
+  for (const [r0, c0] of finderOrigins) {
+    const fx = originX + c0 * cell;
+    const fy = originY + r0 * cell;
+    const outerSize = cell * 7;
+
+    // Outer deep charcoal ring
+    ctx.fillStyle = "#0B1220";
+    drawRoundedRect(ctx, fx, fy, outerSize, outerSize, cell * 1.45);
+    ctx.fill();
+
+    // Inner white cutout
+    ctx.fillStyle = "#FFFFFF";
+    drawRoundedRect(ctx, fx + cell, fy + cell, cell * 5, cell * 5, cell * 0.95);
+    ctx.fill();
+
+    // Inner antique-gold gradient pupil matching the gold medal seal & ribbon
+    const goldGrad = ctx.createLinearGradient(fx, fy, fx + outerSize, fy + outerSize);
+    goldGrad.addColorStop(0, "#9A6E1C");
+    goldGrad.addColorStop(0.55, "#C59B38");
+    goldGrad.addColorStop(1, "#8A6015");
+    ctx.fillStyle = goldGrad;
+    drawRoundedRect(ctx, fx + cell * 2, fy + cell * 2, cell * 3, cell * 3, cell * 0.65);
+    ctx.fill();
+  }
+
+  // 3. Minimal circular Veyskill "V" seal dead-center
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, badgeRadius + 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+
+  const ringGrad = ctx.createLinearGradient(
+    centerX - badgeRadius,
+    centerY - badgeRadius,
+    centerX + badgeRadius,
+    centerY + badgeRadius
+  );
+  ringGrad.addColorStop(0, "#0B1220");
+  ringGrad.addColorStop(1, "#B88A2E");
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, badgeRadius, 0, Math.PI * 2);
+  ctx.fillStyle = ringGrad;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, badgeRadius - 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+
+  // Crisp bespoke "V" mark (Indigo-Charcoal left stroke + Gold-Teal right stroke echoing brand logo)
+  const vTopY = centerY - badgeRadius * 0.38;
+  const vBotY = centerY + badgeRadius * 0.42;
+  const vHalfW = badgeRadius * 0.42;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(4.6, badgeRadius * 0.22);
+
+  ctx.beginPath();
+  ctx.moveTo(centerX - vHalfW, vTopY);
+  ctx.lineTo(centerX, vBotY);
+  ctx.strokeStyle = "#0B1220";
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(centerX + vHalfW, vTopY);
+  ctx.lineTo(centerX, vBotY);
+  ctx.strokeStyle = "#B88A2E";
+  ctx.stroke();
+}
+
 function wrapTextToLines(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -67,9 +227,9 @@ function wrapTextToLines(
 /**
  * Draws the official 2000×1414 Veyskill Certificate onto the given HTMLCanvasElement:
  * - Official ribbon, gold medal seal, logo, headline, founder signature (from template)
- * - Recipient Full Name centered directly above the gold horizontal rule (x=1156, y=688)
+ * - Recipient Full Name centered directly above the gold horizontal rule (x=1156, y=686)
  * - Clean executive course title, date, mastery score, and short credential ID below
- * - Real crisp scannable QR code centered inside the bottom-right ornate box (1709, 1131)
+ * - Full-box designer scannable QR code centered inside the bottom-right ornate box (1709.5, 1131.5)
  */
 export async function renderCertificateToCanvas(
   canvas: HTMLCanvasElement,
@@ -89,7 +249,6 @@ export async function renderCertificateToCanvas(
     : "https://veyskill.in";
   const qrUrl = buildShortVerifyUrl(cert, publicOrigin);
 
-  // Wait for custom web fonts so PNG/PDF renders match the live page identically
   if (typeof document !== "undefined" && document.fonts?.ready) {
     await document.fonts.ready.catch(() => {});
   }
@@ -117,13 +276,13 @@ export async function renderCertificateToCanvas(
   }
   ctx.fillText(cleanName, cx, 686);
 
-  // 2. Subtle lead-in line below gold rule
+  // 2. Lead-in line below gold rule
   ctx.textBaseline = "top";
   ctx.font = `400 29px ${sansStack}`;
   ctx.fillStyle = "#526071";
   ctx.fillText("for successfully completing the course", cx, 766);
 
-  // 3. Clean executive Course Title (1 line ideal, graceful 2-line wrap max)
+  // 3. Clean executive Course Title
   const courseTitle = getCertificateDisplayTitle(cert);
   let titleSize = 46;
   ctx.font = `700 ${titleSize}px ${serifStack}`;
@@ -145,14 +304,13 @@ export async function renderCertificateToCanvas(
     ctx.fillText(line, cx, titleStartY + idx * titleLineHeight);
   });
 
-  // Offset lower meta gracefully if title wrapped to 2 lines
   const lowerOffset = titleLines.length > 1 ? 26 : 0;
 
   // 4. Delicate gold accent bar
   ctx.fillStyle = "#C59B38";
   ctx.fillRect(cx - 58, 886 + lowerOffset, 116, 3);
 
-  // 5. Completion Date & Mastery Score inline with mixed weights/colors
+  // 5. Completion Date & Mastery Score inline
   const formattedDate = formatIssuedDate(cert.issuedAt);
   const scoreLabel = `${Math.max(70, Math.round(cert.averageScore))}%`;
   const segments = [
@@ -186,38 +344,12 @@ export async function renderCertificateToCanvas(
     954 + lowerOffset
   );
 
-  // 7. Real high-contrast QR Code inside bottom-right ornamental frame (inner clean 230×230 centered at 1709,1131)
-  const qrSize = 196;
-  const qrCenterX = 1709;
-  const qrCenterY = 1131;
-  const qrCanvas = document.createElement("canvas");
-  await QRCode.toCanvas(qrCanvas, qrUrl, {
-    width: qrSize,
-    margin: 1,
-    errorCorrectionLevel: "M",
-    color: {
-      dark: "#0B1220",
-      light: "#FFFFFF",
-    },
-  });
+  // 7. Full-box Luxury Designer QR Code inside bottom-right ornate frame
+  const qrCenterX = 1709.5;
+  const qrCenterY = 1131.5;
+  drawDesignerQrCode(ctx, qrUrl, qrCenterX, qrCenterY);
 
-  // Pure white backing pad inside the ornamental corners for reliable scanning
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(
-    qrCenterX - qrSize / 2 - 4,
-    qrCenterY - qrSize / 2 - 4,
-    qrSize + 8,
-    qrSize + 8
-  );
-  ctx.drawImage(
-    qrCanvas,
-    qrCenterX - qrSize / 2,
-    qrCenterY - qrSize / 2,
-    qrSize,
-    qrSize
-  );
-
-  // Crisp micro-caption directly under the ornamental QR frame
+  // Crisp caption directly below the ornate box
   ctx.textAlign = "center";
   ctx.font = `700 18px ${displayStack}`;
   ctx.fillStyle = "#475569";
