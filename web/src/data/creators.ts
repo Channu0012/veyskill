@@ -174,6 +174,46 @@ export function resolveCourseCreators(course: Course): CreatorBadge[] {
   return Array.from(byKey.values());
 }
 
+/**
+ * Collects every unique YouTube educator across all provided courses
+ * (curated + live cloud Firestore courses), prioritizing entries with real profile photos.
+ */
+export function collectAllCourseCreators(courses: Course[]): CreatorBadge[] {
+  const byKey = new Map<string, CreatorBadge>();
+
+  for (const course of courses) {
+    const resolved = resolveCourseCreators(course);
+    for (const c of resolved) {
+      const cleanName = c.name.trim();
+      if (!cleanName || /^youtube educator$/i.test(cleanName)) continue;
+      // Skip compound titles like "3Blue1Brown & Andrej Karpathy" if individual creators appear
+      const key = cleanName.toLowerCase().replace(/\s*\([^)]*\)\s*/g, "").trim();
+      const shortName = cleanName.replace(/\s*\([^)]*\)\s*/g, "").trim();
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, {
+          name: shortName || cleanName,
+          ...(c.avatarUrl ? { avatarUrl: c.avatarUrl } : {}),
+          ...(c.channelUrl ? { channelUrl: c.channelUrl } : {}),
+        });
+      } else if (!existing.avatarUrl && c.avatarUrl) {
+        byKey.set(key, {
+          ...existing,
+          avatarUrl: c.avatarUrl,
+          channelUrl: existing.channelUrl || c.channelUrl,
+        });
+      }
+    }
+  }
+
+  // Put educators with real profile photos first so the visual marquee always shines
+  return Array.from(byKey.values()).sort((a, b) => {
+    const imgDiff = Number(Boolean(b.avatarUrl)) - Number(Boolean(a.avatarUrl));
+    if (imgDiff !== 0) return imgDiff;
+    return a.name.localeCompare(b.name);
+  });
+}
+
 export function resolveCreatorAttribution(
   course: Course,
   lesson?: Lesson

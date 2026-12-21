@@ -1548,6 +1548,23 @@ export async function POST(req: Request) {
           categoryLabel: category.label,
           instructor: uniqueAuthors.length > 1 ? uniqueAuthors.slice(0, 3).join(", ") : authorName,
           creatorNames: uniqueAuthors.length > 1 ? uniqueAuthors : undefined,
+          creatorProfiles: (() => {
+            const pMap = new Map<string, { name: string; avatarUrl?: string; channelUrl?: string }>();
+            for (const entry of playlist.entries) {
+              const eName = (entry.authorName || authorName).trim();
+              if (!eName) continue;
+              const key = eName.toLowerCase();
+              const av = entry.authorUrl === primary.authorUrl ? creatorAvatarUrl : undefined;
+              if (!pMap.has(key)) {
+                pMap.set(key, {
+                  name: eName,
+                  ...(av ? { avatarUrl: av } : {}),
+                  ...(entry.authorUrl ? { channelUrl: entry.authorUrl } : {}),
+                });
+              }
+            }
+            return Array.from(pMap.values());
+          })(),
           creatorHandle: primary.authorUrl,
           creatorAvatarUrl,
           partnerBadge: `Playlist · ${playlist.entries.length} Lessons`,
@@ -1850,6 +1867,15 @@ export async function POST(req: Request) {
       category: category.id,
       categoryLabel: category.label,
       instructor: authorName,
+      creatorProfiles: [
+        {
+          name: authorName,
+          ...(creatorAvatarUrl ? { avatarUrl: creatorAvatarUrl } : {}),
+          ...(oembed.author_url ?? canonicalWatchUrl
+            ? { channelUrl: oembed.author_url ?? canonicalWatchUrl }
+            : {}),
+        },
+      ],
       creatorHandle: oembed.author_url ?? canonicalWatchUrl,
       creatorAvatarUrl,
       partnerBadge:
