@@ -105,14 +105,22 @@ function ExploreInner({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#0B1220]">
+    <div className="min-h-screen flex flex-col vey-page-shell text-[#0B1220]">
       <Navbar initialQuery={query} />
 
-      <main className="flex-1">
-        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+      <main className="relative flex-1 overflow-x-clip">
+        <div
+          aria-hidden="true"
+          className="vey-hero-canvas pointer-events-none absolute inset-x-0 top-0 h-80"
+        />
+        <div
+          aria-hidden="true"
+          className="vey-dot-field pointer-events-none absolute inset-x-0 top-0 h-72 opacity-80"
+        />
+        <div className="relative max-w-7xl w-full mx-auto px-4 sm:px-6 pt-8 pb-14 sm:pt-12 sm:pb-20 space-y-8">
           {/* Clean Smart Search Header */}
           <div className="max-w-2xl mx-auto text-center space-y-5">
-            <h1 className="font-display font-extrabold text-2xl sm:text-4xl text-[#0B1220] tracking-tight">
+            <h1 className="font-display font-extrabold text-3xl sm:text-[2.5rem] leading-[1.08] text-[#0B1220] tracking-[-0.032em]">
               Explore Courses
             </h1>
 
@@ -122,7 +130,7 @@ function ExploreInner({
               className={`flex items-center h-13 rounded-full border pl-4 pr-2 transition-[background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                 focused
                   ? "bg-white border-[#4F46E5]/55 shadow-[0_0_0_4px_rgba(79,70,229,0.09),0_12px_28px_-14px_rgba(11,18,32,0.16)]"
-                  : "bg-[#F6F7FB] hover:bg-[#EFF2F8] border-slate-200/90 hover:border-slate-300"
+                  : "bg-white hover:border-slate-300 border-slate-200/90 shadow-[0_2px_10px_-4px_rgba(11,18,32,0.06)]"
               }`}
             >
               <span aria-hidden="true" className="pr-3 inline-flex items-center shrink-0">
@@ -294,14 +302,34 @@ function ExploreInner({
             </section>
           )}
 
-          {/* Clean Course Cards Grid */}
+          {/* Clean Course Cards Grid — spacious 3-column editorial cadence */}
           {filtered.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {filtered.map((course) => {
-                const p = progressMap[course.slug];
-                const pct = p ? computeCourseCompletion(course, p).percentComplete : 0;
-                return <CourseCard key={course.slug} course={course} progressPercent={pct} />;
-              })}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3 px-0.5 text-xs text-slate-500">
+                <p className="font-medium tabular-nums">
+                  {filtered.length} {filtered.length === 1 ? "course" : "courses"}
+                  {category !== "all"
+                    ? ` in ${CATEGORIES.find((c) => c.id === category)?.shortLabel ?? category}`
+                    : ""}
+                </p>
+                {(trimmedQuery || category !== "all") && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {filtered.map((course) => {
+                  const p = progressMap[course.slug];
+                  const pct = p ? computeCourseCompletion(course, p).percentComplete : 0;
+                  return <CourseCard key={course.slug} course={course} progressPercent={pct} />;
+                })}
+              </div>
             </div>
           ) : (
             <div className="rounded-3xl bg-[#F9FAFB] border border-slate-200 p-10 text-center space-y-4">

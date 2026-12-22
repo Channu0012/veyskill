@@ -34,12 +34,30 @@
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 }
 
+html {
+  max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+
 body {
+  max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
   background-color: var(--surface-page);
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.5;
   text-rendering: optimizeLegibility;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 h1,
@@ -100,73 +118,93 @@ h4,
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
-/* Architectural hairline grid on pure white with radial soft edge mask */
+/* Refined architectural canvas — calm porcelain depth with zero noisy animation */
+.vey-page-shell {
+  background: linear-gradient(180deg, #fafbfe 0%, #ffffff 360px, #ffffff 100%);
+}
+
+.vey-hero-canvas {
+  background-color: #ffffff;
+  background-image:
+    radial-gradient(ellipse 72% 62% at 50% -10%, rgba(79, 70, 229, 0.06), transparent 62%),
+    radial-gradient(ellipse 48% 45% at 14% 20%, rgba(13, 148, 136, 0.045), transparent 68%),
+    radial-gradient(ellipse 48% 45% at 88% 18%, rgba(99, 102, 241, 0.04), transparent 68%),
+    linear-gradient(180deg, #fcfdff 0%, #ffffff 100%);
+}
+
+.vey-dot-field {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.085) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 82% 72% at 50% 34%, #000 18%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 82% 72% at 50% 34%, #000 18%, transparent 100%);
+}
+
+.vey-section-band {
+  background: linear-gradient(180deg, #f8fafd 0%, #f5f7fb 50%, #f8fafd 100%);
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+/* Architectural hairline grid on pure white with soft elliptical edge fade */
 .hero-grid-bg {
   background-image:
-    linear-gradient(to right, rgba(79, 70, 229, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(13, 148, 136, 0.045) 1px, transparent 1px);
-  background-size: 40px 40px;
-  mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 35%, transparent 100%);
+    linear-gradient(to right, rgba(15, 23, 42, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.032) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 32%, #000 28%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 32%, #000 28%, transparent 100%);
 }
 
-/* Luminous rotating prismatic border edge */
+/* Composed layered gallery frame (replaces spinning neon borders) */
+.vey-elevated-frame,
 .prism-ring-border {
   position: relative;
+  border-color: rgba(15, 23, 42, 0.085);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 1px 2px rgba(11, 18, 32, 0.035),
+    0 18px 44px -22px rgba(11, 18, 32, 0.11),
+    0 28px 64px -38px rgba(79, 70, 229, 0.12);
 }
 
-.prism-ring-border::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: conic-gradient(
-    from var(--beam-angle),
-    rgba(79, 70, 229, 0.32) 0deg,
-    rgba(14, 165, 151, 0.42) 70deg,
-    rgba(226, 232, 240, 0.65) 140deg,
-    rgba(79, 70, 229, 0.08) 250deg,
-    rgba(79, 70, 229, 0.32) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  animation: prismSpin 7s linear infinite;
+.vey-card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(11, 18, 32, 0.028),
+    0 8px 24px -16px rgba(11, 18, 32, 0.07);
 }
 
-@keyframes prismSpin {
-  to {
-    --beam-angle: 360deg;
+@media (hover: hover) and (pointer: fine) {
+  .vey-card:hover {
+    border-color: rgba(79, 70, 229, 0.28);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 2px 4px rgba(11, 18, 32, 0.035),
+      0 18px 40px -18px rgba(11, 18, 32, 0.12);
   }
 }
 
 @keyframes fadeUpIn {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
-    filter: blur(4px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0px);
+    transform: translateY(0);
   }
 }
 
 @keyframes menuEnter {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.985);
-    filter: blur(3px);
+    transform: translateY(-4px) scale(0.985);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-    filter: blur(0px);
   }
 }
 
@@ -288,25 +326,22 @@ h4,
   animation: shimmerSweep 1.6s linear infinite;
 }
 
-/* Scroll reveal transition states */
+/* Scroll reveal transition states — crisp GPU-only opacity + lift (zero blur smudges) */
 .reveal-base {
   transition:
-    opacity 540ms var(--ease-out),
-    transform 540ms var(--ease-out),
-    filter 480ms var(--ease-out);
+    opacity 360ms var(--ease-out),
+    transform 360ms var(--ease-out);
   will-change: opacity, transform;
 }
 
 .reveal-hidden {
   opacity: 0;
-  transform: translateY(18px) scale(0.985);
-  filter: blur(4px);
+  transform: translateY(12px);
 }
 
 .reveal-visible {
   opacity: 1;
-  transform: translateY(0) scale(1);
-  filter: blur(0px);
+  transform: translateY(0);
 }
 
 @keyframes checkPop {

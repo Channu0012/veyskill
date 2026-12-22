@@ -173,25 +173,16 @@ export function HeroBannerCarousel() {
   return (
     <section
       aria-label="Veyskill featured banners"
-      className="relative overflow-hidden bg-white pt-5 pb-8 sm:pt-7 sm:pb-10 border-b border-slate-100"
+      className="vey-hero-canvas relative overflow-hidden pt-5 pb-9 sm:pt-8 sm:pb-11 border-b border-slate-200/60"
     >
       <h1 className="sr-only">
         Veyskill — Turn YouTube Videos and Playlists Into Structured Learning Experiences
       </h1>
 
-      <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
-      <div
-        aria-hidden="true"
-        className="animate-aurora pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="animate-aurora pointer-events-none absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-teal-400/12 blur-3xl"
-        style={{ animationDelay: "-5s" }}
-      />
+      <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
-        {/* Crisp Floating Banner Frame */}
+        {/* Crisp Gallery-Elevated Banner Frame */}
         <div
           ref={viewportRef}
           onMouseEnter={() => setHoveringFrame(true)}
@@ -205,7 +196,7 @@ export function HeroBannerCarousel() {
             if (e.key === "ArrowRight") goNext();
           }}
           tabIndex={0}
-          className="group relative overflow-hidden rounded-2xl sm:rounded-[2rem] bg-white border border-slate-200/85 shadow-[0_24px_70px_-24px_rgba(6,118,71,0.16),0_12px_36px_-18px_rgba(11,18,32,0.12)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#067647] touch-pan-y select-none cursor-grab active:cursor-grabbing"
+          className="vey-elevated-frame group relative overflow-hidden rounded-2xl sm:rounded-[1.75rem] bg-white border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] touch-pan-y select-none cursor-grab active:cursor-grabbing"
         >
           <div
             className={

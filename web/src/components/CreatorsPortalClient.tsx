@@ -77,8 +77,8 @@ export function CreatorsPortalClient({
 
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden bg-white py-12 sm:py-16 border-b border-slate-100">
-          <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
+        <section className="vey-hero-canvas relative overflow-hidden py-12 sm:py-16 border-b border-slate-200/60">
+          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 space-y-5">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200 text-xs font-semibold text-[#0D9488]">
               <VeyskillPlayOrbIcon className="w-4 h-4" />
@@ -105,7 +105,7 @@ export function CreatorsPortalClient({
         </section>
 
         {/* Universal Pillars + Live Community Educator Ribbon */}
-        <section className="py-12 bg-[#F9FAFB] border-b border-slate-100">
+        <section className="vey-section-band py-12">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div className="rounded-3xl border border-slate-200/90 bg-white p-6 space-y-2.5">

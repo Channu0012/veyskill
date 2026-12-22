@@ -4,7 +4,7 @@ import { CookieSettingsButton } from "@/components/CookieConsentBanner";
 
 export function Footer() {
   return (
-    <footer className="no-print bg-[#F9FAFB] text-slate-600 border-t border-slate-200 mt-auto">
+    <footer className="no-print bg-[#F8FAFD] text-slate-600 border-t border-slate-200/75 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         <div className="space-y-3">
           <VeyskillLogo size="sm" />

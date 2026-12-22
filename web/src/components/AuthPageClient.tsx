@@ -126,10 +126,11 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9FAFB] text-[#0B1220]">
+    <div className="min-h-screen flex flex-col vey-hero-canvas text-[#0B1220] relative overflow-x-clip">
       <Navbar />
+      <div aria-hidden="true" className="vey-dot-field pointer-events-none fixed inset-x-0 top-16 h-[32rem] z-0" />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 flex items-center">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 flex items-center">
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* LEFT: CLEAN APPLE / LINEAR AUTH SURFACE */}
           <div className="lg:col-span-6">

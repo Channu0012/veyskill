@@ -286,12 +286,8 @@ export default function BusinessMonetizationPage() {
 
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden bg-white py-12 sm:py-16 border-b border-slate-100">
-          <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
-          <div
-            aria-hidden="true"
-            className="animate-aurora pointer-events-none absolute -top-24 right-0 h-96 w-96 rounded-full bg-indigo-400/12 blur-3xl"
-          />
+        <section className="vey-hero-canvas relative overflow-hidden py-12 sm:py-16 border-b border-slate-200/60">
+          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
 
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-6">
@@ -338,7 +334,7 @@ export default function BusinessMonetizationPage() {
             <div id="roi" className="lg:col-span-5">
               <SpotlightTiltCard
                 maxTiltDeg={3}
-                className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-6 sm:p-8 shadow-xl space-y-6"
+                className="vey-elevated-frame rounded-[1.75rem] bg-white border p-6 sm:p-8 space-y-6"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -575,7 +571,7 @@ export default function BusinessMonetizationPage() {
                 </div>
 
                 {/* Teams Pro */}
-                <div className="prism-ring-border rounded-3xl border border-[#4F46E5]/50 bg-white p-5 space-y-3 shadow-md">
+                <div className="vey-elevated-frame rounded-3xl border border-[#4F46E5]/35 bg-white p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
                       Teams Pro

@@ -587,16 +587,19 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       (mode === "multi-creator" && batchVideos.length >= 2));
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F7FB] text-[#0B1220]">
+    <div className="min-h-screen flex flex-col vey-page-shell text-[#0B1220]">
       <Navbar />
 
       <main className="relative flex-1 overflow-x-clip">
-        {/* Soft atmospheric studio backdrop so white workspace cards stand out cleanly */}
+        {/* Crisp architectural dot-field spotlight so workspace cards lift cleanly */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[32rem] bg-[radial-gradient(ellipse_75%_60%_at_20%_0%,rgba(79,70,229,0.10),transparent_65%),radial-gradient(ellipse_65%_55%_at_85%_10%,rgba(13,148,136,0.08),transparent_65%)]"
+          className="vey-hero-canvas pointer-events-none absolute inset-x-0 top-0 h-[28rem]"
         />
-        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-[24rem] opacity-70" />
+        <div
+          aria-hidden="true"
+          className="vey-dot-field pointer-events-none absolute inset-x-0 top-0 h-[24rem]"
+        />
 
         <div className="relative max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-7">
           {/* Calm Studio Header */}

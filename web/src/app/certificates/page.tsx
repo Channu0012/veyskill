@@ -51,17 +51,17 @@ export default function CertificatesPage() {
     );
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-screen flex flex-col vey-page-shell">
       <Navbar />
 
       <main className="relative flex-1 overflow-hidden">
         <div
           aria-hidden="true"
-          className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-80"
+          className="vey-dot-field pointer-events-none absolute inset-x-0 top-0 h-80"
         />
         <div className="relative max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 space-y-10">
           {/* Header & Public ID Verifier (Zero sample certificates shown) */}
-          <section className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-6 sm:p-8 space-y-4">
+          <section className="vey-elevated-frame rounded-[1.75rem] bg-white border p-6 sm:p-8 space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-xs font-bold text-[#0D9488]">
               <VeyskillCredentialCrestIcon className="w-4 h-4" />
               <span>Credential Vault &amp; Verification</span>

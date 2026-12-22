@@ -239,26 +239,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateCloudForUser]);
 
-  // Real-time background Firestore & ranking sync via signed session cookie
+  // Real-time background Firestore, streak & ranking sync (same tab + cross-tab + focus)
   useEffect(() => {
     if (!user) return;
-    return subscribeStorage(() => {
+    let lastFocusSyncAt = Date.now();
+
+    const runSync = async () => {
+      const res = await syncUserBundleToCloud(
+        getAllProgressMap(),
+        getCustomCourses(),
+        getEarnedCertificates().length
+      );
+      if (res.streakState) setStreakState(res.streakState);
+      if (res.standings) {
+        setStandings({
+          ...res.standings,
+          myEntry: res.ranking ?? null,
+        });
+      }
+    };
+
+    const scheduleSync = () => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = setTimeout(async () => {
-        const res = await syncUserBundleToCloud(
-          getAllProgressMap(),
-          getCustomCourses(),
-          getEarnedCertificates().length
-        );
-        if (res.streakState) setStreakState(res.streakState);
-        if (res.standings) {
-          setStandings({
-            ...res.standings,
-            myEntry: res.ranking ?? null,
-          });
-        }
-      }, 650);
-    });
+      syncTimerRef.current = setTimeout(() => {
+        void runSync();
+      }, 450);
+    };
+
+    const unsubscribe = subscribeStorage(scheduleSync);
+
+    const onCrossTabStorage = () => scheduleSync();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() - lastFocusSyncAt < 15000) return;
+      lastFocusSyncAt = Date.now();
+      void runSync();
+    };
+
+    window.addEventListener("storage", onCrossTabStorage);
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      unsubscribe();
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+      window.removeEventListener("storage", onCrossTabStorage);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
   }, [user]);
 
   const refreshAccountSync = useCallback(async () => {

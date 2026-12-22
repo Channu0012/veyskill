@@ -342,10 +342,11 @@ export function AccountDashboardClient() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9FAFB] text-[#0B1220]">
+    <div className="min-h-screen flex flex-col vey-page-shell text-[#0B1220]">
       <Navbar />
+      <div aria-hidden="true" className="vey-dot-field pointer-events-none fixed inset-x-0 top-16 h-64 opacity-70 z-0" />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
         {/* Identity Header Card */}
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           {authLoading ? (

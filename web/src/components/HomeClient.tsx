@@ -194,10 +194,10 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
         <HeroBannerCarousel />
 
         {/* 2. TRUST STANDARDS STRIP + ALL-EDUCATOR PROFILE MARQUEE (Photo + Name only) */}
-        <section className="bg-white py-10 border-b border-slate-100">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
+        <section className="relative bg-white py-10 sm:py-12 border-b border-slate-200/55">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-9">
             <ScrollReveal>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 rounded-3xl bg-[#F9FAFB] border border-slate-200/80 p-5 sm:p-6">
+              <div className="vey-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 rounded-3xl p-5 sm:p-6">
                 {TRUST_PILLARS.map((pillar, idx) => (
                   <div
                     key={pillar.title}
@@ -402,7 +402,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
         {/* 4. INTERACTIVE ENGINE PLAYGROUND */}
         <section
           id="engine-simulator"
-          className="bg-[#F9FAFB] py-16 sm:py-24 border-b border-slate-200/70"
+          className="vey-section-band py-16 sm:py-24"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
             <ScrollReveal>
@@ -446,7 +446,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
             </ScrollReveal>
 
             <ScrollReveal delayMs={60}>
-              <div className="prism-ring-border rounded-[2rem] bg-white border border-slate-200/90 p-6 sm:p-10 shadow-[0_20px_54px_-22px_rgba(11,18,32,0.1)]">
+              <div className="vey-elevated-frame rounded-[1.75rem] bg-white border p-6 sm:p-10">
                 {/* TAB 1: PLAYLIST DECOMPOSER */}
                 {activeTab === "structure" && (
                   <div className="animate-fade-up grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -818,8 +818,8 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
         </section>
 
         {/* 6. CLOSING STRIP */}
-        <section className="relative overflow-hidden bg-[#F9FAFB] py-16 sm:py-24">
-          <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
+        <section className="vey-hero-canvas relative overflow-hidden py-20 sm:py-28 border-t border-slate-200/55">
+          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <ScrollReveal>
             <div className="relative max-w-3xl mx-auto px-4 sm:px-6 text-center space-y-6">
               <VeyskillLogo size="lg" className="justify-center" />
