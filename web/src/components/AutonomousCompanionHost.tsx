@@ -11,7 +11,6 @@ import {
   getCompanionAutoEnabled,
   getCompanionSnoozeUntilMs,
   getUserGenderProfile,
-  getUserStudyPreferences,
   resolveSameGenderCompanion,
   snoozeCompanionForMinutes,
 } from "@/lib/activity";
@@ -27,23 +26,20 @@ const WATER_INTERVAL_MS = 5 * 60 * 1000; // Every 5 minutes: drink water reminde
 
 const BOY_CHARM_LINES: { action: CompanionAction; msg: string }[] = [
   { action: "heart-hands", msg: "Hey champ, proud of that focus!" },
-  { action: "kiss", msg: "Good vibes your way — keep shining!" },
+  { action: "celebrate", msg: "Good vibes your way — keep shining!" },
   { action: "cheer", msg: "Quick smile check — crushing it!" },
-  { action: "heart", msg: "Loving your dedication today!" },
 ];
 
 const GIRL_CHARM_LINES: { action: CompanionAction; msg: string }[] = [
   { action: "kiss", msg: "Quick smile check — you're glowing!" },
   { action: "celebrate", msg: "Sending a tiny spark your way!" },
-  { action: "heart", msg: "Hey superstar, loving your energy!" },
-  { action: "jump", msg: "So proud — keep going strong!" },
+  { action: "thumbsup", msg: "Hey superstar, loving your energy!" },
 ];
 
 /**
- * Autonomous same-gender study companion anchored bottom-left.
- * - Plays every clip FULL LENGTH ONCE (no loop, no fixed cut-off timer!).
- * - Zero-lag RAM blob preloading + immutable CDN edge cache.
- * - Supports Playful & Warm (hi + smile charm + water), Calm Focus (hi + water), or On-Click Only.
+ * Autonomous same-gender 3D video companion anchored bottom-left.
+ * - Clicking "Off" immediately hides & disables ALL auto pop-ins AND feature reactions.
+ * - Plays every clip FULL LENGTH ONCE (no loop, zero synthetic image loops).
  */
 export function AutonomousCompanionHost() {
   const pathname = usePathname() || "/";
@@ -65,9 +61,9 @@ export function AutonomousCompanionHost() {
 
   const profileGender = hydrated && rev >= 0 ? getUserGenderProfile() : null;
   const resolvedCompanion = resolveSameGenderCompanion(profileGender);
+  const isTurnedOff = profileGender === "unspecified";
   const displayGender = overrideGender ?? resolvedCompanion;
   const autoEnabled = hydrated && rev >= 0 ? getCompanionAutoEnabled() : false;
-  const vibe = hydrated && rev >= 0 ? getUserStudyPreferences()?.vibe ?? "playful" : "playful";
 
   const triggerExit = useCallback(() => {
     if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
@@ -82,6 +78,8 @@ export function AutonomousCompanionHost() {
   const showCompanion = useCallback(
     (nextAction: CompanionAction, customMessage?: string, genderOverride?: "boy" | "girl") => {
       const gender = getUserGenderProfile();
+      // Respect the Off button strictly for all feature/auto triggers (manual Studio preview still works)
+      if (!genderOverride && (gender === "unspecified" || !gender)) return;
       const target = genderOverride ?? resolveSameGenderCompanion(gender);
       if (target === "hidden") return;
       if (document.visibilityState === "hidden") return;
@@ -96,6 +94,18 @@ export function AutonomousCompanionHost() {
     },
     []
   );
+
+  // When user clicks "Off", hide ANY currently playing buddy immediately (even a preview clip)
+  useEffect(() => {
+    if (isTurnedOff && visible) {
+      const t = setTimeout(() => {
+        setVisible(false);
+        setExiting(false);
+        setOverrideGender(null);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [isTurnedOff, visible]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -112,7 +122,6 @@ export function AutonomousCompanionHost() {
     };
   }, []);
 
-  // Listen to explicit per-feature reactions & Account studio preview taps
   useEffect(() => {
     const handler = (ev: Event) => {
       const detail = (
@@ -131,7 +140,6 @@ export function AutonomousCompanionHost() {
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
-  // Silently warm active gender's videos in RAM so clicks start in 0ms
   useEffect(() => {
     if (!hydrated || hiddenByRoute || resolvedCompanion === "hidden") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -141,10 +149,9 @@ export function AutonomousCompanionHost() {
     preloadCompanionPack(resolvedCompanion, !isSafariOnly);
   }, [hydrated, hiddenByRoute, resolvedCompanion]);
 
-  // Welcome greeting once on arrival (unless vibe === "minimal")
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
-    if (resolvedCompanion === "hidden" || !autoEnabled || vibe === "minimal") return;
+    if (resolvedCompanion === "hidden" || !autoEnabled) return;
     if (getCompanionSnoozeUntilMs() > 0) return;
     if (welcomedRef.current) return;
 
@@ -158,12 +165,11 @@ export function AutonomousCompanionHost() {
       showCompanion("welcome", msg);
     }, 650);
     return () => clearTimeout(t);
-  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, vibe, user?.displayName, showCompanion]);
+  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, user?.displayName, showCompanion]);
 
-  // Automated calm schedule: 2m "Hey hi!", 3.5m wholesome smile charm, 5m "Drink water"
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
-    if (resolvedCompanion === "hidden" || !autoEnabled || vibe === "minimal") return;
+    if (resolvedCompanion === "hidden" || !autoEnabled) return;
 
     const checkinId = setInterval(() => {
       if (document.visibilityState === "hidden") return;
@@ -174,17 +180,14 @@ export function AutonomousCompanionHost() {
       showCompanion(tick % 2 === 0 ? "checkin" : "focus", lines[tick % lines.length]);
     }, CHECKIN_INTERVAL_MS);
 
-    const charmId =
-      vibe === "playful"
-        ? setInterval(() => {
-            if (document.visibilityState === "hidden") return;
-            if (getCompanionSnoozeUntilMs() > 0) return;
-            if (Date.now() - lastEventAtRef.current < 28_000) return;
-            const list = resolvedCompanion === "girl" ? GIRL_CHARM_LINES : BOY_CHARM_LINES;
-            const pick = list[Math.floor(Date.now() / CHARM_INTERVAL_MS) % list.length];
-            showCompanion(pick.action, pick.msg);
-          }, CHARM_INTERVAL_MS)
-        : null;
+    const charmId = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      if (getCompanionSnoozeUntilMs() > 0) return;
+      if (Date.now() - lastEventAtRef.current < 28_000) return;
+      const list = resolvedCompanion === "girl" ? GIRL_CHARM_LINES : BOY_CHARM_LINES;
+      const pick = list[Math.floor(Date.now() / CHARM_INTERVAL_MS) % list.length];
+      showCompanion(pick.action, pick.msg);
+    }, CHARM_INTERVAL_MS);
 
     const waterId = setInterval(() => {
       if (document.visibilityState === "hidden") return;
@@ -195,10 +198,10 @@ export function AutonomousCompanionHost() {
 
     return () => {
       clearInterval(checkinId);
-      if (charmId) clearInterval(charmId);
+      clearInterval(charmId);
       clearInterval(waterId);
     };
-  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, vibe, showCompanion]);
+  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, showCompanion]);
 
   if (!hydrated || hiddenByRoute || displayGender === "hidden") {
     return null;

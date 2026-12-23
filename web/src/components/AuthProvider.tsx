@@ -14,17 +14,11 @@ import {
   syncUserBundleToCloud,
 } from "@/lib/cloudClient";
 import {
-  BUDDY_VIBE_OPTIONS,
   getLocalActivityCountsByDay,
   getLocalFocusMinutesByDay,
   getUserGenderProfile,
-  getUserStudyPreferences,
   setUserGenderProfile,
-  setUserStudyPreferences,
-  STUDY_GOAL_OPTIONS,
   triggerCompanionEvent,
-  type BuddyVibeId,
-  type StudyGoalId,
 } from "@/lib/activity";
 import { useStorageRevision } from "@/lib/useStorage";
 import {
@@ -53,10 +47,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const rev = useStorageRevision();
   const [namePromptValue, setNamePromptValue] = useState("");
   const [namePromptGender, setNamePromptGender] = useState<"boy" | "girl" | null>(null);
-  const [wizardStep, setWizardStep] = useState<1 | 2>(1);
-  const [goalChoice, setGoalChoice] = useState<StudyGoalId>("ai-ml");
-  const [vibeChoice, setVibeChoice] = useState<BuddyVibeId>("playful");
-  const [dailyMinsChoice, setDailyMinsChoice] = useState<15 | 30 | 60>(30);
   const [namePromptSaving, setNamePromptSaving] = useState(false);
   const [namePromptError, setNamePromptError] = useState<string | null>(null);
   const [hydratedClient, setHydratedClient] = useState(false);
@@ -64,21 +54,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      const savedPrefs = getUserStudyPreferences();
-      if (savedPrefs) {
-        setGoalChoice(savedPrefs.goal);
-        setVibeChoice(savedPrefs.vibe);
-        setDailyMinsChoice(savedPrefs.dailyMinutes);
-      }
-      setHydratedClient(true);
-    }, 0);
+    const t = setTimeout(() => setHydratedClient(true), 0);
     return () => clearTimeout(t);
   }, []);
 
-  // Signed-in users must pick their certificate name (if missing) AND compulsory Boy/Girl buddy profile once
+  // Signed-in users pick certificate name (if missing) + compulsory Boy/Girl buddy once (respecting "Off" if later set in Account)
   const storedGender = hydratedClient && rev >= 0 ? getUserGenderProfile() : null;
-  const hasCompulsoryGender = storedGender === "boy" || storedGender === "girl";
+  const hasGenderDecision = storedGender === "boy" || storedGender === "girl" || storedGender === "unspecified";
   const needsCertName = Boolean(
     user &&
       (!user.certNameConfirmed ||
@@ -86,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isInvalidCertificateName(user.displayName, user.email))
   );
   const needsOnboardingPrompt = Boolean(
-    user && hydratedClient && (needsCertName || !hasCompulsoryGender)
+    user && hydratedClient && (needsCertName || !hasGenderDecision)
   );
 
   const handleSaveConfirmedName = async (e: React.FormEvent) => {
@@ -96,48 +78,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const chosenGender =
       namePromptGender ?? (storedGender === "boy" || storedGender === "girl" ? storedGender : null);
     if (!chosenGender) {
-      setNamePromptError("Please select Boy or Girl to activate your study buddy.");
+      setNamePromptError("Please select Boy or Girl to continue.");
       return;
     }
 
-    if (needsCertName) {
-      const cleanCheck = namePromptValue.trim().replace(/\s+/g, " ");
-      if (isInvalidCertificateName(cleanCheck, user.email)) {
-        setNamePromptError("Enter your real full name (not an email address or username).");
-        return;
-      }
-    }
-
-    // Advance from Step 1 (Buddy + Name) to Step 2 (Study Goal & Vibe) before launching!
-    if (wizardStep === 1) {
-      setNamePromptError(null);
-      setWizardStep(2);
-      return;
-    }
-
-    const goalLabel =
-      STUDY_GOAL_OPTIONS.find((g) => g.id === goalChoice)?.label ?? "learning";
-
-    // If certificate name is already confirmed on the server, save buddy + preferences instantly
     if (!needsCertName) {
-      setUserStudyPreferences({
-        goal: goalChoice,
-        vibe: vibeChoice,
-        dailyMinutes: dailyMinsChoice,
-      });
       setUserGenderProfile(chosenGender);
       setNamePromptError(null);
-      setWizardStep(1);
       const firstName = user.displayName?.split(" ")[0];
       const msg =
         firstName && firstName.length >= 2 && !firstName.includes("@")
-          ? `Hey hi, ${firstName}! Ready for ${goalLabel}?`
-          : `Hey hi! Ready for ${goalLabel}?`;
+          ? `Hey hi, ${firstName}!`
+          : "Hey hi! Let's learn";
       setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 140);
       return;
     }
 
     const clean = namePromptValue.trim().replace(/\s+/g, " ");
+    if (isInvalidCertificateName(clean, user.email)) {
+      setNamePromptError("Enter your real full name (not an email address or username).");
+      return;
+    }
     setNamePromptSaving(true);
     setNamePromptError(null);
     try {
@@ -156,23 +117,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setLearnerName(data.user.displayName);
-      setUserStudyPreferences({
-        goal: goalChoice,
-        vibe: vibeChoice,
-        dailyMinutes: dailyMinsChoice,
-      });
       setUserGenderProfile(chosenGender);
       setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
       setNamePromptValue("");
-      setWizardStep(1);
       const firstName = data.user.displayName.split(" ")[0];
       setTimeout(
         () =>
           triggerCompanionEvent(
             "welcome",
-            firstName && firstName.length >= 2
-              ? `Hey hi, ${firstName}! Ready for ${goalLabel}?`
-              : `Hey hi! Ready for ${goalLabel}?`,
+            firstName && firstName.length >= 2 ? `Hey hi, ${firstName}!` : "Hey hi! Let's learn",
             { force: true }
           ),
         160
@@ -559,202 +512,114 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             onSubmit={handleSaveConfirmedName}
             className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] space-y-4 animate-companion-pop"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 border border-orange-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-orange-700">
-                <Sparkles className="w-3.5 h-3.5" />
-                Step {wizardStep} of 2
-              </div>
-              <div className="flex items-center gap-1" aria-hidden="true">
-                <span className={`h-1.5 rounded-full transition-all ${wizardStep === 1 ? "w-6 bg-orange-500" : "w-2 bg-slate-200"}`} />
-                <span className={`h-1.5 rounded-full transition-all ${wizardStep === 2 ? "w-6 bg-orange-500" : "w-2 bg-slate-200"}`} />
-              </div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 border border-orange-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-orange-700">
+              <Sparkles className="w-3.5 h-3.5" />
+              Quick Setup
             </div>
 
-            {wizardStep === 1 ? (
-              <>
-                <div className="space-y-1">
-                  <h2
-                    id="veyskill-name-prompt-title"
-                    className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
-                  >
-                    {needsCertName ? "Personalize your account" : "Choose your study buddy"}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {needsCertName
-                      ? "Confirm your certificate name and pick Boy or Girl (required) so your animated buddy welcomes you automatically."
-                      : "Pick Boy or Girl (required) to launch your matching animated study buddy on every feature."}
-                  </p>
-                </div>
+            <div className="space-y-1">
+              <h2
+                id="veyskill-name-prompt-title"
+                className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
+              >
+                {needsCertName ? "Personalize your account" : "Choose your study buddy"}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {needsCertName
+                  ? "Confirm your certificate name and pick Boy or Girl (required) to launch your animated video buddy."
+                  : "Pick Boy or Girl (required) to launch your matching 3D video study buddy."}
+              </p>
+            </div>
 
-                {needsCertName && (
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="confirm-cert-name-input"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      Full Name for Certificates
-                    </label>
-                    <input
-                      id="confirm-cert-name-input"
-                      type="text"
-                      autoFocus
-                      required
-                      minLength={2}
-                      maxLength={80}
-                      value={namePromptValue}
-                      onChange={(e) => setNamePromptValue(e.target.value)}
-                      placeholder="e.g. Channu Patil"
-                      className="w-full h-11 px-4 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
-                    />
-                  </div>
-                )}
-
-                <div className="space-y-2 pt-0.5">
-                  <span className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                    <span>Select Your Profile</span>
-                    <span className="text-[10.5px] font-bold text-orange-600">Required</span>
-                  </span>
-                  <div className="grid grid-cols-2 gap-3">
-                    {(
-                      [
-                        {
-                          id: "boy" as const,
-                          label: "Boy",
-                          sub: "15 animated clips",
-                          img: "/companions/boy/poster.webp",
-                        },
-                        {
-                          id: "girl" as const,
-                          label: "Girl",
-                          sub: "15 animated clips",
-                          img: "/companions/girl/poster.webp",
-                        },
-                      ] as const
-                    ).map((opt) => {
-                      const selected =
-                        (namePromptGender ??
-                          (storedGender === "boy" || storedGender === "girl"
-                            ? storedGender
-                            : null)) === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setNamePromptGender(opt.id);
-                            setNamePromptError(null);
-                          }}
-                          data-testid={`login-gender-${opt.id}`}
-                          aria-pressed={selected}
-                          className={`btn-press relative rounded-2xl border-2 p-3 flex flex-col items-center gap-1.5 cursor-pointer transition-colors ${
-                            selected
-                              ? "bg-orange-50/70 border-orange-500 ring-2 ring-orange-200"
-                              : "bg-[#F9FAFB] border-slate-200 hover:border-orange-300"
-                          }`}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={opt.img}
-                            alt={`${opt.label} study buddy preview`}
-                            className="h-24 w-auto object-contain"
-                          />
-                          <span className="text-sm font-extrabold text-[#0B1220]">
-                            {opt.label}
-                          </span>
-                          <span className="text-[10.5px] font-semibold text-slate-500">
-                            {opt.sub}
-                          </span>
-                          {selected && (
-                            <CheckCircle2
-                              className="w-4 h-4 text-orange-500 absolute top-2.5 right-2.5"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h2
-                    id="veyskill-name-prompt-title"
-                    className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
-                  >
-                    Tailor your study rhythm
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Tell us what you want to learn and how lively your buddy should feel. You can
-                    change this anytime in Account Settings.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-semibold text-slate-700">Main Goal</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {STUDY_GOAL_OPTIONS.map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => setGoalChoice(g.id)}
-                        data-testid={`wizard-goal-${g.id}`}
-                        className={`btn-press px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer ${
-                          goalChoice === g.id
-                            ? "bg-[#0B1220] border-[#0B1220] text-white"
-                            : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
-                        }`}
-                      >
-                        {g.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-semibold text-slate-700">Buddy Vibe</span>
-                  <div className="grid grid-cols-1 gap-1.5">
-                    {BUDDY_VIBE_OPTIONS.map((vb) => (
-                      <button
-                        key={vb.id}
-                        type="button"
-                        onClick={() => setVibeChoice(vb.id)}
-                        data-testid={`wizard-vibe-${vb.id}`}
-                        className={`btn-press px-3.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
-                          vibeChoice === vb.id
-                            ? "bg-orange-50/80 border-orange-500 text-[#0B1220]"
-                            : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
-                        }`}
-                      >
-                        <span className="text-xs font-bold">{vb.label}</span>
-                        <span className="text-[11px] text-slate-500">{vb.sub}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-semibold text-slate-700">Daily Target</span>
-                  <div className="grid grid-cols-3 gap-2">
-                    {([15, 30, 60] as const).map((mins) => (
-                      <button
-                        key={mins}
-                        type="button"
-                        onClick={() => setDailyMinsChoice(mins)}
-                        className={`btn-press h-9 rounded-xl border text-xs font-bold cursor-pointer ${
-                          dailyMinsChoice === mins
-                            ? "bg-[#4F46E5] border-[#4F46E5] text-white"
-                            : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-indigo-300"
-                        }`}
-                      >
-                        {mins} min/day
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            {needsCertName && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="confirm-cert-name-input"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Full Name for Certificates
+                </label>
+                <input
+                  id="confirm-cert-name-input"
+                  type="text"
+                  autoFocus
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={namePromptValue}
+                  onChange={(e) => setNamePromptValue(e.target.value)}
+                  placeholder="e.g. Channu Patil"
+                  className="w-full h-11 px-4 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
+                />
               </div>
             )}
+
+            <div className="space-y-2 pt-0.5">
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                <span>Select Your Buddy</span>
+                <span className="text-[10.5px] font-bold text-orange-600">Required</span>
+              </span>
+              <div className="grid grid-cols-2 gap-3">
+                {(
+                  [
+                    {
+                      id: "boy" as const,
+                      label: "Boy",
+                      sub: "12 3D videos",
+                      img: "/companions/boy/poster.webp?v=10",
+                    },
+                    {
+                      id: "girl" as const,
+                      label: "Girl",
+                      sub: "9 3D videos",
+                      img: "/companions/girl/poster.webp?v=10",
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const selected =
+                    (namePromptGender ??
+                      (storedGender === "boy" || storedGender === "girl"
+                        ? storedGender
+                        : null)) === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setNamePromptGender(opt.id);
+                        setNamePromptError(null);
+                      }}
+                      data-testid={`login-gender-${opt.id}`}
+                      aria-pressed={selected}
+                      className={`btn-press relative rounded-2xl border-2 p-3 flex flex-col items-center gap-1.5 cursor-pointer transition-colors ${
+                        selected
+                          ? "bg-orange-50/70 border-orange-500 ring-2 ring-orange-200"
+                          : "bg-[#F9FAFB] border-slate-200 hover:border-orange-300"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={opt.img}
+                        alt={`${opt.label} study buddy preview`}
+                        className="h-24 w-auto object-contain"
+                      />
+                      <span className="text-sm font-extrabold text-[#0B1220]">
+                        {opt.label}
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-slate-500">
+                        {opt.sub}
+                      </span>
+                      {selected && (
+                        <CheckCircle2
+                          className="w-4 h-4 text-orange-500 absolute top-2.5 right-2.5"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {namePromptError && (
               <p role="alert" className="text-xs font-semibold text-rose-600 text-center">
@@ -762,29 +627,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </p>
             )}
 
-            <div className="flex items-center gap-2">
-              {wizardStep === 2 && (
-                <button
-                  type="button"
-                  onClick={() => setWizardStep(1)}
-                  className="btn-press h-11 px-4 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
-                >
-                  Back
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={namePromptSaving}
-                data-testid="save-confirmed-name-btn"
-                className="btn-press flex-1 h-11 rounded-full bg-[#0B1220] hover:bg-orange-500 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
-              >
-                {namePromptSaving
-                  ? "Saving..."
-                  : wizardStep === 1
-                  ? "Next: Study Goal →"
-                  : "Start With My Buddy"}
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={namePromptSaving}
+              data-testid="save-confirmed-name-btn"
+              className="btn-press w-full h-11 rounded-full bg-[#0B1220] hover:bg-orange-500 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+            >
+              {namePromptSaving ? "Saving..." : "Start With My Buddy"}
+            </button>
           </form>
         </div>
       )}
