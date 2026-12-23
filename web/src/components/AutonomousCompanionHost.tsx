@@ -7,6 +7,10 @@ import {
   type CompanionAction,
 } from "@/components/DollCompanionStage";
 import {
+  TIMER_LAYOUT_EVENT,
+  type TimerLayoutDetail,
+} from "@/components/FocusGenieDock";
+import {
   COMPANION_EVENT_NAME,
   getCompanionAutoEnabled,
   getCompanionSnoozeUntilMs,
@@ -37,9 +41,10 @@ const GIRL_CHARM_LINES: { action: CompanionAction; msg: string }[] = [
 ];
 
 /**
- * Autonomous same-gender 3D video companion anchored bottom-left.
+ * Autonomous same-gender 3D video companion perched directly on top of the bottom-right Focus Timer.
+ * - Glides smoothly upward whenever the Genie timer card expands (compact height on open).
  * - Clicking "Off" immediately hides & disables ALL auto pop-ins AND feature reactions.
- * - Plays every clip FULL LENGTH ONCE (no loop, zero synthetic image loops).
+ * - Plays every clip full length once (zero loops, zero synthetic image stickers).
  */
 export function AutonomousCompanionHost() {
   const pathname = usePathname() || "/";
@@ -54,6 +59,11 @@ export function AutonomousCompanionHost() {
   const [reactionKey, setReactionKey] = useState(0);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [overrideGender, setOverrideGender] = useState<"boy" | "girl" | null>(null);
+  const [timerLayout, setTimerLayout] = useState<TimerLayoutDetail>({
+    visible: true,
+    open: false,
+    topOffsetPx: 56,
+  });
 
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const welcomedRef = useRef(false);
@@ -94,6 +104,17 @@ export function AutonomousCompanionHost() {
     },
     []
   );
+
+  // Sync live geometry directly above the bottom-right Focus Timer pill / open Genie panel
+  useEffect(() => {
+    const onTimerLayout = (ev: Event) => {
+      const detail = (ev as CustomEvent<TimerLayoutDetail>).detail;
+      if (!detail) return;
+      setTimerLayout(detail);
+    };
+    window.addEventListener(TIMER_LAYOUT_EVENT, onTimerLayout);
+    return () => window.removeEventListener(TIMER_LAYOUT_EVENT, onTimerLayout);
+  }, []);
 
   // When user clicks "Off", hide ANY currently playing buddy immediately (even a preview clip)
   useEffect(() => {
@@ -207,10 +228,20 @@ export function AutonomousCompanionHost() {
     return null;
   }
 
+  // Stand snugly right above the Focus Timer pill (or right on top of the open Genie panel)
+  const bottomPx = timerLayout.visible
+    ? timerLayout.open
+      ? timerLayout.topOffsetPx - 2
+      : timerLayout.topOffsetPx + 2
+    : 16;
+
   return (
     <aside
-      aria-label="Study buddy corner companion"
-      className="no-print fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-30 pointer-events-none"
+      aria-label="Study buddy perched above focus timer"
+      data-testid="companion-host"
+      data-timer-open={timerLayout.open ? "true" : "false"}
+      style={{ bottom: `${bottomPx}px` }}
+      className="no-print fixed right-4 sm:right-5 z-30 pointer-events-none flex flex-col items-end transition-[bottom,transform] duration-250 ease-(--ease-out)"
     >
       <DollCompanionStage
         gender={displayGender}
@@ -219,6 +250,8 @@ export function AutonomousCompanionHost() {
         message={message}
         visible={visible}
         exiting={exiting}
+        align="right"
+        compact={timerLayout.open}
         onPlaybackComplete={triggerExit}
         onDismiss={triggerExit}
         onSnooze={() => {

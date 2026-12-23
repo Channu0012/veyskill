@@ -222,7 +222,7 @@ export function ModuleAssessmentStage({
       {/* Slim Top Progress Track */}
       <div className={`h-1 w-full ${darkSurface ? "bg-slate-800" : "bg-slate-100"}`}>
         <div
-          className={`h-full transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+          className={`h-full transition-[width] duration-300 ease-(--ease-out) ${
             step === "results"
               ? result?.passed
                 ? "bg-emerald-500"
@@ -324,7 +324,7 @@ export function ModuleAssessmentStage({
                   onClick={() =>
                     setAnswers((prev) => ({ ...prev, [activeItem.question.id]: oIdx }))
                   }
-                  className={`w-full text-left p-4 rounded-xl border-2 flex items-start gap-3.5 transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.99] cursor-pointer ${
+                  className={`w-full text-left p-4 rounded-xl border-2 flex items-start gap-3.5 transition-[background-color,border-color,transform] duration-150 ease-(--ease-out) active:scale-[0.99] cursor-pointer ${
                     selected
                       ? darkSurface
                         ? "border-indigo-400 bg-indigo-500/15 text-white"
@@ -382,7 +382,7 @@ export function ModuleAssessmentStage({
                 type="button"
                 data-testid="assessment-review-btn"
                 onClick={() => setStep("review")}
-                className="h-10 px-5 rounded-xl bg-gradient-to-b from-[#6366F1] to-[#4338CA] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-[0_8px_18px_-8px_rgba(67,56,202,0.6)] transition-transform duration-150 active:scale-[0.97] cursor-pointer"
+                className="h-10 px-5 rounded-xl bg-linear-to-b from-[#6366F1] to-[#4338CA] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-[0_8px_18px_-8px_rgba(67,56,202,0.6)] transition-transform duration-150 active:scale-[0.97] cursor-pointer"
               >
                 <span>Review &amp; Submit</span>
                 <ArrowRight className="w-4 h-4" />
@@ -508,7 +508,7 @@ export function ModuleAssessmentStage({
               data-testid="assessment-submit-btn"
               disabled={!allAnswered || !confirmChecked || !effectiveName}
               onClick={handleSubmit}
-              className="h-11 px-6 rounded-xl bg-gradient-to-b from-[#6366F1] to-[#4338CA] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:shadow-none text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(67,56,202,0.7)] inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-[0.97]"
+              className="h-11 px-6 rounded-xl bg-linear-to-b from-[#6366F1] to-[#4338CA] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:shadow-none text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(67,56,202,0.7)] inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-[0.97]"
             >
               <Sparkles className="w-4 h-4" />
               <span>Submit &amp; Check Score</span>
@@ -594,7 +594,7 @@ export function ModuleAssessmentStage({
               <button
                 type="button"
                 onClick={onContinueNext}
-                className="h-11 px-6 rounded-xl bg-gradient-to-b from-[#10B981] to-[#059669] text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(5,150,105,0.65)] inline-flex items-center gap-2 cursor-pointer active:scale-[0.97]"
+                className="h-11 px-6 rounded-xl bg-linear-to-b from-[#10B981] to-[#059669] text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(5,150,105,0.65)] inline-flex items-center gap-2 cursor-pointer active:scale-[0.97]"
               >
                 {isLastModule ? (
                   <>
