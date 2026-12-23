@@ -9,6 +9,31 @@ const COMPANION_AUTO_KEY = "veyskill_companion_auto_v1";
 const COMPANION_SNOOZE_KEY = "veyskill_companion_snooze_until_v1";
 const TIMER_THEME_KEY = "veyskill_timer_theme_v1";
 const TIMER_STATE_KEY = "veyskill_focus_timer_v1";
+const STUDY_PREFS_KEY = "veyskill_study_prefs_v1";
+
+export type StudyGoalId = "ai-ml" | "coding" | "business" | "exams" | "daily-focus";
+export type BuddyVibeId = "playful" | "calm" | "minimal";
+
+export interface UserStudyPreferences {
+  goal: StudyGoalId;
+  vibe: BuddyVibeId;
+  dailyMinutes: 15 | 30 | 60;
+  updatedAt: string;
+}
+
+export const STUDY_GOAL_OPTIONS: { id: StudyGoalId; label: string; route: string }[] = [
+  { id: "ai-ml", label: "AI & ML", route: "/explore?category=ai-ml" },
+  { id: "coding", label: "Coding", route: "/explore?category=software-dev" },
+  { id: "business", label: "Business", route: "/explore?category=business-marketing" },
+  { id: "exams", label: "Exam Prep", route: "/explore" },
+  { id: "daily-focus", label: "Daily Focus", route: "/dashboard" },
+];
+
+export const BUDDY_VIBE_OPTIONS: { id: BuddyVibeId; label: string; sub: string }[] = [
+  { id: "playful", label: "Playful & Warm", sub: "Greetings, cute smiles & water" },
+  { id: "calm", label: "Calm Focus", sub: "Gentle check-ins & water" },
+  { id: "minimal", label: "On Click Only", sub: "No automatic pop-ins" },
+];
 
 export const COMPANION_EVENT_NAME = "veyskill:companion-event";
 export type UserGenderProfile = "boy" | "girl" | "unspecified";
@@ -19,6 +44,9 @@ export type CompanionAction =
   | "water"
   | "celebrate"
   | "heart"
+  | "heart-hands"
+  | "kiss"
+  | "cheer"
   | "jump"
   | "thinking"
   | "search"
@@ -30,6 +58,33 @@ export type CompanionAction =
   | "reading";
 
 export type CompanionTriggerAction = CompanionAction;
+
+export function getUserStudyPreferences(): UserStudyPreferences | null {
+  if (!safeWin()) return null;
+  try {
+    const raw = window.localStorage.getItem(STUDY_PREFS_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<UserStudyPreferences>;
+    if (!p.goal || !p.vibe || !p.dailyMinutes) return null;
+    return {
+      goal: p.goal,
+      vibe: p.vibe,
+      dailyMinutes: p.dailyMinutes,
+      updatedAt: p.updatedAt || "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function setUserStudyPreferences(prefs: Omit<UserStudyPreferences, "updatedAt">): void {
+  if (!safeWin()) return;
+  window.localStorage.setItem(
+    STUDY_PREFS_KEY,
+    JSON.stringify({ ...prefs, updatedAt: new Date().toISOString() })
+  );
+  emitStorageChange();
+}
 
 /**
  * Same-gender companion pairing:
@@ -56,7 +111,7 @@ let lastCompanionEventAction: CompanionAction | null = null;
 export function triggerCompanionEvent(
   action: CompanionAction,
   messageOverride?: string,
-  options?: { force?: boolean }
+  options?: { force?: boolean; genderOverride?: "boy" | "girl" }
 ): void {
   if (typeof window === "undefined") return;
   const now = Date.now();
@@ -72,7 +127,11 @@ export function triggerCompanionEvent(
   lastCompanionEventAction = action;
   window.dispatchEvent(
     new CustomEvent(COMPANION_EVENT_NAME, {
-      detail: { action, message: messageOverride },
+      detail: {
+        action,
+        message: messageOverride,
+        genderOverride: options?.genderOverride,
+      },
     })
   );
 }

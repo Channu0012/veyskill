@@ -25,18 +25,24 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 import {
+  BUDDY_VIBE_OPTIONS,
   clearCompanionSnooze,
   getCompanionAutoEnabled,
   getCompanionSnoozeUntilMs,
   getLocalActivityCountsByDay,
   getLocalFocusMinutesByDay,
   getUserGenderProfile,
+  getUserStudyPreferences,
   mergeActivityLedgers,
   resolveSameGenderCompanion,
   setCompanionAutoEnabled,
   setUserGenderProfile,
+  setUserStudyPreferences,
+  STUDY_GOAL_OPTIONS,
   triggerCompanionEvent,
+  type BuddyVibeId,
   type CompanionAction,
+  type StudyGoalId,
   type UserGenderProfile,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
@@ -121,6 +127,7 @@ export function AccountDashboardClient() {
   const [totalLearners, setTotalLearners] = useState<number>(0);
   const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
+  const [previewGenderTab, setPreviewGenderTab] = useState<"boy" | "girl">("boy");
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [myTeams, setMyTeams] = useState<
@@ -322,12 +329,19 @@ export function AccountDashboardClient() {
         gender: "unspecified" as UserGenderProfile,
         autoEnabled: true,
         snoozed: false,
+        goal: "ai-ml" as StudyGoalId,
+        vibe: "playful" as BuddyVibeId,
+        dailyMinutes: 30 as 15 | 30 | 60,
       };
     }
+    const prefs = getUserStudyPreferences();
     return {
       gender: (getUserGenderProfile() ?? "unspecified") as UserGenderProfile,
       autoEnabled: getCompanionAutoEnabled(),
       snoozed: getCompanionSnoozeUntilMs() > 0,
+      goal: (prefs?.goal ?? "ai-ml") as StudyGoalId,
+      vibe: (prefs?.vibe ?? "playful") as BuddyVibeId,
+      dailyMinutes: (prefs?.dailyMinutes ?? 30) as 15 | 30 | 60,
     };
   }, [rev]);
 
@@ -1060,11 +1074,11 @@ export function AccountDashboardClient() {
             <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
               <div className="space-y-1">
                 <h3 className="font-display font-bold text-base text-[#0B1220]">
-                  Study Buddy (Bottom-Left)
+                  Study Buddy &amp; Rhythm
                 </h3>
                 <p className="text-xs text-slate-500">
                   Boy profile pairs with the Boy buddy; Girl profile pairs with the Girl buddy.
-                  Tap any reaction below to preview its animation.
+                  Each video plays once from start to finish and never loops.
                 </p>
               </div>
 
@@ -1083,6 +1097,7 @@ export function AccountDashboardClient() {
                     onClick={() => {
                       setUserGenderProfile(opt.id);
                       if (opt.id !== "unspecified") {
+                        setPreviewGenderTab(opt.id);
                         triggerCompanionEvent("welcome", "Hey hi! I'm your study buddy", {
                           force: true,
                         });
@@ -1099,8 +1114,59 @@ export function AccountDashboardClient() {
                 ))}
               </div>
 
-              {resolveSameGenderCompanion(studyBuddyState.gender) !== "hidden" && (
-                <div className="pt-2.5 border-t border-slate-100 space-y-3 text-xs">
+              {/* Study Goal & Buddy Vibe Requirements */}
+              <div className="pt-2.5 border-t border-slate-100 space-y-2.5 text-xs">
+                <div className="flex flex-wrap gap-1.5 items-center">
+                  <span className="text-[11px] font-bold text-slate-400 mr-1">Goal:</span>
+                  {STUDY_GOAL_OPTIONS.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() =>
+                        setUserStudyPreferences({
+                          goal: g.id,
+                          vibe: studyBuddyState.vibe,
+                          dailyMinutes: studyBuddyState.dailyMinutes,
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer ${
+                        studyBuddyState.goal === g.id
+                          ? "bg-[#0B1220] border-[#0B1220] text-white"
+                          : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 items-center">
+                  <span className="text-[11px] font-bold text-slate-400 mr-1">Vibe:</span>
+                  {BUDDY_VIBE_OPTIONS.map((vb) => (
+                    <button
+                      key={vb.id}
+                      type="button"
+                      onClick={() => {
+                        clearCompanionSnooze();
+                        setCompanionAutoEnabled(vb.id !== "minimal");
+                        setUserStudyPreferences({
+                          goal: studyBuddyState.goal,
+                          vibe: vb.id,
+                          dailyMinutes: studyBuddyState.dailyMinutes,
+                        });
+                      }}
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer ${
+                        studyBuddyState.vibe === vb.id
+                          ? "bg-orange-500 border-orange-500 text-white"
+                          : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
+                      }`}
+                    >
+                      {vb.label}
+                    </button>
+                  ))}
+                </div>
+
+                {resolveSameGenderCompanion(studyBuddyState.gender) !== "hidden" && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1109,7 +1175,7 @@ export function AccountDashboardClient() {
                     }}
                     className="font-semibold text-slate-700 hover:text-orange-600 cursor-pointer"
                   >
-                    Auto 2m hi &amp; 5m water:{" "}
+                    Auto greetings (2m hi · 3.5m smile · 5m water):{" "}
                     <strong
                       className={
                         studyBuddyState.autoEnabled && !studyBuddyState.snoozed
@@ -1124,38 +1190,72 @@ export function AccountDashboardClient() {
                         : "Paused"}
                     </strong>
                   </button>
+                )}
+              </div>
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        { id: "welcome", label: "Wave" },
-                        { id: "celebrate", label: "Flying kiss" },
-                        { id: "heart", label: "Heart" },
-                        { id: "focus", label: "Laptop" },
-                        { id: "thinking", label: "Thinking" },
-                        { id: "search", label: "Search" },
-                        { id: "create", label: "Create" },
-                        { id: "quiz", label: "Quiz" },
-                        { id: "certificate", label: "Certificate" },
-                        { id: "water", label: "Water" },
-                        { id: "thumbsup", label: "Thumbs up" },
-                        { id: "coffee", label: "Coffee" },
-                        { id: "reading", label: "Notes" },
-                      ] as { id: CompanionAction; label: string }[]
-                    ).map((item) => (
+              {/* Full Boy & Girl Video Preview Studio (Test all 30 clips in 1 click!) */}
+              <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Preview Videos
+                  </span>
+                  <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold">
+                    {(["boy", "girl"] as const).map((g) => (
                       <button
-                        key={item.id}
+                        key={g}
                         type="button"
-                        data-testid={`preview-action-${item.id}`}
-                        onClick={() => triggerCompanionEvent(item.id, undefined, { force: true })}
-                        className="btn-press px-2.5 py-1 rounded-full bg-[#F8FAFD] hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-[11px] font-semibold text-slate-700 hover:text-orange-700 cursor-pointer"
+                        data-testid={`studio-tab-${g}`}
+                        onClick={() => setPreviewGenderTab(g)}
+                        className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                          previewGenderTab === g
+                            ? "bg-white text-[#0B1220] shadow-xs"
+                            : "text-slate-500 hover:text-[#0B1220]"
+                        }`}
                       >
-                        {item.label}
+                        {g === "boy" ? "Boy" : "Girl"}
                       </button>
                     ))}
                   </div>
                 </div>
-              )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: "welcome", label: "Wave" },
+                      { id: "focus", label: "Laptop" },
+                      { id: "celebrate", label: "Cheer / Kiss" },
+                      { id: "kiss", label: "Flying Kiss" },
+                      { id: "heart-hands", label: "Heart Hands" },
+                      { id: "heart", label: "Heart" },
+                      { id: "cheer", label: "Clap" },
+                      { id: "thinking", label: "Thinking" },
+                      { id: "search", label: "Search" },
+                      { id: "create", label: "Create" },
+                      { id: "quiz", label: "Quiz" },
+                      { id: "certificate", label: "Certificate" },
+                      { id: "water", label: "Water" },
+                      { id: "thumbsup", label: "Thumbs up" },
+                      { id: "coffee", label: "Coffee" },
+                      { id: "reading", label: "Notes" },
+                    ] as { id: CompanionAction; label: string }[]
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`preview-action-${item.id}`}
+                      onClick={() =>
+                        triggerCompanionEvent(item.id, undefined, {
+                          force: true,
+                          genderOverride: previewGenderTab,
+                        })
+                      }
+                      className="btn-press px-2.5 py-1 rounded-full bg-[#F8FAFD] hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-[11px] font-semibold text-slate-700 hover:text-orange-700 cursor-pointer"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </section>
 
             <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3">

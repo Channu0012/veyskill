@@ -11,6 +11,7 @@ import {
   getCompanionAutoEnabled,
   getCompanionSnoozeUntilMs,
   getUserGenderProfile,
+  getUserStudyPreferences,
   resolveSameGenderCompanion,
   snoozeCompanionForMinutes,
 } from "@/lib/activity";
@@ -21,13 +22,28 @@ import { useStorageRevision } from "@/lib/useStorage";
 
 const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
 const CHECKIN_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes: "Hey hi!"
+const CHARM_INTERVAL_MS = 3.5 * 60 * 1000; // Every 3.5 minutes: wholesome smile break!
 const WATER_INTERVAL_MS = 5 * 60 * 1000; // Every 5 minutes: drink water reminder
 
+const BOY_CHARM_LINES: { action: CompanionAction; msg: string }[] = [
+  { action: "heart-hands", msg: "Hey champ, proud of that focus!" },
+  { action: "kiss", msg: "Good vibes your way — keep shining!" },
+  { action: "cheer", msg: "Quick smile check — crushing it!" },
+  { action: "heart", msg: "Loving your dedication today!" },
+];
+
+const GIRL_CHARM_LINES: { action: CompanionAction; msg: string }[] = [
+  { action: "kiss", msg: "Quick smile check — you're glowing!" },
+  { action: "celebrate", msg: "Sending a tiny spark your way!" },
+  { action: "heart", msg: "Hey superstar, loving your energy!" },
+  { action: "jump", msg: "So proud — keep going strong!" },
+];
+
 /**
- * Autonomous same-gender study companion anchored bottom-left
- * (opposite side of the compact Focus Timer pill).
+ * Autonomous same-gender study companion anchored bottom-left.
  * - Plays every clip FULL LENGTH ONCE (no loop, no fixed cut-off timer!).
- * - Fades gently away after `onEnded` and stays tucked until the next click or reminder.
+ * - Zero-lag RAM blob preloading + immutable CDN edge cache.
+ * - Supports Playful & Warm (hi + smile charm + water), Calm Focus (hi + water), or On-Click Only.
  */
 export function AutonomousCompanionHost() {
   const pathname = usePathname() || "/";
@@ -41,14 +57,17 @@ export function AutonomousCompanionHost() {
   const [action, setAction] = useState<CompanionAction | null>(null);
   const [reactionKey, setReactionKey] = useState(0);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  const [overrideGender, setOverrideGender] = useState<"boy" | "girl" | null>(null);
 
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const welcomedRef = useRef(false);
-  const lastWaterAtRef = useRef<number>(0);
+  const lastEventAtRef = useRef<number>(0);
 
   const profileGender = hydrated && rev >= 0 ? getUserGenderProfile() : null;
   const resolvedCompanion = resolveSameGenderCompanion(profileGender);
+  const displayGender = overrideGender ?? resolvedCompanion;
   const autoEnabled = hydrated && rev >= 0 ? getCompanionAutoEnabled() : false;
+  const vibe = hydrated && rev >= 0 ? getUserStudyPreferences()?.vibe ?? "playful" : "playful";
 
   const triggerExit = useCallback(() => {
     if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
@@ -56,17 +75,20 @@ export function AutonomousCompanionHost() {
     exitTimerRef.current = setTimeout(() => {
       setVisible(false);
       setExiting(false);
-    }, 300);
+      setOverrideGender(null);
+    }, 260);
   }, []);
 
   const showCompanion = useCallback(
-    (nextAction: CompanionAction, customMessage?: string) => {
+    (nextAction: CompanionAction, customMessage?: string, genderOverride?: "boy" | "girl") => {
       const gender = getUserGenderProfile();
-      const target = resolveSameGenderCompanion(gender);
+      const target = genderOverride ?? resolveSameGenderCompanion(gender);
       if (target === "hidden") return;
       if (document.visibilityState === "hidden") return;
       if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+      lastEventAtRef.current = Date.now();
       setExiting(false);
+      setOverrideGender(genderOverride ?? null);
       setAction(nextAction);
       setReactionKey((k) => k + 1);
       setMessage(customMessage);
@@ -90,13 +112,18 @@ export function AutonomousCompanionHost() {
     };
   }, []);
 
-  // Listen to explicit per-feature reactions & clicks — plays each clip ONCE cleanly
+  // Listen to explicit per-feature reactions & Account studio preview taps
   useEffect(() => {
     const handler = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ action?: CompanionAction; message?: string }>)
-        .detail;
+      const detail = (
+        ev as CustomEvent<{
+          action?: CompanionAction;
+          message?: string;
+          genderOverride?: "boy" | "girl";
+        }>
+      ).detail;
       if (!detail?.action) return;
-      showCompanion(detail.action, detail.message);
+      showCompanion(detail.action, detail.message, detail.genderOverride);
     };
     window.addEventListener(COMPANION_EVENT_NAME, handler);
     return () => window.removeEventListener(COMPANION_EVENT_NAME, handler);
@@ -104,7 +131,7 @@ export function AutonomousCompanionHost() {
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
-  // Silently warm active gender's videos in RAM so live clicks start in 0ms (no late load!)
+  // Silently warm active gender's videos in RAM so clicks start in 0ms
   useEffect(() => {
     if (!hydrated || hiddenByRoute || resolvedCompanion === "hidden") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -114,10 +141,10 @@ export function AutonomousCompanionHost() {
     preloadCompanionPack(resolvedCompanion, !isSafariOnly);
   }, [hydrated, hiddenByRoute, resolvedCompanion]);
 
-  // Welcome greeting once on arrival (plays full 6s clip once, then gently tucks)
+  // Welcome greeting once on arrival (unless vibe === "minimal")
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
-    if (resolvedCompanion === "hidden" || !autoEnabled) return;
+    if (resolvedCompanion === "hidden" || !autoEnabled || vibe === "minimal") return;
     if (getCompanionSnoozeUntilMs() > 0) return;
     if (welcomedRef.current) return;
 
@@ -129,45 +156,51 @@ export function AutonomousCompanionHost() {
           ? `Hey hi, ${firstName}!`
           : "Hey hi! Welcome back";
       showCompanion("welcome", msg);
-    }, 800);
+    }, 650);
     return () => clearTimeout(t);
-  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, user?.displayName, showCompanion]);
+  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, vibe, user?.displayName, showCompanion]);
 
-  // Automated 2-minute "Hey hi" + 5-minute "Drink water" calm corner schedule
+  // Automated calm schedule: 2m "Hey hi!", 3.5m wholesome smile charm, 5m "Drink water"
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
-    if (resolvedCompanion === "hidden" || !autoEnabled) return;
+    if (resolvedCompanion === "hidden" || !autoEnabled || vibe === "minimal") return;
 
     const checkinId = setInterval(() => {
       if (document.visibilityState === "hidden") return;
       if (getCompanionSnoozeUntilMs() > 0) return;
-      if (Date.now() - lastWaterAtRef.current < 25_000) return;
+      if (Date.now() - lastEventAtRef.current < 28_000) return;
       const tick = Math.floor(Date.now() / CHECKIN_INTERVAL_MS);
-      const lines = [
-        "Hey hi! Going great",
-        "Hey hi! Stay focused",
-        "Nice pace, keep going!",
-      ];
-      showCompanion(
-        tick % 3 === 0 ? "checkin" : tick % 3 === 1 ? "focus" : "coffee",
-        lines[tick % lines.length]
-      );
+      const lines = ["Hey hi! Going great", "Hey hi! Stay focused", "Nice pace, keep going!"];
+      showCompanion(tick % 2 === 0 ? "checkin" : "focus", lines[tick % lines.length]);
     }, CHECKIN_INTERVAL_MS);
+
+    const charmId =
+      vibe === "playful"
+        ? setInterval(() => {
+            if (document.visibilityState === "hidden") return;
+            if (getCompanionSnoozeUntilMs() > 0) return;
+            if (Date.now() - lastEventAtRef.current < 28_000) return;
+            const list = resolvedCompanion === "girl" ? GIRL_CHARM_LINES : BOY_CHARM_LINES;
+            const pick = list[Math.floor(Date.now() / CHARM_INTERVAL_MS) % list.length];
+            showCompanion(pick.action, pick.msg);
+          }, CHARM_INTERVAL_MS)
+        : null;
 
     const waterId = setInterval(() => {
       if (document.visibilityState === "hidden") return;
       if (getCompanionSnoozeUntilMs() > 0) return;
-      lastWaterAtRef.current = Date.now();
+      if (Date.now() - lastEventAtRef.current < 15_000) return;
       showCompanion("water", "5-min check: drink water");
     }, WATER_INTERVAL_MS);
 
     return () => {
       clearInterval(checkinId);
+      if (charmId) clearInterval(charmId);
       clearInterval(waterId);
     };
-  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, showCompanion]);
+  }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, vibe, showCompanion]);
 
-  if (!hydrated || hiddenByRoute || resolvedCompanion === "hidden") {
+  if (!hydrated || hiddenByRoute || displayGender === "hidden") {
     return null;
   }
 
@@ -177,7 +210,7 @@ export function AutonomousCompanionHost() {
       className="no-print fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-30 pointer-events-none"
     >
       <DollCompanionStage
-        gender={resolvedCompanion}
+        gender={displayGender}
         action={action}
         reactionKey={reactionKey}
         message={message}

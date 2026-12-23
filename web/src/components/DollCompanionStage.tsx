@@ -15,6 +15,9 @@ const ACTION_COPY: Record<CompanionAction, string> = {
   water: "5-min check: drink water",
   celebrate: "Sending you good vibes!",
   heart: "Love that energy!",
+  "heart-hands": "Sending a warm smile your way!",
+  kiss: "Blowing a tiny spark — keep shining!",
+  cheer: "Woohoo! So proud of you!",
   jump: "You're crushing it!",
   thinking: "Thinking it through with you",
   search: "Let's find the best course!",
@@ -57,7 +60,7 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
         durationMs = 7650;
         break;
       case "create":
-        clipName = "create"; // FULL 6.02s typing -> thinking -> smile!
+        clipName = "create"; // FULL 6.02s Girl typing -> chin thinking -> smile!
         durationMs = 6050;
         break;
       case "water":
@@ -73,6 +76,16 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
         break;
       case "heart":
         clipName = "heart-wink";
+        break;
+      case "heart-hands":
+        clipName = "heart-wink";
+        break;
+      case "kiss":
+        clipName = "kiss"; // FULL 6.02s pink heart shower + wink!
+        durationMs = 6050;
+        break;
+      case "cheer":
+        clipName = "open-arms";
         break;
       case "jump":
         clipName = "heart-jump";
@@ -121,6 +134,17 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
       case "heart":
         clipName = "celebrate"; // NEW 1080p 3.1s fist-pump -> glowing red heart wink!
         durationMs = 3150;
+        break;
+      case "heart-hands":
+        clipName = "heart-hands"; // FULL 6.0s sitting heart hands + glowing red heart!
+        durationMs = 6050;
+        break;
+      case "kiss":
+        clipName = "flying-kiss"; // 3.0s coral hearts kiss!
+        break;
+      case "cheer":
+        clipName = "cheer"; // FULL 6.04s walk-in wave + happy clap!
+        durationMs = 6080;
         break;
       case "celebrate":
       case "certificate":
@@ -278,8 +302,15 @@ export function DollCompanionStage({
       }`}
     >
       {/* Crisp minimal whisper bubble */}
-      <div className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white/98 border border-slate-200/95 shadow-[0_10px_26px_-10px_rgba(11,18,32,0.16)] text-[11.5px] font-semibold text-[#0B1220] max-w-[238px] overflow-hidden">
-        <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" aria-hidden="true" />
+      <div className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white/98 border border-slate-200/95 shadow-[0_10px_26px_-10px_rgba(11,18,32,0.16)] text-[11.5px] font-semibold text-[#0B1220] max-w-[244px] overflow-hidden">
+        <span
+          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+            action === "kiss" || action === "heart" || action === "heart-hands" || action === "celebrate"
+              ? "bg-rose-400"
+              : "bg-orange-500"
+          }`}
+          aria-hidden="true"
+        />
         <span className="min-w-0 truncate">{message || ACTION_COPY[action]}</span>
         {onSnooze && (
           <button
