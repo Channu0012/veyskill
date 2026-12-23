@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellOff, X } from "lucide-react";
+import { getCachedCompanionUrl, warmCompanionUrl } from "@/lib/companionPreload";
 import type { CompanionAction } from "@/lib/activity";
 import type { CompanionPreference } from "@/lib/types";
 
@@ -30,104 +31,127 @@ interface ResolvedVideo {
   awebp: string;
   poster: string;
   fallbackPoster: string;
+  /** Exact full clip duration (ms) for Safari animated-webp fallback & safety guard */
+  durationMs: number;
 }
 
 /**
- * Every single action for BOTH Boy and Girl maps to a real VP9-alpha .webm
- * (with Safari/iOS animated transparent .webp fallback & crisp poster):
- * - 9 full-frame AI-animated video clips (from `doll video/`)
- * - 17 smooth 16fps 3D motion loops with squash/stretch & live animated FX
+ * Every action plays a real VP9-alpha .webm video FULL LENGTH EXACTLY ONCE (no loop, no cut-off).
+ * - 9 full-length (~6.0s) real 3D character videos from `doll video/`
+ * - 17 smooth 3.0s alpha 3D motion clips with live particles/props
  */
 function resolveVideo(gender: "girl" | "boy", action: CompanionAction): ResolvedVideo {
   const fallbackPoster = `/companions/${gender}/poster.webp`;
 
   let clipName: string;
+  let durationMs = 3100;
+
   if (gender === "girl") {
     switch (action) {
       case "welcome":
-        clipName = "welcome"; // full-frame video
+        clipName = "welcome";
+        durationMs = 6050;
         break;
       case "focus":
+        clipName = "focus"; // NEW 1080p 7.6s typing -> wink thumbs-up -> wave -> typing!
+        durationMs = 7650;
+        break;
       case "create":
-        clipName = "focus"; // full-frame laptop video
+        clipName = "create"; // FULL 6.02s typing -> thinking -> smile!
+        durationMs = 6050;
         break;
       case "water":
-        clipName = "water"; // full-frame water reminder video
+        clipName = "water"; // FULL 5.87s walk-in -> glass -> cute wink point!
+        durationMs = 5900;
         break;
       case "celebrate":
-        clipName = "celebrate"; // full-frame flying kiss + hearts video
+        clipName = "celebrate"; // NEW 1080p 7.15s walk-in -> points -> blows pink heart!
+        durationMs = 7200;
         break;
       case "checkin":
-        clipName = "open-arms"; // 3D motion video + sparkles
+        clipName = "open-arms";
         break;
       case "heart":
-        clipName = "heart-wink"; // 3D motion video + rising pink hearts
+        clipName = "heart-wink";
         break;
       case "jump":
-        clipName = "heart-jump"; // 3D motion hop video + bursting hearts
+        clipName = "heart-jump";
         break;
       case "thinking":
       case "search":
-        clipName = "thinking"; // 3D motion tilt video + thought orbs
+        clipName = "thinking";
         break;
       case "quiz":
-        clipName = "quiz"; // 3D motion double-hop video + confetti stars
+        clipName = "quiz";
         break;
       case "certificate":
-        clipName = "certificate"; // 3D motion pride sway + twinkling gold stars
+        clipName = "certificate"; // NEW 1080p 4.0s gold diploma + sparkle burst!
+        durationMs = 4050;
         break;
       case "thumbsup":
-        clipName = "thumbsup"; // 3D motion cheer video + golden sparks
+        clipName = "thumbsup"; // NEW 1080p 7.6s winking thumbs-up + golden ticks!
+        durationMs = 7650;
         break;
       case "coffee":
-        clipName = "coffee"; // 3D motion cozy breathing + rising steam wisps
+        clipName = "coffee"; // NEW 1080p 4.0s cropped pillarbox-free cozy coffee sip!
+        durationMs = 4050;
         break;
       case "reading":
-        clipName = "reading"; // 3D motion headphone bob + floating sparkles
+        clipName = "reading";
         break;
     }
   } else {
     switch (action) {
       case "welcome":
-        clipName = "welcome"; // full-frame waving video
+        clipName = "welcome"; // NEW 1080p 7.75s walk-in -> wave -> fist-pump -> red heart wink!
+        durationMs = 7800;
         break;
       case "focus":
-        clipName = "focus"; // full-frame laptop video
+        clipName = "focus"; // NEW 1080p 7.6s typing -> wink thumbs-up -> wave!
+        durationMs = 7650;
         break;
       case "checkin":
-        clipName = "checkin"; // full-frame smartwatch check-in video
+        clipName = "checkin"; // FULL 6.04s smartwatch -> oh! -> wave!
+        durationMs = 6080;
         break;
       case "water":
-        clipName = "water"; // full-frame water glass + wink video
+        clipName = "water"; // FULL 5.87s walk-in -> water glass -> thumbs-up wink!
+        durationMs = 5900;
         break;
       case "heart":
-        clipName = "celebrate"; // full-frame heart gesture video
+        clipName = "celebrate"; // NEW 1080p 3.1s fist-pump -> glowing red heart wink!
+        durationMs = 3150;
         break;
       case "celebrate":
       case "certificate":
-        clipName = "flying-kiss"; // 3D motion flying kiss + rising coral hearts
+        clipName = "flying-kiss";
         break;
       case "search":
-        clipName = "search"; // 3D motion detective pan + teal sparkles
+        clipName = "search"; // NEW 1080p 4.0s magnifying glass peek left/right!
+        durationMs = 4050;
         break;
       case "create":
-        clipName = "create"; // 3D motion laptop bounce + orbiting 3D cubes
+        clipName = "create"; // NEW 1080p 4.0s typing + floating pastel cubes!
+        durationMs = 4050;
         break;
       case "thinking":
-        clipName = "thinking"; // 3D motion tilt + glowing amber lightbulb halo
+        clipName = "thinking"; // NEW 1080p 4.0s chin thinking -> glowing amber bulb!
+        durationMs = 4050;
         break;
       case "quiz":
       case "jump":
-        clipName = "quiz"; // 3D motion double-hop + confetti sparkles
+        clipName = "quiz"; // NEW 1080p 3.45s clean single-card hop cheer!
+        durationMs = 3500;
         break;
       case "thumbsup":
-        clipName = "thumbsup"; // 3D motion nod + golden spark ticks
+        clipName = "thumbsup";
         break;
       case "coffee":
-        clipName = "coffee"; // 3D motion cozy breathing + rising coffee steam
+        clipName = "coffee";
         break;
       case "reading":
-        clipName = "reading"; // 3D motion headphone bob + floating sparkles
+        clipName = "reading"; // NEW 1080p 4.0s headphones + notebook nod!
+        durationMs = 4050;
         break;
     }
   }
@@ -137,6 +161,7 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
     awebp: `/companions/${gender}/${clipName}.webp`,
     poster: `/companions/${gender}/${clipName}-poster.webp`,
     fallbackPoster,
+    durationMs,
   };
 }
 
@@ -146,13 +171,16 @@ interface DollCompanionStageProps {
   reactionKey?: number;
   message?: string;
   visible: boolean;
+  exiting?: boolean;
+  onPlaybackComplete: () => void;
   onDismiss: () => void;
   onSnooze?: () => void;
 }
 
 /**
- * High-DPI transparent-background animated 3D study buddy stage (bottom-left).
- * Plays VP9 alpha .webm motion videos (animated .webp fallback for Safari/iOS).
+ * Sleek, compact, zero-box transparent 3D study buddy stage (bottom-left).
+ * Plays the FULL clip strictly ONCE (`loop={false}`), then gently fades away on `onEnded`
+ * until the next user click or scheduled reminder.
  */
 export function DollCompanionStage({
   gender,
@@ -160,12 +188,17 @@ export function DollCompanionStage({
   reactionKey = 0,
   message,
   visible,
+  exiting = false,
+  onPlaybackComplete,
   onDismiss,
   onSnooze,
 }: DollCompanionStageProps) {
   const [preferWebm, setPreferWebm] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [videoReadyKey, setVideoReadyKey] = useState<string | null>(null);
+  const completeFiredRef = useRef<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -178,11 +211,58 @@ export function DollCompanionStage({
     return () => clearTimeout(t);
   }, []);
 
-  if (!visible || !action) return null;
+  const media = action ? resolveVideo(gender, action) : null;
+  const mediaInstanceKey = action ? `${gender}-${action}-${reactionKey}` : "";
+  const videoFailed = Boolean(mediaInstanceKey && failedKey === mediaInstanceKey);
+  const resolvedWebmSrc = media ? getCachedCompanionUrl(media.webm) : "";
+  const resolvedWebpSrc = media ? getCachedCompanionUrl(media.awebp) : "";
+  const isVideoReady = Boolean(mediaInstanceKey && videoReadyKey === mediaInstanceKey);
 
-  const media = resolveVideo(gender, action);
-  const mediaInstanceKey = `${gender}-${action}-${reactionKey}`;
-  const videoFailed = failedKey === mediaInstanceKey;
+  // Warm any uncached clip on demand into RAM so replays start in 0ms
+  useEffect(() => {
+    if (!media || reducedMotion) return;
+    if (preferWebm) void warmCompanionUrl(media.webm);
+    else void warmCompanionUrl(media.awebp);
+  }, [media, preferWebm, reducedMotion]);
+
+  // Fallback timer ONLY for Safari animated-webp / reduced-motion / stalled stream
+  useEffect(() => {
+    if (!visible || !media || !mediaInstanceKey) return;
+    completeFiredRef.current = null;
+
+    const useTimerFinish = reducedMotion || !preferWebm || videoFailed;
+    const waitMs = useTimerFinish ? media.durationMs + 250 : Math.max(media.durationMs + 4500, 12000);
+
+    const guard = setTimeout(() => {
+      if (completeFiredRef.current === mediaInstanceKey) return;
+      completeFiredRef.current = mediaInstanceKey;
+      onPlaybackComplete();
+    }, waitMs);
+
+    return () => clearTimeout(guard);
+  }, [visible, media, mediaInstanceKey, reducedMotion, preferWebm, videoFailed, onPlaybackComplete]);
+
+  // Ensure a fresh replay starts cleanly from 0.0s every time reactionKey bumps
+  useEffect(() => {
+    if (!visible || !preferWebm || videoFailed || reducedMotion) return;
+    const el = videoRef.current;
+    if (!el) return;
+    try {
+      el.currentTime = 0;
+      const p = el.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {
+      // Ignore autoplay interruptions
+    }
+  }, [visible, mediaInstanceKey, preferWebm, videoFailed, reducedMotion]);
+
+  if (!visible || !action || !media) return null;
+
+  const handleEnded = () => {
+    if (completeFiredRef.current === mediaInstanceKey) return;
+    completeFiredRef.current = mediaInstanceKey;
+    onPlaybackComplete();
+  };
 
   return (
     <div
@@ -190,12 +270,16 @@ export function DollCompanionStage({
       data-testid="doll-companion-stage"
       data-companion-gender={gender}
       data-companion-action={action}
+      data-companion-loop="false"
+      data-companion-exiting={exiting ? "true" : "false"}
       aria-live="polite"
-      className="pointer-events-none flex flex-col items-start gap-1.5 animate-companion-pop select-none"
+      className={`pointer-events-none flex flex-col items-start gap-1 select-none transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+        exiting ? "opacity-0 translate-y-2 scale-[0.96]" : "animate-companion-pop opacity-100"
+      }`}
     >
       {/* Crisp minimal whisper bubble */}
-      <div className="pointer-events-auto flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-full bg-white border border-slate-200/95 shadow-[0_12px_30px_-10px_rgba(11,18,32,0.18)] text-[12px] font-semibold text-[#0B1220] max-w-[258px] overflow-hidden">
-        <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" aria-hidden="true" />
+      <div className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white/98 border border-slate-200/95 shadow-[0_10px_26px_-10px_rgba(11,18,32,0.16)] text-[11.5px] font-semibold text-[#0B1220] max-w-[238px] overflow-hidden">
+        <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" aria-hidden="true" />
         <span className="min-w-0 truncate">{message || ACTION_COPY[action]}</span>
         {onSnooze && (
           <button
@@ -218,33 +302,48 @@ export function DollCompanionStage({
         </button>
       </div>
 
-      {/* Zero-box ultra-crisp floating 3D motion video character */}
-      <div className="relative h-[160px] sm:h-[238px] w-[170px] sm:w-[248px] flex items-end justify-start">
+      {/* Sleek, smaller, softly grounded transparent 3D character — plays ONCE cleanly */}
+      <div className="relative h-[136px] sm:h-[184px] w-[148px] sm:w-[198px] flex items-end justify-start">
         {reducedMotion ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={media.poster}
             alt={`${gender === "girl" ? "Girl" : "Boy"} study buddy`}
-            className="h-full w-auto max-w-full object-contain object-bottom"
+            className="h-full w-auto max-w-full object-contain object-bottom drop-shadow-[0_10px_18px_rgba(11,18,32,0.08)]"
           />
         ) : preferWebm && !videoFailed ? (
-          <video
-            key={`${mediaInstanceKey}-vid`}
-            autoPlay
-            muted
-            loop
-            playsInline
-            poster={media.poster}
-            onError={() => setFailedKey(mediaInstanceKey)}
-            className="h-full w-auto max-w-full object-contain object-bottom bg-transparent"
-          >
-            <source src={media.webm} type='video/webm; codecs="vp9"' />
-          </video>
+          <>
+            {!isVideoReady && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={media.poster}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-full w-auto max-w-full object-contain object-bottom drop-shadow-[0_10px_18px_rgba(11,18,32,0.08)]"
+              />
+            )}
+            <video
+              ref={videoRef}
+              key={`${mediaInstanceKey}-vid`}
+              src={resolvedWebmSrc}
+              autoPlay
+              muted
+              loop={false}
+              playsInline
+              preload="auto"
+              onCanPlay={() => setVideoReadyKey(mediaInstanceKey)}
+              onEnded={handleEnded}
+              onError={() => setFailedKey(mediaInstanceKey)}
+              className={`h-full w-auto max-w-full object-contain object-bottom bg-transparent drop-shadow-[0_10px_18px_rgba(11,18,32,0.08)] transition-opacity duration-150 ${
+                isVideoReady ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          </>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             key={`${mediaInstanceKey}-webp`}
-            src={media.awebp}
+            src={resolvedWebpSrc}
             alt={`${gender === "girl" ? "Girl" : "Boy"} study buddy`}
             onError={(e) => {
               const target = e.currentTarget;
@@ -252,7 +351,7 @@ export function DollCompanionStage({
                 target.src = media.fallbackPoster;
               }
             }}
-            className="h-full w-auto max-w-full object-contain object-bottom"
+            className="h-full w-auto max-w-full object-contain object-bottom drop-shadow-[0_10px_18px_rgba(11,18,32,0.08)]"
           />
         )}
       </div>
