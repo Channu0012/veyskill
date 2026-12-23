@@ -11,6 +11,7 @@ import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { SearchHighlight } from "@/components/SearchHighlight";
 import { VeyskillSearchLensIcon, VeyskillSparkIcon } from "@/components/VeyskillIcons";
 import { CATEGORIES, CURATED_COURSES } from "@/data/courses";
+import { triggerCompanionEvent } from "@/lib/activity";
 import {
   computeCourseCompletion,
   getAllAvailableCourses,
@@ -91,9 +92,11 @@ function ExploreInner({
     e.preventDefault();
     if (!trimmedQuery) return;
     if (isYtUrl) {
+      triggerCompanionEvent("create", "Opening Course Studio!");
       router.push(`/create?url=${encodeURIComponent(trimmedQuery)}`);
       return;
     }
+    triggerCompanionEvent("search", `Found matches for you!`);
     saveRecentSearch(trimmedQuery);
     inputRef.current?.blur();
   };
@@ -217,7 +220,13 @@ function ExploreInner({
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => setCategory(cat.id)}
+                    onClick={() => {
+                      setCategory(cat.id);
+                      triggerCompanionEvent(
+                        "search",
+                        cat.id === "all" ? "Showing all courses!" : `Exploring ${cat.shortLabel}!`
+                      );
+                    }}
                     className={`btn-press px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
                       active
                         ? "bg-[#0B1220] border-[#0B1220] text-white"

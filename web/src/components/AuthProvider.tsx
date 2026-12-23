@@ -18,8 +18,9 @@ import {
   getLocalFocusMinutesByDay,
   getUserGenderProfile,
   setUserGenderProfile,
-  type UserGenderProfile,
+  triggerCompanionEvent,
 } from "@/lib/activity";
+import { useStorageRevision } from "@/lib/useStorage";
 import {
   getAllProgressMap,
   getCustomCourses,
@@ -43,43 +44,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [anonymousRank, setAnonymousRank] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const rev = useStorageRevision();
   const [namePromptValue, setNamePromptValue] = useState("");
-  const [namePromptGender, setNamePromptGender] = useState<UserGenderProfile>("unspecified");
+  const [namePromptGender, setNamePromptGender] = useState<"boy" | "girl" | null>(null);
   const [namePromptSaving, setNamePromptSaving] = useState(false);
   const [namePromptError, setNamePromptError] = useState<string | null>(null);
-  const [dismissedUid, setDismissedUid] = useState<string | null>(null);
+  const [hydratedClient, setHydratedClient] = useState(false);
 
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Ask every signed-in user once to confirm/customize the exact name they want on certificates
-  const isDismissedInSession = Boolean(
-    user &&
-      (dismissedUid === user.uid ||
-        (typeof window !== "undefined" &&
-          window.sessionStorage?.getItem(`veyskill_name_prompt_dismissed_${user.uid}`) === "1"))
-  );
+  useEffect(() => {
+    const t = setTimeout(() => setHydratedClient(true), 0);
+    return () => clearTimeout(t);
+  }, []);
 
-  const needsNamePrompt = Boolean(
+  // Signed-in users must pick their certificate name (if missing) AND compulsory Boy/Girl buddy profile once
+  const storedGender = hydratedClient && rev >= 0 ? getUserGenderProfile() : null;
+  const hasCompulsoryGender = storedGender === "boy" || storedGender === "girl";
+  const needsCertName = Boolean(
     user &&
-      !isDismissedInSession &&
       (!user.certNameConfirmed ||
         user.needsNameConfirmation ||
         isInvalidCertificateName(user.displayName, user.email))
   );
-
-  const handleDismissNamePrompt = () => {
-    if (!user) return;
-    try {
-      window.sessionStorage?.setItem(`veyskill_name_prompt_dismissed_${user.uid}`, "1");
-    } catch {
-      // Ignore storage quota errors
-    }
-    setDismissedUid(user.uid);
-  };
+  const needsOnboardingPrompt = Boolean(
+    user && hydratedClient && (needsCertName || !hasCompulsoryGender)
+  );
 
   const handleSaveConfirmedName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || namePromptSaving) return;
+
+    const chosenGender =
+      namePromptGender ?? (storedGender === "boy" || storedGender === "girl" ? storedGender : null);
+    if (!chosenGender) {
+      setNamePromptError("Please select Boy or Girl to activate your study buddy.");
+      return;
+    }
+
+    // If certificate name is already confirmed on the server, just save the compulsory profile choice instantly
+    if (!needsCertName) {
+      setUserGenderProfile(chosenGender);
+      setNamePromptError(null);
+      const firstName = user.displayName?.split(" ")[0];
+      const msg =
+        firstName && firstName.length >= 2 && !firstName.includes("@")
+          ? `Hey hi, ${firstName}!`
+          : "Hey hi! Let's learn";
+      setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 180);
+      return;
+    }
+
     const clean = namePromptValue.trim().replace(/\s+/g, " ");
     if (isInvalidCertificateName(clean, user.email)) {
       setNamePromptError("Enter your real full name (not an email address or username).");
@@ -103,16 +118,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setLearnerName(data.user.displayName);
-      setUserGenderProfile(namePromptGender);
+      setUserGenderProfile(chosenGender);
       setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
       setNamePromptValue("");
-      try {
-        window.sessionStorage?.removeItem(`veyskill_name_prompt_dismissed_${user.uid}`);
-      } catch {
-        // Ignore
-      }
+      const firstName = data.user.displayName.split(" ")[0];
+      setTimeout(
+        () =>
+          triggerCompanionEvent(
+            "welcome",
+            firstName && firstName.length >= 2 ? `Hey hi, ${firstName}!` : "Hey hi! Let's learn",
+            { force: true }
+          ),
+        220
+      );
     } catch {
-      setNamePromptError("Network error while saving your name. Please try again.");
+      setNamePromptError("Network error while saving your details. Please try again.");
     } finally {
       setNamePromptSaving(false);
     }
@@ -137,7 +157,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setNamePromptValue((prev) => prev || signedUser.displayName);
       }
       const existingGender = getUserGenderProfile();
-      if (existingGender) setNamePromptGender(existingGender);
+      if (existingGender === "boy" || existingGender === "girl") {
+        setNamePromptGender(existingGender);
+      }
 
       const bundle = await fetchUserBundleFromCloud();
       const mergedProgress = mergeCloudProgressMap(bundle.progressMap);
@@ -479,111 +501,147 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {needsNamePrompt && user && (
+      {needsOnboardingPrompt && user && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="veyskill-name-prompt-title"
           data-testid="certificate-name-prompt"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-sm p-4"
         >
           <form
             onSubmit={handleSaveConfirmedName}
-            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] space-y-4"
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] space-y-4 animate-companion-pop"
           >
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 border border-teal-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0D9488]">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Certificate Name
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 border border-orange-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-orange-700">
+              <Sparkles className="w-3.5 h-3.5" />
+              Quick Setup
             </div>
             <div className="space-y-1">
               <h2
                 id="veyskill-name-prompt-title"
                 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
               >
-                Choose your certificate name
+                {needsCertName ? "Personalize your account" : "Choose your study buddy"}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Enter the exact name you want printed on future Veyskill certificates after you
-                complete a course. You can edit it anytime in Account Settings.
+                {needsCertName
+                  ? "Confirm your certificate name and pick Boy or Girl (required) so your animated buddy welcomes you automatically."
+                  : "Pick Boy or Girl (required) to launch your matching animated study buddy on every feature."}
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="confirm-cert-name-input"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                Full Name for Certificates
-              </label>
-              <input
-                id="confirm-cert-name-input"
-                type="text"
-                autoFocus
-                required
-                minLength={2}
-                maxLength={80}
-                value={namePromptValue}
-                onChange={(e) => setNamePromptValue(e.target.value)}
-                placeholder="e.g. Channu Patil"
-                className="w-full h-11 px-4 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
-              />
-              {namePromptError && (
-                <p role="alert" className="text-xs font-semibold text-rose-600">
-                  {namePromptError}
-                </p>
-              )}
-            </div>
+            {needsCertName && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="confirm-cert-name-input"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Full Name for Certificates
+                </label>
+                <input
+                  id="confirm-cert-name-input"
+                  type="text"
+                  autoFocus
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={namePromptValue}
+                  onChange={(e) => setNamePromptValue(e.target.value)}
+                  placeholder="e.g. Channu Patil"
+                  className="w-full h-11 px-4 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
+                />
+              </div>
+            )}
 
-            <div className="space-y-1.5 pt-1">
-              <span className="block text-xs font-semibold text-slate-700">
-                Your Profile (Optional Study Buddy)
+            <div className="space-y-2 pt-0.5">
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                <span>Select Your Profile</span>
+                <span className="text-[10.5px] font-bold text-orange-600">Required</span>
               </span>
-              <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
+              <div className="grid grid-cols-2 gap-3">
                 {(
                   [
-                    { id: "boy" as const, label: "Boy" },
-                    { id: "girl" as const, label: "Girl" },
-                    { id: "unspecified" as const, label: "Off" },
+                    {
+                      id: "boy" as const,
+                      label: "Boy",
+                      sub: "Boy buddy",
+                      img: "/companions/boy/poster.webp",
+                    },
+                    {
+                      id: "girl" as const,
+                      label: "Girl",
+                      sub: "Girl buddy",
+                      img: "/companions/girl/poster.webp",
+                    },
                   ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setNamePromptGender(opt.id)}
-                    data-testid={`login-gender-${opt.id}`}
-                    className={`h-9 rounded-xl border cursor-pointer transition-colors ${
-                      namePromptGender === opt.id
-                        ? "bg-[#0B1220] border-[#0B1220] text-white"
-                        : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ).map((opt) => {
+                  const selected =
+                    (namePromptGender ??
+                      (storedGender === "boy" || storedGender === "girl"
+                        ? storedGender
+                        : null)) === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setNamePromptGender(opt.id);
+                        setNamePromptError(null);
+                      }}
+                      data-testid={`login-gender-${opt.id}`}
+                      aria-pressed={selected}
+                      className={`btn-press relative rounded-2xl border-2 p-3 flex flex-col items-center gap-1.5 cursor-pointer transition-colors ${
+                        selected
+                          ? "bg-orange-50/70 border-orange-500 ring-2 ring-orange-200"
+                          : "bg-[#F9FAFB] border-slate-200 hover:border-orange-300"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={opt.img}
+                        alt={`${opt.label} study buddy preview`}
+                        className="h-24 w-auto object-contain"
+                      />
+                      <span className="text-sm font-extrabold text-[#0B1220]">
+                        {opt.label}
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-slate-500">
+                        {opt.sub}
+                      </span>
+                      {selected && (
+                        <CheckCircle2
+                          className="w-4 h-4 text-orange-500 absolute top-2.5 right-2.5"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-              <p className="text-[11px] text-slate-500">
-                Shows the opposite animated buddy bottom-left (Boy → Girl, Girl → Boy) with calm
-                2-min greetings &amp; 5-min water reminders.
+              <p className="text-[11px] text-slate-500 text-center">
+                Same-gender companion reacts to every feature, greets every 2m &amp; reminds water every 5m.
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="submit"
-                disabled={namePromptSaving}
-                data-testid="save-confirmed-name-btn"
-                className="btn-press flex-1 h-11 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
-              >
-                {namePromptSaving ? "Saving..." : "Save Certificate Name"}
-              </button>
-              <button
-                type="button"
-                onClick={handleDismissNamePrompt}
-                className="h-11 px-4 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-              >
-                Later
-              </button>
-            </div>
+            {namePromptError && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 text-center">
+                {namePromptError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={namePromptSaving}
+              data-testid="save-confirmed-name-btn"
+              className="btn-press w-full h-11 rounded-full bg-[#0B1220] hover:bg-orange-500 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+            >
+              {namePromptSaving
+                ? "Saving..."
+                : needsCertName
+                ? "Save & Meet My Buddy"
+                : "Continue With My Buddy"}
+            </button>
           </form>
         </div>
       )}

@@ -30,6 +30,7 @@ import {
   type PlayerNextStep,
 } from "@/components/VeyskillYouTubePlayer";
 import { useVeyskillAuth } from "@/lib/authContext";
+import { triggerCompanionEvent } from "@/lib/activity";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import { persistCertificateToCloud, subscribeCoursePresence } from "@/lib/cloudClient";
 import {
@@ -267,6 +268,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
         }
       );
       await persistCertificateToCloud(cert, user?.uid);
+      triggerCompanionEvent("celebrate", "Certificate earned! So proud!");
       router.push(cert.verifyPath);
     } finally {
       setClaimingCert(false);
@@ -365,7 +367,13 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
 
           <button
             type="button"
-            onClick={() => setAiOpen((v) => !v)}
+            onClick={() =>
+              setAiOpen((v) => {
+                const next = !v;
+                if (next) triggerCompanionEvent("thinking", "Ask me anything!");
+                return next;
+              })
+            }
             data-testid="open-ai-companion-btn"
             aria-pressed={aiOpen}
             className={`h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
@@ -516,9 +524,10 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                         <button
                           type="button"
                           data-testid={`sidebar-assessment-${mIdx}`}
-                          onClick={() =>
-                            setStageMode({ kind: "assessment", moduleIndex: mIdx })
-                          }
+                          onClick={() => {
+                            setStageMode({ kind: "assessment", moduleIndex: mIdx });
+                            triggerCompanionEvent("quiz", "Quiz time — you got this!");
+                          }}
                           className={`animate-fade-up w-full text-left px-3 py-2.5 rounded-xl border text-xs transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 mt-1.5 ${
                             isAssessmentActive
                               ? "bg-[#4F46E5] border-[#4F46E5] text-white shadow-[0_8px_18px_-8px_rgba(79,70,229,0.65)]"
@@ -562,7 +571,15 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
               <button
                 type="button"
                 data-testid="sidebar-certificate-btn"
-                onClick={() => setStageMode({ kind: "certificate" })}
+                onClick={() => {
+                  setStageMode({ kind: "certificate" });
+                  triggerCompanionEvent(
+                    completion.eligibleForCertificate ? "certificate" : "thumbsup",
+                    completion.eligibleForCertificate
+                      ? "Claim your certificate!"
+                      : "Keep going to unlock!"
+                  );
+                }}
                 className={`w-full text-left px-3 py-3 rounded-xl border text-xs transition-[background-color,border-color,color] duration-150 cursor-pointer flex items-center justify-between gap-2 ${
                   stageMode.kind === "certificate"
                     ? "bg-[#0D9488] border-[#0D9488] text-white"
@@ -620,7 +637,13 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => toggleLessonCompleted(course.slug, activeLesson.id)}
+                    onClick={() => {
+                      const willComplete = !isLessonDone;
+                      toggleLessonCompleted(course.slug, activeLesson.id);
+                      if (willComplete) {
+                        triggerCompanionEvent("thumbsup", "Lesson done! Nice work");
+                      }
+                    }}
                     className={`h-9 px-3.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       isLessonDone
                         ? "bg-emerald-600 border-emerald-600 text-white"
@@ -669,7 +692,12 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => setBelowTab(tab.id)}
+                        onClick={() => {
+                          setBelowTab(tab.id);
+                          if (tab.id === "notes") {
+                            triggerCompanionEvent("reading", "Notes help lock it in!");
+                          }
+                        }}
                         className={`py-3 px-4 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                           active
                             ? "border-[#4F46E5] text-[#4F46E5]"

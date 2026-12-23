@@ -12,26 +12,64 @@ const TIMER_STATE_KEY = "veyskill_focus_timer_v1";
 
 export const COMPANION_EVENT_NAME = "veyskill:companion-event";
 export type UserGenderProfile = "boy" | "girl" | "unspecified";
-export type CompanionTriggerAction =
+export type CompanionAction =
   | "welcome"
   | "focus"
   | "checkin"
   | "water"
-  | "celebrate";
+  | "celebrate"
+  | "heart"
+  | "jump"
+  | "thinking"
+  | "search"
+  | "create"
+  | "quiz"
+  | "certificate"
+  | "thumbsup"
+  | "coffee"
+  | "reading";
 
-export function resolveOppositeCompanion(
+export type CompanionTriggerAction = CompanionAction;
+
+/**
+ * Same-gender companion pairing:
+ * - Male / Boy profile -> Boy buddy
+ * - Female / Girl profile -> Girl buddy
+ * - Unset / Off -> hidden
+ */
+export function resolveSameGenderCompanion(
   gender: UserGenderProfile | null | undefined
 ): CompanionPreference {
-  if (gender === "boy") return "girl";
-  if (gender === "girl") return "boy";
+  if (gender === "boy") return "boy";
+  if (gender === "girl") return "girl";
   return "hidden";
 }
 
+export function hasSelectedUserGender(): boolean {
+  const g = getUserGenderProfile();
+  return g === "boy" || g === "girl";
+}
+
+let lastCompanionEventAt = 0;
+let lastCompanionEventAction: CompanionAction | null = null;
+
 export function triggerCompanionEvent(
-  action: CompanionTriggerAction,
-  messageOverride?: string
+  action: CompanionAction,
+  messageOverride?: string,
+  options?: { force?: boolean }
 ): void {
   if (typeof window === "undefined") return;
+  const now = Date.now();
+  // Prevent duplicate double-fire stutter while allowing instant swaps to new features
+  if (
+    !options?.force &&
+    lastCompanionEventAction === action &&
+    now - lastCompanionEventAt < 650
+  ) {
+    return;
+  }
+  lastCompanionEventAt = now;
+  lastCompanionEventAction = action;
   window.dispatchEvent(
     new CustomEvent(COMPANION_EVENT_NAME, {
       detail: { action, message: messageOverride },
@@ -260,8 +298,8 @@ export function getUserGenderProfile(): UserGenderProfile | null {
 export function setUserGenderProfile(gender: UserGenderProfile): void {
   if (!safeWin()) return;
   window.localStorage.setItem(USER_GENDER_KEY, gender);
-  const opposite = resolveOppositeCompanion(gender);
-  window.localStorage.setItem(COMPANION_PREF_KEY, opposite);
+  const buddy = resolveSameGenderCompanion(gender);
+  window.localStorage.setItem(COMPANION_PREF_KEY, buddy);
   if (gender !== "unspecified") {
     window.localStorage.setItem(COMPANION_AUTO_KEY, "1");
     window.localStorage.removeItem(COMPANION_SNOOZE_KEY);
@@ -272,7 +310,7 @@ export function setUserGenderProfile(gender: UserGenderProfile): void {
 export function getCompanionPreference(): CompanionPreference | null {
   if (!safeWin()) return null;
   const gender = getUserGenderProfile();
-  if (gender) return resolveOppositeCompanion(gender);
+  if (gender) return resolveSameGenderCompanion(gender);
   const val = window.localStorage.getItem(COMPANION_PREF_KEY);
   if (val === "girl" || val === "boy" || val === "hidden") return val;
   return null;

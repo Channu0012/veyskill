@@ -32,10 +32,11 @@ import {
   getLocalFocusMinutesByDay,
   getUserGenderProfile,
   mergeActivityLedgers,
-  resolveOppositeCompanion,
+  resolveSameGenderCompanion,
   setCompanionAutoEnabled,
   setUserGenderProfile,
   triggerCompanionEvent,
+  type CompanionAction,
   type UserGenderProfile,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
@@ -1062,16 +1063,16 @@ export function AccountDashboardClient() {
                   Study Buddy (Bottom-Left)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Boy profile pairs with the Girl buddy; Girl profile pairs with the Boy buddy.
-                  Glides gently at the bottom-left with zero impact on your timer.
+                  Boy profile pairs with the Boy buddy; Girl profile pairs with the Girl buddy.
+                  Tap any reaction below to preview its animation.
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
                 {(
                   [
-                    { id: "boy" as const, label: "I'm Boy" },
-                    { id: "girl" as const, label: "I'm Girl" },
+                    { id: "boy" as const, label: "Boy" },
+                    { id: "girl" as const, label: "Girl" },
                     { id: "unspecified" as const, label: "Off" },
                   ] as const
                 ).map((opt) => (
@@ -1082,7 +1083,9 @@ export function AccountDashboardClient() {
                     onClick={() => {
                       setUserGenderProfile(opt.id);
                       if (opt.id !== "unspecified") {
-                        triggerCompanionEvent("welcome", "Hey hi! I'm your study buddy");
+                        triggerCompanionEvent("welcome", "Hey hi! I'm your study buddy", {
+                          force: true,
+                        });
                       }
                     }}
                     className={`btn-press h-9 rounded-xl border cursor-pointer transition-colors ${
@@ -1096,8 +1099,8 @@ export function AccountDashboardClient() {
                 ))}
               </div>
 
-              {resolveOppositeCompanion(studyBuddyState.gender) !== "hidden" && (
-                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              {resolveSameGenderCompanion(studyBuddyState.gender) !== "hidden" && (
+                <div className="pt-2.5 border-t border-slate-100 space-y-3 text-xs">
                   <button
                     type="button"
                     onClick={() => {
@@ -1122,21 +1125,34 @@ export function AccountDashboardClient() {
                     </strong>
                   </button>
 
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => triggerCompanionEvent("welcome", "Hey hi! Ready?")}
-                      className="font-bold text-[#4F46E5] hover:underline cursor-pointer"
-                    >
-                      Say hi
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => triggerCompanionEvent("water", "Quick sip of water")}
-                      className="font-bold text-[#0D9488] hover:underline cursor-pointer"
-                    >
-                      Water
-                    </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "welcome", label: "Wave" },
+                        { id: "celebrate", label: "Flying kiss" },
+                        { id: "heart", label: "Heart" },
+                        { id: "focus", label: "Laptop" },
+                        { id: "thinking", label: "Thinking" },
+                        { id: "search", label: "Search" },
+                        { id: "create", label: "Create" },
+                        { id: "quiz", label: "Quiz" },
+                        { id: "certificate", label: "Certificate" },
+                        { id: "water", label: "Water" },
+                        { id: "thumbsup", label: "Thumbs up" },
+                        { id: "coffee", label: "Coffee" },
+                        { id: "reading", label: "Notes" },
+                      ] as { id: CompanionAction; label: string }[]
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`preview-action-${item.id}`}
+                        onClick={() => triggerCompanionEvent(item.id, undefined, { force: true })}
+                        className="btn-press px-2.5 py-1 rounded-full bg-[#F8FAFD] hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-[11px] font-semibold text-slate-700 hover:text-orange-700 cursor-pointer"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}

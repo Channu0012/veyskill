@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Check, Copy, Link2, MessageSquareText, Sparkles } from "lucide-react";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { triggerCompanionEvent } from "@/lib/activity";
 import type { Course } from "@/lib/types";
 
 interface CreatorShareKitProps {
@@ -76,6 +77,7 @@ export function CreatorShareKit({ courses }: CreatorShareKitProps) {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
+      triggerCompanionEvent("heart", "Copied! Share with learners");
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
       // Fallback ignored cleanly

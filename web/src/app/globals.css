@@ -363,6 +363,70 @@ h4,
   animation: checkPop 280ms var(--ease-out) both;
 }
 
+@keyframes companionPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-10px, 24px, 0) scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes companionFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-0.8deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(1.1deg);
+  }
+}
+
+@keyframes companionHop {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  30% {
+    transform: translate3d(0, -10px, 0) scale(1.035);
+  }
+  60% {
+    transform: translate3d(0, -2px, 0) scale(0.99);
+  }
+}
+
+@keyframes companionSway {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+  }
+  50% {
+    transform: translate3d(2px, -3px, 0) rotate(2deg);
+  }
+}
+
+.animate-companion-pop {
+  animation: companionPopIn 380ms var(--ease-spring) both;
+}
+
+.animate-companion-float {
+  animation: companionFloat 3.4s ease-in-out infinite;
+}
+
+.animate-companion-hop {
+  animation: companionHop 1.8s var(--ease-out) infinite;
+}
+
+.animate-companion-sway {
+  animation: companionSway 2.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

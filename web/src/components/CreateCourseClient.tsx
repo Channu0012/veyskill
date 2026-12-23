@@ -34,6 +34,7 @@ import {
 } from "@/components/LongVideoSplitter";
 import { getAllLessonsCount } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
+import { triggerCompanionEvent } from "@/lib/activity";
 import { deleteCustomCourse, getCustomCourses, saveCustomCourse } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
 import {
@@ -199,6 +200,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
         offendingTitle: data.eduGate.offendingTitle,
       });
       setError(null);
+      triggerCompanionEvent("thinking", "Educational videos only!");
       return;
     }
     setBlockedMeta(null);
@@ -277,6 +279,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       }
       setInspectedPlaylist(data.playlist);
       setCustomTitle("");
+      triggerCompanionEvent("create", "Playlist ready to build!");
     } catch {
       setError("Network issue checking that playlist link. Please retry.");
     } finally {
@@ -325,6 +328,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
         setLongParts(initialParts);
       }
       setCustomTitle("");
+      triggerCompanionEvent("create", "Chapters split cleanly!");
     } catch {
       setError("Network issue analyzing that lecture. Please retry.");
     } finally {
@@ -364,6 +368,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
         setBatchCoverUrl(data.video.thumbnailUrl);
       }
       if (!rawToAdd) setBatchInputUrl("");
+      triggerCompanionEvent("create", "Added video to your course!");
     } catch {
       setError("Network issue checking that YouTube link. Please retry.");
     } finally {
@@ -506,6 +511,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
 
       saveCustomCourse(data.course);
       setCreatedCourse(data.course);
+      triggerCompanionEvent("celebrate", "Course built! Let's learn");
       setImportMeta({
         importType: data.importType,
         episodeCount: data.episodeCount,

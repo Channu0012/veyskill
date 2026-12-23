@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, Clock } from "lucide-react";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { resolveCourseCreators } from "@/data/creators";
+import { triggerCompanionEvent } from "@/lib/activity";
 import type { Course } from "@/lib/types";
 
 interface CourseCardProps {
@@ -21,6 +22,7 @@ export function CourseCard({ course, progressPercent }: CourseCardProps) {
   return (
     <Link
       href={`/courses/${course.slug}`}
+      onClick={() => triggerCompanionEvent("coffee", "Great pick! Happy learning")}
       data-testid={`course-card-${course.slug}`}
       className="vey-card group relative flex flex-col h-full rounded-[22px] p-2.5 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] min-w-0"
     >

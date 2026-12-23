@@ -183,6 +183,10 @@ export function FocusGenieDock() {
     }
     const targetEnd = Date.now() + Math.max(1, timer.remainingSeconds) * 1000;
     setTimer((prev) => ({ ...prev, running: true, endAtMs: targetEnd }));
+    triggerCompanionEvent(
+      timer.mode === "focus" ? "focus" : "coffee",
+      timer.mode === "focus" ? "Focus mode on — you got this!" : "Enjoy a quick break!"
+    );
   };
 
   const handleReset = () => {

@@ -26,6 +26,7 @@ import { VeyskillSearchLensIcon } from "@/components/VeyskillIcons";
 import { SearchHighlight } from "@/components/SearchHighlight";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
+import { triggerCompanionEvent } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { CURATED_COURSES } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
@@ -312,17 +313,21 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     e.preventDefault();
     if (activeIndex >= 0 && navItems[activeIndex]) {
       const target = navItems[activeIndex];
+      triggerCompanionEvent(target.href.startsWith("/create") ? "create" : "search");
       navigateTo(target.href, target.saveTerm);
       return;
     }
     const q = searchTerm.trim();
     if (isYoutubeSearchInput(q)) {
+      triggerCompanionEvent("create", "Turning that into a course!");
       navigateTo(`/create?url=${encodeURIComponent(q)}`);
       return;
     }
     if (q) {
+      triggerCompanionEvent("search", `Searching "${q.slice(0, 18)}"`);
       navigateTo(`/explore?q=${encodeURIComponent(q)}`, q);
     } else {
+      triggerCompanionEvent("search", "Let's explore courses!");
       navigateTo("/explore");
     }
   };
@@ -430,7 +435,10 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
 
               <Link
                 href="/create"
-                onClick={() => setExploreOpen(false)}
+                onClick={() => {
+                  setExploreOpen(false);
+                  triggerCompanionEvent("create", "Build a structured course!");
+                }}
                 className={`relative py-1.5 text-sm font-medium transition-colors ${
                   pathname === "/create"
                     ? "text-[#4F46E5] font-semibold"
@@ -1029,7 +1037,10 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   <Link
                     href="/dashboard"
                     data-testid="nav-streak-badge"
-                    onClick={() => dispatchNavigationStart()}
+                    onClick={() => {
+                      dispatchNavigationStart();
+                      triggerCompanionEvent("thumbsup", "Nice streak momentum!");
+                    }}
                     title={`Open activity dashboard · ${streakState?.currentDays ?? 0}-day streak`}
                     aria-label={`${streakState?.currentDays ?? 0}-day live study streak — open dashboard`}
                     className={`btn-press h-9 px-2.5 rounded-full border inline-flex items-center gap-1 text-xs font-bold tabular-nums transition-[background-color,border-color,color] duration-150 ${

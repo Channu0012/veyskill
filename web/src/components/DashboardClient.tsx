@@ -23,6 +23,7 @@ import {
   getLocalDateKey,
   getLocalFocusMinutesByDay,
   mergeActivityLedgers,
+  triggerCompanionEvent,
 } from "@/lib/activity";
 import {
   computeCourseCompletion,
@@ -35,6 +36,7 @@ import { useStorageRevision } from "@/lib/useStorage";
 function openGenieTimer() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("veyskill:open-focus-timer"));
+    triggerCompanionEvent("focus", "Timer ready — let's lock in!");
   }
 }
 

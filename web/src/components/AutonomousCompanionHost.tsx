@@ -11,9 +11,8 @@ import {
   getCompanionAutoEnabled,
   getCompanionSnoozeUntilMs,
   getUserGenderProfile,
-  resolveOppositeCompanion,
+  resolveSameGenderCompanion,
   snoozeCompanionForMinutes,
-  type CompanionTriggerAction,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { getConsentSnapshot, subscribeConsent } from "@/lib/consent";
@@ -24,11 +23,11 @@ const CHECKIN_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes: "Hey hi!"
 const WATER_INTERVAL_MS = 5 * 60 * 1000; // Every 5 minutes: drink water reminder
 
 /**
- * Autonomous opposite-gender study companion anchored bottom-left
+ * Autonomous same-gender study companion anchored bottom-left
  * (opposite side of the compact Focus Timer pill).
- * - Never requires clicking the timer.
- * - Never pops suddenly into the middle over videos.
- * - Runs calm corner schedule: Welcome on arrival, "Hey hi!" every 2m, Water every 5m.
+ * - Male/Boy -> Boy buddy, Female/Girl -> Girl buddy.
+ * - Responds instantaneously to feature clicks across the site.
+ * - Keeps calm corner schedule: Welcome on arrival, "Hey hi!" every 2m, Water every 5m.
  */
 export function AutonomousCompanionHost() {
   const pathname = usePathname() || "/";
@@ -39,6 +38,7 @@ export function AutonomousCompanionHost() {
   const [cookieDecided, setCookieDecided] = useState(true);
   const [visible, setVisible] = useState(false);
   const [action, setAction] = useState<CompanionAction | null>(null);
+  const [reactionKey, setReactionKey] = useState(0);
   const [message, setMessage] = useState<string | undefined>(undefined);
 
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,18 +46,19 @@ export function AutonomousCompanionHost() {
   const lastWaterAtRef = useRef<number>(0);
 
   const profileGender = hydrated && rev >= 0 ? getUserGenderProfile() : null;
-  // Strictly opposite mapping: boy -> girl, girl -> boy; unspecified/unset -> hidden
-  const resolvedCompanion = resolveOppositeCompanion(profileGender);
+  // Same-gender mapping: boy -> boy, girl -> girl; unspecified/unset -> hidden
+  const resolvedCompanion = resolveSameGenderCompanion(profileGender);
   const autoEnabled = hydrated && rev >= 0 ? getCompanionAutoEnabled() : false;
 
   const showCompanion = useCallback(
-    (nextAction: CompanionTriggerAction, durationMs = 5600, customMessage?: string) => {
+    (nextAction: CompanionAction, durationMs = 5200, customMessage?: string) => {
       const gender = getUserGenderProfile();
-      const target = resolveOppositeCompanion(gender);
+      const target = resolveSameGenderCompanion(gender);
       if (target === "hidden") return;
       if (document.visibilityState === "hidden") return;
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       setAction(nextAction);
+      setReactionKey((k) => k + 1);
       setMessage(customMessage);
       setVisible(true);
       hideTimerRef.current = setTimeout(() => {
@@ -82,13 +83,21 @@ export function AutonomousCompanionHost() {
     };
   }, []);
 
-  // Listen to explicit celebrations / manual greetings
+  // Listen to explicit per-feature reactions & celebrations across the whole site
   useEffect(() => {
     const handler = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ action?: CompanionTriggerAction; message?: string }>)
+      const detail = (ev as CustomEvent<{ action?: CompanionAction; message?: string }>)
         .detail;
       if (!detail?.action) return;
-      showCompanion(detail.action, detail.action === "water" ? 6500 : 5800, detail.message);
+      const duration =
+        detail.action === "water"
+          ? 6400
+          : detail.action === "celebrate" || detail.action === "certificate"
+          ? 6200
+          : detail.action === "welcome"
+          ? 5600
+          : 4800;
+      showCompanion(detail.action, duration, detail.message);
     };
     window.addEventListener(COMPANION_EVENT_NAME, handler);
     return () => window.removeEventListener(COMPANION_EVENT_NAME, handler);
@@ -96,7 +105,7 @@ export function AutonomousCompanionHost() {
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
-  // Welcome greeting once when user opens site (signed-in or profile selected)
+  // Welcome greeting once when user opens site with profile selected
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
     if (resolvedCompanion === "hidden" || !autoEnabled) return;
@@ -110,8 +119,8 @@ export function AutonomousCompanionHost() {
         firstName && firstName.length >= 2 && !firstName.includes("@")
           ? `Hey hi, ${firstName}!`
           : "Hey hi! Welcome back";
-      showCompanion("welcome", 5800, msg);
-    }, 1100);
+      showCompanion("welcome", 5600, msg);
+    }, 900);
     return () => clearTimeout(t);
   }, [hydrated, hiddenByRoute, cookieDecided, resolvedCompanion, autoEnabled, user?.displayName, showCompanion]);
 
@@ -123,18 +132,17 @@ export function AutonomousCompanionHost() {
     const checkinId = setInterval(() => {
       if (document.visibilityState === "hidden") return;
       if (getCompanionSnoozeUntilMs() > 0) return;
-      // Skip 2m check-in if a 5m water reminder just fired within 25s
       if (Date.now() - lastWaterAtRef.current < 25_000) return;
+      const tick = Math.floor(Date.now() / CHECKIN_INTERVAL_MS);
       const lines = [
         "Hey hi! Going great",
         "Hey hi! Stay focused",
         "Nice pace, keep going!",
       ];
-      const pick = lines[Math.floor(Date.now() / CHECKIN_INTERVAL_MS) % lines.length];
       showCompanion(
-        Math.floor(Date.now() / CHECKIN_INTERVAL_MS) % 2 === 0 ? "checkin" : "focus",
+        tick % 3 === 0 ? "checkin" : tick % 3 === 1 ? "focus" : "coffee",
         5200,
-        pick
+        lines[tick % lines.length]
       );
     }, CHECKIN_INTERVAL_MS);
 
@@ -163,6 +171,7 @@ export function AutonomousCompanionHost() {
       <DollCompanionStage
         gender={resolvedCompanion}
         action={action}
+        reactionKey={reactionKey}
         message={message}
         visible={visible}
         onDismiss={() => setVisible(false)}

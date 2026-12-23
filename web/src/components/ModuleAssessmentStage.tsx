@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { getModuleAssessmentQuestions } from "@/lib/storage";
+import { triggerCompanionEvent } from "@/lib/activity";
 import type { CourseProgress, Module } from "@/lib/types";
 
 interface ModuleAssessmentStageProps {
@@ -147,6 +148,10 @@ export function ModuleAssessmentStage({
     const passed = percent >= 70;
     setResult({ correct, total, percent, passed });
     setStep("results");
+    triggerCompanionEvent(
+      passed ? "celebrate" : "heart",
+      passed ? `Passed ${percent}%! Amazing!` : `${percent}% — review & retry!`
+    );
     onGraded(percent);
   };
 
