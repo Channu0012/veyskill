@@ -494,6 +494,310 @@ h4,
   }
 }
 
+/* 3D liquid jelly squish-and-wobble physics (volume-preserving squash & stretch) */
+@keyframes jellyCardEnter {
+  0% {
+    opacity: 0;
+    transform: perspective(720px) rotateX(18deg) rotateY(-8deg) translate3d(0, 22px, 0) scale(0.76, 0.66);
+  }
+  42% {
+    opacity: 1;
+    transform: perspective(720px) rotateX(-5deg) rotateY(2deg) translate3d(0, -6px, 0) scale(1.045, 0.96);
+  }
+  68% {
+    transform: perspective(720px) rotateX(2.5deg) rotateY(-1deg) translate3d(0, 2px, 0) scale(0.985, 1.028);
+  }
+  86% {
+    transform: perspective(720px) rotateX(-1deg) rotateY(0deg) translate3d(0, -1px, 0) scale(1.008, 0.994);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(720px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes jellyCardExit {
+  0% {
+    opacity: 1;
+    transform: perspective(720px) rotateX(0deg) translate3d(0, 0, 0) scale(1, 1);
+  }
+  30% {
+    opacity: 0.95;
+    transform: perspective(720px) rotateX(-4deg) translate3d(0, -3px, 0) scale(1.03, 0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(720px) rotateX(16deg) translate3d(0, 18px, 0) scale(0.76, 0.68);
+  }
+}
+
+@keyframes jellySquish {
+  0% {
+    transform: scale(1, 1);
+  }
+  24% {
+    transform: scale(1.14, 0.84) translate3d(0, 2px, 0);
+  }
+  48% {
+    transform: scale(0.91, 1.11) translate3d(0, -3px, 0);
+  }
+  70% {
+    transform: scale(1.05, 0.95);
+  }
+  86% {
+    transform: scale(0.985, 1.02);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes jellyClockPop {
+  0% {
+    transform: perspective(500px) rotateX(0deg) scale(1, 1);
+  }
+  25% {
+    transform: perspective(500px) rotateX(14deg) scale(1.12, 0.88);
+  }
+  55% {
+    transform: perspective(500px) rotateX(-6deg) scale(0.94, 1.08);
+  }
+  80% {
+    transform: perspective(500px) rotateX(2deg) scale(1.02, 0.98);
+  }
+  100% {
+    transform: perspective(500px) rotateX(0deg) scale(1, 1);
+  }
+}
+
+@keyframes jellyTickDrop {
+  0% {
+    opacity: 0.4;
+    transform: translate3d(0, -4px, 0) scale(0.92, 1.08);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1.02, 0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes jellyRippleRing {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.72);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes jellySloshWave {
+  0% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  25% {
+    transform: translate3d(0, -6px, 0) scaleY(1.22);
+  }
+  55% {
+    transform: translate3d(0, 3px, 0) scaleY(0.88);
+  }
+  80% {
+    transform: translate3d(0, -2px, 0) scaleY(1.05);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+@keyframes jellyFloatIdle {
+  0%,
+  100% {
+    transform: perspective(600px) translate3d(0, 0, 0) rotateX(0deg);
+  }
+  50% {
+    transform: perspective(600px) translate3d(0, -2.5px, 0) rotateX(2deg);
+  }
+}
+
+@keyframes genieWaveDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes genieWaveDriftReverse {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes genieBubbleRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.6);
+  }
+  20% {
+    opacity: 0.72;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(5px, -58px, 0) scale(1.12);
+  }
+}
+
+@keyframes geniePillWave {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* 3D liquid jelly squish-and-wobble physics (volume-preserving squash & stretch) */
+@keyframes jellyCardEnter {
+  0% {
+    opacity: 0;
+    transform: perspective(720px) rotateX(18deg) rotateY(-8deg) translate3d(0, 22px, 0) scale(0.76, 0.66);
+  }
+  42% {
+    opacity: 1;
+    transform: perspective(720px) rotateX(-5deg) rotateY(2deg) translate3d(0, -6px, 0) scale(1.045, 0.96);
+  }
+  68% {
+    transform: perspective(720px) rotateX(2.5deg) rotateY(-1deg) translate3d(0, 2px, 0) scale(0.985, 1.028);
+  }
+  86% {
+    transform: perspective(720px) rotateX(-1deg) rotateY(0deg) translate3d(0, -1px, 0) scale(1.008, 0.994);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(720px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes jellyCardExit {
+  0% {
+    opacity: 1;
+    transform: perspective(720px) rotateX(0deg) translate3d(0, 0, 0) scale(1, 1);
+  }
+  30% {
+    opacity: 0.95;
+    transform: perspective(720px) rotateX(-4deg) translate3d(0, -3px, 0) scale(1.03, 0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(720px) rotateX(16deg) translate3d(0, 18px, 0) scale(0.76, 0.68);
+  }
+}
+
+@keyframes jellySquish {
+  0% {
+    transform: scale(1, 1);
+  }
+  24% {
+    transform: scale(1.14, 0.84) translate3d(0, 2px, 0);
+  }
+  48% {
+    transform: scale(0.91, 1.11) translate3d(0, -3px, 0);
+  }
+  70% {
+    transform: scale(1.05, 0.95);
+  }
+  86% {
+    transform: scale(0.985, 1.02);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes jellyClockPop {
+  0% {
+    transform: perspective(500px) rotateX(0deg) scale(1, 1);
+  }
+  25% {
+    transform: perspective(500px) rotateX(14deg) scale(1.12, 0.88);
+  }
+  55% {
+    transform: perspective(500px) rotateX(-6deg) scale(0.94, 1.08);
+  }
+  80% {
+    transform: perspective(500px) rotateX(2deg) scale(1.02, 0.98);
+  }
+  100% {
+    transform: perspective(500px) rotateX(0deg) scale(1, 1);
+  }
+}
+
+@keyframes jellyTickDrop {
+  0% {
+    opacity: 0.4;
+    transform: translate3d(0, -4px, 0) scale(0.92, 1.08);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1.02, 0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes jellyRippleRing {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.72);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes jellySloshWave {
+  0% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  25% {
+    transform: translate3d(0, -6px, 0) scaleY(1.22);
+  }
+  55% {
+    transform: translate3d(0, 3px, 0) scaleY(0.88);
+  }
+  80% {
+    transform: translate3d(0, -2px, 0) scaleY(1.05);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+@keyframes jellyFloatIdle {
+  0%,
+  100% {
+    transform: perspective(600px) translate3d(0, 0, 0) rotateX(0deg);
+  }
+  50% {
+    transform: perspective(600px) translate3d(0, -2.5px, 0) rotateX(2deg);
+  }
+}
+
 @keyframes companionFloat {
   0%,
   100% {
@@ -599,6 +903,205 @@ h4,
 .animate-genie-pill-wave-fast {
   animation: geniePillWave 3.8s linear infinite;
   will-change: transform;
+}
+
+.animate-jelly-card-in {
+  transform-origin: bottom right;
+  animation: jellyCardEnter 520ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-jelly-card-out {
+  transform-origin: bottom right;
+  animation: jellyCardExit 220ms var(--ease-out) both;
+  will-change: transform, opacity;
+}
+
+.animate-jelly-squish {
+  animation: jellySquish 460ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-jelly-clock-pop {
+  animation: jellyClockPop 420ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-jelly-tick {
+  display: inline-block;
+  animation: jellyTickDrop 220ms var(--ease-out) both;
+}
+
+.animate-jelly-ripple {
+  animation: jellyRippleRing 580ms var(--ease-out) forwards;
+}
+
+.animate-jelly-slosh {
+  transform-origin: bottom center;
+  animation: jellySloshWave 560ms var(--ease-out) both;
+}
+
+.animate-jelly-float {
+  animation: jellyFloatIdle 4.2s ease-in-out infinite;
+}
+
+.jelly-glass-pill {
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 7px rgba(14, 165, 233, 0.22),
+    0 12px 26px -10px rgba(14, 116, 144, 0.34),
+    0 4px 10px -4px rgba(11, 18, 32, 0.14);
+}
+
+.jelly-glass-pill-dark {
+  box-shadow:
+    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.34),
+    inset 0 -3px 8px rgba(56, 189, 248, 0.42),
+    0 14px 30px -10px rgba(14, 165, 233, 0.56),
+    0 4px 12px -4px rgba(8, 21, 38, 0.4);
+}
+
+.jelly-glass-card {
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.92),
+    inset 0 -3px 10px rgba(14, 165, 233, 0.14),
+    0 30px 64px -20px rgba(14, 116, 144, 0.36),
+    0 10px 24px -12px rgba(11, 18, 32, 0.18);
+}
+
+.jelly-btn {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1.45, 0.36, 1),
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
+}
+
+.jelly-btn:active:not(:disabled) {
+  transform: scale(0.92, 1.04);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jelly-btn:hover:not(:disabled) {
+    transform: translateY(-1px) scale(1.03, 0.98);
+  }
+}
+
+.animate-genie-wave-front {
+  animation: genieWaveDrift 8.5s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-wave-front-fast {
+  animation: genieWaveDrift 4.8s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-wave-back {
+  animation: genieWaveDriftReverse 12.5s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-wave-back-fast {
+  animation: genieWaveDriftReverse 7.2s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-bubble {
+  animation: genieBubbleRise 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-genie-pill-wave {
+  animation: geniePillWave 6.8s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-pill-wave-fast {
+  animation: geniePillWave 3.8s linear infinite;
+  will-change: transform;
+}
+
+.animate-jelly-card-in {
+  transform-origin: bottom right;
+  animation: jellyCardEnter 520ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-jelly-card-out {
+  transform-origin: bottom right;
+  animation: jellyCardExit 220ms var(--ease-out) both;
+  will-change: transform, opacity;
+}
+
+.animate-jelly-squish {
+  animation: jellySquish 460ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-jelly-clock-pop {
+  animation: jellyClockPop 420ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-jelly-tick {
+  display: inline-block;
+  animation: jellyTickDrop 220ms var(--ease-out) both;
+}
+
+.animate-jelly-ripple {
+  animation: jellyRippleRing 580ms var(--ease-out) forwards;
+}
+
+.animate-jelly-slosh {
+  transform-origin: bottom center;
+  animation: jellySloshWave 560ms var(--ease-out) both;
+}
+
+.animate-jelly-float {
+  animation: jellyFloatIdle 4.2s ease-in-out infinite;
+}
+
+.jelly-glass-pill {
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 7px rgba(14, 165, 233, 0.22),
+    0 12px 26px -10px rgba(14, 116, 144, 0.34),
+    0 4px 10px -4px rgba(11, 18, 32, 0.14);
+}
+
+.jelly-glass-pill-dark {
+  box-shadow:
+    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.34),
+    inset 0 -3px 8px rgba(56, 189, 248, 0.42),
+    0 14px 30px -10px rgba(14, 165, 233, 0.56),
+    0 4px 12px -4px rgba(8, 21, 38, 0.4);
+}
+
+.jelly-glass-card {
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.92),
+    inset 0 -3px 10px rgba(14, 165, 233, 0.14),
+    0 30px 64px -20px rgba(14, 116, 144, 0.36),
+    0 10px 24px -12px rgba(11, 18, 32, 0.18);
+}
+
+.jelly-btn {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1.45, 0.36, 1),
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
+}
+
+.jelly-btn:active:not(:disabled) {
+  transform: scale(0.92, 1.04);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jelly-btn:hover:not(:disabled) {
+    transform: translateY(-1px) scale(1.03, 0.98);
+  }
 }
 
 .animate-companion-float {

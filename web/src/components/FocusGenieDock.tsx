@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   Droplets,
@@ -35,11 +35,11 @@ const PRESETS = [
 ];
 
 const GENIE_BUBBLES = [
-  { left: "16%", size: 5, delay: "0s", dur: "3.4s" },
-  { left: "32%", size: 3.5, delay: "1.1s", dur: "4.1s" },
-  { left: "54%", size: 6, delay: "0.5s", dur: "3.7s" },
-  { left: "71%", size: 4, delay: "1.8s", dur: "4.3s" },
-  { left: "84%", size: 3, delay: "0.9s", dur: "3.2s" },
+  { left: "14%", size: 5.5, delay: "0s", dur: "3.2s" },
+  { left: "31%", size: 4, delay: "1.1s", dur: "4.0s" },
+  { left: "52%", size: 6.5, delay: "0.4s", dur: "3.6s" },
+  { left: "70%", size: 4, delay: "1.7s", dur: "4.2s" },
+  { left: "86%", size: 3.5, delay: "0.8s", dur: "3.1s" },
 ];
 
 function splitClock(totalSeconds: number): { mm: string; ss: string } {
@@ -78,16 +78,24 @@ function playSoftBellChime(): void {
 }
 
 /**
- * Animated Genie Water Focus Timer dock (bottom-right).
- * Completely decoupled from the Study Buddy companion on the bottom-left.
- * Features a dual-layer gliding liquid water wave vessel & rising shimmer bubbles
- * inside both the sleek bottom-right pill and the expanded Genie card.
+ * Compact 3D Jelly Liquid-Glass Genie Water Focus Timer (bottom-right).
+ * - Decoupled cleanly from the bottom-left 3D study buddy.
+ * - Clicking the glossy pill performs a 3D jelly squish & pops a compact domed water droplet card.
+ * - Clicking the 3D clock face directly sloshes the genie water with a jelly pop & starts/pauses.
  */
 export function FocusGenieDock() {
   const pathname = usePathname() || "/";
   const [hydrated, setHydrated] = useState(false);
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [cookieBannerVisible, setCookieBannerVisible] = useState(false);
+
+  // Tactile 3D jelly pulse triggers
+  const [pillSquishKey, setPillSquishKey] = useState(0);
+  const [clockPopKey, setClockPopKey] = useState(0);
+  const [sloshKey, setSloshKey] = useState(0);
+  const [rippleKey, setRippleKey] = useState(0);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [timer, setTimer] = useState<PersistedTimerState>(() => getDefaultTimerState());
   const [themeId, setThemeId] = useState<TimerThemeId>("porcelain-studio");
@@ -121,11 +129,18 @@ export function FocusGenieDock() {
     const unsubConsent = subscribeConsent(() => {
       setCookieBannerVisible(!getConsentSnapshot().decided);
     });
-    const onOpenEvent = () => setOpen(true);
+    const onOpenEvent = () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      setClosing(false);
+      setOpen(true);
+      setPillSquishKey((k) => k + 1);
+      setSloshKey((k) => k + 1);
+    };
     window.addEventListener("veyskill:open-focus-timer", onOpenEvent);
 
     return () => {
       clearTimeout(t);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       unsubConsent();
       window.removeEventListener("veyskill:open-focus-timer", onOpenEvent);
     };
@@ -143,6 +158,8 @@ export function FocusGenieDock() {
       const left = Math.max(0, Math.ceil((timer.endAtMs! - Date.now()) / 1000));
       if (left <= 0) {
         if (timer.chimeEnabled) playSoftBellChime();
+        setSloshKey((k) => k + 1);
+        setClockPopKey((k) => k + 1);
         if (timer.mode === "focus") {
           recordCompletedFocusMinutes(timer.focusMinutes);
           triggerCompanionEvent("celebrate", "Focus block complete!");
@@ -185,25 +202,55 @@ export function FocusGenieDock() {
   const progressRatio =
     totalForMode > 0 ? Math.min(1, Math.max(0, 1 - timer.remainingSeconds / totalForMode)) : 0;
   const progressPct = Math.round(progressRatio * 100);
-  // Keep calm visible genie water floor at idle so the animated waves look alive immediately
-  const vesselFillPct = Math.min(96, 32 + progressRatio * 64);
-  const pillFillPct = Math.min(100, 38 + progressRatio * 62);
+  const vesselFillPct = Math.min(96, 36 + progressRatio * 60);
+  const pillFillPct = Math.min(100, 42 + progressRatio * 58);
 
-  const ringRadius = 9;
+  const ringRadius = 8.5;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc * (1 - progressRatio);
   const isLight = activeTheme.isLight;
   const isBreak = timer.mode === "break";
   const clock = splitClock(timer.remainingSeconds);
 
-  const waterFrontColor = isBreak ? "rgba(20, 184, 166, 0.56)" : "rgba(14, 165, 233, 0.54)";
-  const waterBackColor = isBreak ? "rgba(45, 212, 191, 0.34)" : "rgba(56, 189, 248, 0.34)";
-  const waterCrestStroke = isBreak ? "rgba(204, 251, 241, 0.9)" : "rgba(224, 242, 254, 0.92)";
+  const waterFrontColor = isBreak ? "rgba(20, 184, 166, 0.58)" : "rgba(14, 165, 233, 0.56)";
+  const waterBackColor = isBreak ? "rgba(45, 212, 191, 0.36)" : "rgba(56, 189, 248, 0.36)";
+  const waterCrestStroke = isBreak ? "rgba(204, 251, 241, 0.94)" : "rgba(224, 242, 254, 0.95)";
   const waterBodyGrad = isBreak
-    ? "bg-linear-to-b from-teal-400/50 via-teal-500/55 to-cyan-700/68"
-    : "bg-linear-to-b from-sky-400/48 via-cyan-500/55 to-blue-700/68";
+    ? "bg-linear-to-b from-teal-400/52 via-teal-500/58 to-cyan-700/72"
+    : "bg-linear-to-b from-sky-400/50 via-cyan-500/58 to-blue-700/72";
+
+  const triggerTogglePanel = () => {
+    setPillSquishKey((k) => k + 1);
+    setRippleKey((k) => k + 1);
+    if (open && !closing) {
+      setClosing(true);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        setOpen(false);
+        setClosing(false);
+      }, 210);
+      return;
+    }
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    setClosing(false);
+    setOpen(true);
+    setSloshKey((k) => k + 1);
+  };
+
+  const handleClosePanel = () => {
+    setPillSquishKey((k) => k + 1);
+    setClosing(true);
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      setOpen(false);
+      setClosing(false);
+    }, 210);
+  };
 
   const handleStartPause = () => {
+    setClockPopKey((k) => k + 1);
+    setSloshKey((k) => k + 1);
+    setRippleKey((k) => k + 1);
     if (timer.running) {
       setTimer((prev) => ({ ...prev, running: false, endAtMs: null }));
       return;
@@ -217,6 +264,8 @@ export function FocusGenieDock() {
   };
 
   const handleReset = () => {
+    setClockPopKey((k) => k + 1);
+    setSloshKey((k) => k + 1);
     setTimer((prev) => ({
       ...prev,
       running: false,
@@ -227,6 +276,8 @@ export function FocusGenieDock() {
   };
 
   const handleSwitchMode = () => {
+    setClockPopKey((k) => k + 1);
+    setSloshKey((k) => k + 1);
     setTimer((prev) => {
       const nextMode = prev.mode === "focus" ? "break" : "focus";
       return {
@@ -240,6 +291,8 @@ export function FocusGenieDock() {
   };
 
   const handleSelectPreset = (focus: number, breakM: number) => {
+    setClockPopKey((k) => k + 1);
+    setSloshKey((k) => k + 1);
     setTimer((prev) => ({
       ...prev,
       mode: "focus",
@@ -263,6 +316,7 @@ export function FocusGenieDock() {
   const handleSelectTheme = (id: TimerThemeId) => {
     setThemeId(id);
     setTimerThemeId(id);
+    setSloshKey((k) => k + 1);
   };
 
   return (
@@ -271,14 +325,16 @@ export function FocusGenieDock() {
       className="no-print fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)]"
       aria-label="Study focus timer dock"
     >
-      {/* Sleek Animated Genie Water Card */}
+      {/* Compact 3D Jelly Liquid-Glass Genie Water Card */}
       {open && (
         <div
           data-testid="focus-genie-panel"
-          className="animate-timer-panel-in w-74 sm:w-78 max-w-[calc(100vw-2rem)] rounded-[26px] overflow-hidden border border-sky-200/70 shadow-[0_28px_64px_-20px_rgba(14,116,144,0.34),0_6px_18px_-8px_rgba(11,18,32,0.18)] bg-white"
+          className={`${
+            closing ? "animate-jelly-card-out" : "animate-jelly-card-in"
+          } w-66 sm:w-70 max-w-[calc(100vw-2rem)] rounded-[28px] overflow-hidden border border-white/90 jelly-glass-card bg-white/95 backdrop-blur-xl`}
         >
-          {/* Magical Scenic Genie Water Vessel */}
-          <div className="relative h-33 w-full overflow-hidden">
+          {/* 3D Domed Genie Water Vessel */}
+          <div className="relative h-32 w-full overflow-hidden rounded-b-3xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               key={activeTheme.id}
@@ -292,17 +348,20 @@ export function FocusGenieDock() {
               aria-hidden="true"
               className={`absolute inset-0 ${
                 isLight
-                  ? "bg-linear-to-b from-white/25 via-sky-50/15 to-cyan-950/35"
-                  : "bg-linear-to-b from-slate-950/30 via-slate-950/18 to-slate-950/55"
+                  ? "bg-linear-to-b from-white/25 via-sky-50/15 to-cyan-950/38"
+                  : "bg-linear-to-b from-slate-950/28 via-slate-950/16 to-slate-950/55"
               }`}
             />
 
-            {/* Animated Rising Genie Water Overlay */}
+            {/* Sloshing 3D Liquid Genie Water Layer */}
             <div
+              key={`slosh-${sloshKey}`}
               aria-hidden="true"
               data-testid="genie-water-vessel"
               style={{ height: `${vesselFillPct}%` }}
-              className="pointer-events-none absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-(--ease-out)"
+              className={`pointer-events-none absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-(--ease-out) ${
+                sloshKey > 0 ? "animate-jelly-slosh" : ""
+              }`}
             >
               {/* Back Gliding Wave */}
               <svg
@@ -334,50 +393,45 @@ export function FocusGenieDock() {
                   d="M0,14 C60,26 120,2 180,14 C240,26 300,2 360,14 C420,26 480,2 540,14 C570,20 588,16 600,14"
                   fill="none"
                   stroke={waterCrestStroke}
-                  strokeWidth="1.6"
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                 />
               </svg>
 
-              {/* Translucent Genie Liquid Body */}
+              {/* Translucent Genie Liquid Body + Rising Bubbles */}
               <div className={`absolute inset-0 top-1 ${waterBodyGrad} backdrop-blur-[1.5px] overflow-hidden`}>
-                {/* Soft Glassy Shimmer Reflection */}
                 {timer.running && (
-                  <div className="absolute inset-y-0 w-24 bg-linear-to-r from-transparent via-white/22 to-transparent animate-timer-shimmer" />
+                  <div className="absolute inset-y-0 w-24 bg-linear-to-r from-transparent via-white/28 to-transparent animate-timer-shimmer" />
                 )}
-
-                {/* Tiny Rising Genie Bubbles */}
                 {GENIE_BUBBLES.map((b) => (
                   <span
                     key={b.left}
-                    className="absolute bottom-0 rounded-full bg-white/55 border border-white/75 animate-genie-bubble"
+                    className="absolute bottom-0 rounded-full bg-white/60 border border-white/80 animate-genie-bubble"
                     style={{
                       left: b.left,
                       width: `${b.size}px`,
                       height: `${b.size}px`,
                       animationDelay: b.delay,
-                      animationDuration: timer.running ? b.dur : "6.5s",
-                      opacity: timer.running ? 0.78 : 0.35,
+                      animationDuration: timer.running ? b.dur : "6.2s",
+                      opacity: timer.running ? 0.82 : 0.38,
                     }}
                   />
                 ))}
               </div>
             </div>
 
-            {/* Ambient Focus Glow */}
-            {timer.running && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-10 bottom-2 h-14 rounded-full blur-2xl animate-timer-clock-glow bg-cyan-300/40"
-              />
-            )}
+            {/* 3D Glass Dome Specular Highlight Sheen */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/38 via-white/10 to-transparent"
+            />
 
             {/* Top Controls Over Vessel */}
             <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between z-10">
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold backdrop-blur-md border ${
                   isLight
-                    ? "bg-white/85 border-white/90 text-[#0B1220]"
+                    ? "bg-white/85 border-white/95 text-[#0B1220]"
                     : "bg-slate-950/45 border-white/25 text-white"
                 }`}
               >
@@ -409,9 +463,9 @@ export function FocusGenieDock() {
                     setTimer((prev) => ({ ...prev, chimeEnabled: !prev.chimeEnabled }))
                   }
                   aria-label={timer.chimeEnabled ? "Mute chime" : "Enable chime"}
-                  className={`btn-press h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
+                  className={`jelly-btn h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
                     isLight
-                      ? "bg-white/82 text-slate-700 hover:bg-white"
+                      ? "bg-white/85 text-slate-700 hover:bg-white"
                       : "bg-slate-950/45 text-white hover:bg-slate-900/75"
                   }`}
                 >
@@ -423,11 +477,11 @@ export function FocusGenieDock() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={handleClosePanel}
                   aria-label="Minimize timer"
-                  className={`btn-press h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
+                  className={`jelly-btn h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
                     isLight
-                      ? "bg-white/82 text-slate-700 hover:bg-white"
+                      ? "bg-white/85 text-slate-700 hover:bg-white"
                       : "bg-slate-950/45 text-white hover:bg-slate-900/75"
                   }`}
                 >
@@ -436,30 +490,49 @@ export function FocusGenieDock() {
               </div>
             </div>
 
-            {/* Crisp High-Contrast Clock Digits Floating Above Genie Water */}
-            <div className="absolute inset-x-0 bottom-5 text-center z-10 pointer-events-none">
-              <div className="font-display font-extrabold text-[2.5rem] leading-none tracking-[-0.04em] tabular-nums inline-flex items-baseline justify-center text-white drop-shadow-[0_2px_12px_rgba(7,35,61,0.62)]">
-                <span>{clock.mm}</span>
+            {/* Interactive Clickable 3D Jelly Clock Face */}
+            <div className="absolute inset-x-0 bottom-3.5 flex justify-center z-10">
+              <button
+                type="button"
+                onClick={handleStartPause}
+                data-testid="jelly-clock-face"
+                aria-label={timer.running ? "Pause focus timer" : "Start focus timer"}
+                title={timer.running ? "Click clock to pause" : "Click clock to start"}
+                className="jelly-btn relative px-4 py-1.5 rounded-2xl bg-white/16 hover:bg-white/24 backdrop-blur-sm border border-white/35 shadow-[inset_0_1px_2px_rgba(255,255,255,0.6),0_8px_18px_-8px_rgba(7,35,61,0.45)] cursor-pointer"
+              >
+                {rippleKey > 0 && (
+                  <span
+                    key={`clk-rip-${rippleKey}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-white/75 animate-jelly-ripple"
+                  />
+                )}
                 <span
-                  className={`mx-0.5 transition-opacity duration-300 ${
-                    timer.running ? "animate-pulse" : "opacity-85"
+                  key={`clk-pop-${clockPopKey}`}
+                  className={`font-display font-extrabold text-[2.25rem] leading-none tracking-[-0.04em] tabular-nums inline-flex items-baseline justify-center text-white drop-shadow-[0_2px_10px_rgba(7,35,61,0.62)] ${
+                    clockPopKey > 0 ? "animate-jelly-clock-pop" : ""
                   }`}
                 >
-                  :
+                  <span>{clock.mm}</span>
+                  <span className={`mx-0.5 ${timer.running ? "animate-pulse" : "opacity-85"}`}>
+                    :
+                  </span>
+                  <span key={clock.ss} className={timer.running ? "animate-jelly-tick" : ""}>
+                    {clock.ss}
+                  </span>
                 </span>
-                <span>{clock.ss}</span>
-              </div>
+              </button>
             </div>
           </div>
 
-          {/* Tight Tactile Controls */}
-          <div className="p-3 space-y-2.5 bg-white">
+          {/* Compact 3D Jelly Controls */}
+          <div className="p-2.5 space-y-2">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleReset}
                 aria-label="Reset timer"
-                className="btn-press h-8 w-8 rounded-full border border-slate-200 bg-[#F8FAFC] hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
+                className="jelly-btn h-8 w-8 rounded-full border border-slate-200/90 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_2px_rgba(255,255,255,0.9)]"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -468,12 +541,12 @@ export function FocusGenieDock() {
                 type="button"
                 onClick={handleStartPause}
                 data-testid="timer-start-pause"
-                className={`btn-press flex-1 h-8 rounded-full text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm ${
+                className={`jelly-btn flex-1 h-8 rounded-full text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-[inset_0_1.5px_2px_rgba(255,255,255,0.38),0_8px_16px_-8px_rgba(14,165,233,0.58)] ${
                   timer.running
-                    ? "bg-[#0B1220] hover:bg-slate-800"
+                    ? "bg-linear-to-b from-slate-800 to-[#0B1220]"
                     : isBreak
-                    ? "bg-linear-to-b from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700"
-                    : "bg-linear-to-b from-sky-500 to-cyan-600 hover:from-sky-600 hover:to-cyan-700"
+                    ? "bg-linear-to-b from-teal-400 to-teal-600"
+                    : "bg-linear-to-b from-sky-400 to-cyan-600"
                 }`}
               >
                 {timer.running ? (
@@ -493,14 +566,14 @@ export function FocusGenieDock() {
                 type="button"
                 onClick={handleSwitchMode}
                 aria-label="Switch focus or break"
-                className="btn-press h-8 w-8 rounded-full border border-slate-200 bg-[#F8FAFC] hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
+                className="jelly-btn h-8 w-8 rounded-full border border-slate-200/90 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_2px_rgba(255,255,255,0.9)]"
               >
                 <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
 
             {/* Presets + inline custom minutes */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {PRESETS.map((p) => {
                 const active =
                   timer.focusMinutes === p.focus && timer.breakMinutes === p.breakM;
@@ -509,10 +582,10 @@ export function FocusGenieDock() {
                     key={p.label}
                     type="button"
                     onClick={() => handleSelectPreset(p.focus, p.breakM)}
-                    className={`btn-press flex-1 h-7 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                    className={`jelly-btn flex-1 h-7 rounded-xl border text-[11px] font-semibold cursor-pointer ${
                       active
-                        ? "bg-[#0B1220] border-[#0B1220] text-white"
-                        : "bg-[#F8FAFC] border-slate-200 text-slate-600 hover:border-sky-300"
+                        ? "bg-[#0B1220] border-[#0B1220] text-white shadow-sm"
+                        : "bg-slate-50 border-slate-200/80 text-slate-600 hover:border-sky-300"
                     }`}
                   >
                     {p.label}
@@ -527,12 +600,12 @@ export function FocusGenieDock() {
                 onChange={(e) => handleCustomFocusChange(e.target.value)}
                 aria-label="Custom focus minutes"
                 title="Custom minutes"
-                className="w-11 h-7 px-1 rounded-lg border border-slate-200 bg-white text-center text-[11px] font-mono-code text-[#0B1220] focus:outline-none focus:border-sky-500"
+                className="w-10 h-7 px-1 rounded-xl border border-slate-200/90 bg-white text-center text-[11px] font-mono-code text-[#0B1220] focus:outline-none focus:border-sky-500"
               />
             </div>
 
             {/* 4 Studio Background Swatches */}
-            <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+            <div className="grid grid-cols-4 gap-1.5">
               {TIMER_THEMES.map((t) => {
                 const active = t.id === themeId;
                 return (
@@ -543,10 +616,10 @@ export function FocusGenieDock() {
                     data-testid={`timer-theme-${t.id}`}
                     aria-label={`Use ${t.label} background`}
                     title={t.label}
-                    className={`relative h-8 rounded-lg overflow-hidden border-2 cursor-pointer transition-transform duration-150 ease-(--ease-out) hover:scale-[1.03] active:scale-95 ${
+                    className={`jelly-btn relative h-7 rounded-xl overflow-hidden border-2 cursor-pointer ${
                       active
                         ? "border-sky-500 ring-2 ring-sky-200"
-                        : "border-transparent hover:border-slate-300"
+                        : "border-white/80 hover:border-slate-300 shadow-xs"
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -563,20 +636,29 @@ export function FocusGenieDock() {
         </div>
       )}
 
-      {/* Sleek Animated Genie Water Timer Pill */}
+      {/* Glossy 3D Jelly Water Clock Pill */}
       <button
+        key={`pill-${pillSquishKey}`}
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={triggerTogglePanel}
         data-testid="focus-genie-pill"
         data-timer-running={timer.running ? "true" : "false"}
-        aria-expanded={open}
+        aria-expanded={open && !closing}
         aria-label={open ? "Close focus timer" : "Open focus timer"}
-        className={`btn-press relative overflow-hidden h-10 pl-2.5 pr-3.5 rounded-full border inline-flex items-center gap-1.5 text-xs font-bold tabular-nums cursor-pointer backdrop-blur-xl transition-colors ${
+        className={`relative overflow-hidden h-9.5 pl-2 pr-3 rounded-full border inline-flex items-center gap-1.5 text-xs font-bold tabular-nums cursor-pointer backdrop-blur-xl transition-colors ${
+          pillSquishKey > 0 ? "animate-jelly-squish" : timer.running ? "animate-jelly-float" : ""
+        } ${
           timer.running
-            ? "bg-[#081526] border-sky-400/50 text-white shadow-[0_12px_28px_-10px_rgba(14,165,233,0.55)]"
-            : "bg-white/95 border-sky-200/85 text-[#0B1220] shadow-[0_10px_24px_-10px_rgba(14,116,144,0.22)] hover:border-sky-400"
+            ? "bg-[#081526] border-sky-300/55 text-white jelly-glass-pill-dark"
+            : "bg-white/90 border-white text-[#0B1220] jelly-glass-pill hover:border-sky-300/90"
         }`}
       >
+        {/* 3D Top Gloss Dome Highlight */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-1 top-0.5 h-3.5 rounded-full bg-linear-to-b from-white/55 to-transparent z-10"
+        />
+
         {/* Rising Liquid Genie Water Wave Layer Inside Pill */}
         <span
           aria-hidden="true"
@@ -596,11 +678,11 @@ export function FocusGenieDock() {
               fill={
                 timer.running
                   ? isBreak
-                    ? "rgba(45,212,191,0.55)"
-                    : "rgba(56,189,248,0.58)"
+                    ? "rgba(45,212,191,0.6)"
+                    : "rgba(56,189,248,0.62)"
                   : isBreak
-                  ? "rgba(45,212,191,0.24)"
-                  : "rgba(56,189,248,0.26)"
+                  ? "rgba(45,212,191,0.28)"
+                  : "rgba(56,189,248,0.3)"
               }
             />
           </svg>
@@ -608,17 +690,17 @@ export function FocusGenieDock() {
             className={`block w-full h-full ${
               timer.running
                 ? isBreak
-                  ? "bg-linear-to-b from-teal-400/50 to-cyan-600/65"
-                  : "bg-linear-to-b from-sky-400/50 to-blue-600/65"
+                  ? "bg-linear-to-b from-teal-400/54 to-cyan-600/70"
+                  : "bg-linear-to-b from-sky-400/54 to-blue-600/70"
                 : isBreak
-                ? "bg-linear-to-b from-teal-300/22 to-teal-400/34"
-                : "bg-linear-to-b from-sky-300/22 to-cyan-400/34"
+                ? "bg-linear-to-b from-teal-300/24 to-teal-400/38"
+                : "bg-linear-to-b from-sky-300/24 to-cyan-400/38"
             }`}
           />
         </span>
 
-        {/* Ring + Icon */}
-        <span className="relative z-10 w-5.5 h-5.5 inline-flex items-center justify-center shrink-0">
+        {/* 3D Animated Clock Icon Ring */}
+        <span className="relative z-20 w-5.5 h-5.5 inline-flex items-center justify-center shrink-0">
           {timer.running && (
             <span
               aria-hidden="true"
@@ -633,8 +715,8 @@ export function FocusGenieDock() {
               cy="12"
               r={ringRadius}
               fill="none"
-              stroke={timer.running ? "rgba(255,255,255,0.24)" : "rgba(14,165,233,0.18)"}
-              strokeWidth="2.2"
+              stroke={timer.running ? "rgba(255,255,255,0.26)" : "rgba(14,165,233,0.2)"}
+              strokeWidth="2.3"
             />
             <circle
               cx="12"
@@ -642,7 +724,7 @@ export function FocusGenieDock() {
               r={ringRadius}
               fill="none"
               stroke={isBreak ? "#14B8A6" : "#0EA5E9"}
-              strokeWidth="2.2"
+              strokeWidth="2.3"
               strokeLinecap="round"
               strokeDasharray={ringCirc}
               strokeDashoffset={ringOffset}
@@ -663,15 +745,17 @@ export function FocusGenieDock() {
           />
         </span>
 
-        {/* Crisp Clock Readout */}
-        <span className="relative z-10 font-mono-code inline-flex items-baseline">
+        {/* Crisp Animated Clock Readout */}
+        <span className="relative z-20 font-mono-code inline-flex items-baseline">
           <span>{clock.mm}</span>
           <span className={timer.running ? "animate-pulse" : ""}>:</span>
-          <span>{clock.ss}</span>
+          <span key={clock.ss} className={timer.running ? "animate-jelly-tick" : ""}>
+            {clock.ss}
+          </span>
         </span>
         {timer.running && (
           <span
-            className={`relative z-10 w-1.5 h-1.5 rounded-full animate-pulse ${
+            className={`relative z-20 w-1.5 h-1.5 rounded-full animate-pulse ${
               isBreak ? "bg-teal-300" : "bg-sky-300"
             }`}
             aria-hidden="true"
