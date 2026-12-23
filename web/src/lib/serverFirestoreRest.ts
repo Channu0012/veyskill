@@ -84,7 +84,8 @@ function docUrl(docPath: string): string {
 }
 
 async function getFsDocStatus<T>(
-  docPath: string
+  docPath: string,
+  options?: { revalidateSeconds?: number }
 ): Promise<
   | { ok: true; data: T; notFound: false; status: 200 }
   | { ok: false; data: null; notFound: boolean; status: number }
@@ -95,9 +96,13 @@ async function getFsDocStatus<T>(
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3800);
+    const cacheInit: RequestInit =
+      typeof options?.revalidateSeconds === "number" && options.revalidateSeconds > 0
+        ? { next: { revalidate: options.revalidateSeconds } }
+        : { cache: "no-store" };
     const res = await fetch(docUrl(docPath), {
       signal: controller.signal,
-      cache: "no-store",
+      ...cacheInit,
     });
     clearTimeout(timer);
     if (res.status === 404) {
@@ -120,8 +125,11 @@ async function getFsDocStatus<T>(
   }
 }
 
-async function getFsDoc<T>(docPath: string): Promise<T | null> {
-  const result = await getFsDocStatus<T>(docPath);
+async function getFsDoc<T>(
+  docPath: string,
+  options?: { revalidateSeconds?: number }
+): Promise<T | null> {
+  const result = await getFsDocStatus<T>(docPath, options);
   return result.ok ? result.data : null;
 }
 
@@ -216,7 +224,12 @@ async function setFsDocStatus(
 
 async function listFsCollection<T>(
   colPath: string,
-  options?: { maskFields?: string[]; pageSize?: number; timeoutMs?: number }
+  options?: {
+    maskFields?: string[];
+    pageSize?: number;
+    timeoutMs?: number;
+    revalidateSeconds?: number;
+  }
 ): Promise<T[]> {
   if (!PROJECT_ID) return [];
   try {
@@ -236,9 +249,13 @@ async function listFsCollection<T>(
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 2800);
+    const cacheInit: RequestInit =
+      typeof options?.revalidateSeconds === "number" && options.revalidateSeconds > 0
+        ? { next: { revalidate: options.revalidateSeconds } }
+        : { cache: "no-store" };
     const res = await fetch(url, {
       signal: controller.signal,
-      cache: "no-store",
+      ...cacheInit,
     });
     clearTimeout(timer);
     if (!res.ok) return [];
@@ -301,6 +318,16 @@ export async function getCloudCourse(slug: string): Promise<Course | null> {
   return doc;
 }
 
+export async function getCloudCourseCached(slug: string): Promise<Course | null> {
+  const doc = await getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`, {
+    revalidateSeconds: 120,
+  });
+  if (!doc || doc.status === "deleted" || doc.eduGate?.verdict === "blocked") {
+    return null;
+  }
+  return doc;
+}
+
 export async function getCloudCourseRaw(slug: string): Promise<Course | null> {
   return getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`);
 }
@@ -318,10 +345,11 @@ export async function softDeleteCloudCourse(
   });
 }
 
-export async function listCloudCourses(): Promise<Course[]> {
+export async function listCloudCourses(options?: { fresh?: boolean }): Promise<Course[]> {
   const rows = await listFsCollection<Partial<Course>>("courses", {
     pageSize: 60,
     timeoutMs: 4000,
+    revalidateSeconds: options?.fresh ? undefined : 120,
     maskFields: [
       "slug",
       "title",

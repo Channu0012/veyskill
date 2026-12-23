@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { buildBreadcrumbJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Veyskill for Teams & Organizations — Veyskill",
+  title: "Veyskill for Teams & Organizations",
   description:
-    "Assign structured YouTube learning pathways, track team mastery progress, and verify SHA-256 credentials across engineering and product cohorts.",
+    "Assign structured YouTube learning pathways, track cohort mastery progress, export compliance CSVs, and verify QR/SHA-256 credentials across teams.",
+  alternates: { canonical: "/business" },
 };
 
 export default function BusinessLayout({
@@ -11,5 +14,15 @@ export default function BusinessLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return children;
+  return (
+    <>
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Veyskill for Teams", path: "/business" },
+        ])}
+      />
+      {children}
+    </>
+  );
 }

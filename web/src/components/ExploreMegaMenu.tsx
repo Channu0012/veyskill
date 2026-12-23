@@ -20,12 +20,13 @@ const ROLE_LINKS = [
 ];
 
 const CATEGORY_LINKS = [
-  { label: "Artificial Intelligence", href: "/explore?category=ai-ml" },
-  { label: "Computer Science", href: "/explore?category=computer-science" },
-  { label: "Software Engineering", href: "/explore?category=software-dev" },
-  { label: "Cloud & DevOps", href: "/explore?category=devops-cloud" },
-  { label: "Data Science & SQL", href: "/explore?category=data-science" },
-  { label: "UI / UX & Design", href: "/explore?category=design-ux" },
+  { label: "Artificial Intelligence", href: "/categories/ai-ml" },
+  { label: "Computer Science", href: "/categories/computer-science" },
+  { label: "Software Engineering", href: "/categories/software-dev" },
+  { label: "Cloud & DevOps", href: "/categories/devops-cloud" },
+  { label: "Data Science & SQL", href: "/categories/data-science" },
+  { label: "UI / UX & Design", href: "/categories/design-ux" },
+  { label: "Digital Marketing & Business", href: "/categories/business-marketing" },
 ];
 
 const TRACK_LINKS = [

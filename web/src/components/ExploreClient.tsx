@@ -120,9 +120,9 @@ function ExploreInner({
         <div className="relative max-w-7xl w-full mx-auto px-4 sm:px-6 pt-8 pb-14 sm:pt-12 sm:pb-20 space-y-8">
           {/* Clean Smart Search Header */}
           <div className="max-w-2xl mx-auto text-center space-y-5">
-            <h1 className="font-display font-extrabold text-3xl sm:text-[2.5rem] leading-[1.08] text-[#0B1220] tracking-[-0.032em]">
+            <h2 className="font-display font-extrabold text-3xl sm:text-[2.5rem] leading-[1.08] text-[#0B1220] tracking-[-0.032em]">
               Explore Courses
-            </h1>
+            </h2>
 
             <form
               onSubmit={handleSubmit}

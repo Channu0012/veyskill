@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Copyright & Attribution Policy — Veyskill",
+  title: "Copyright & Attribution Policy",
   description:
-    "Review Veyskill YouTube embedding standards, creator attribution policy, and DMCA takedown request process.",
+    "Review Veyskill official YouTube embedding standards, creator attribution policy, and DMCA takedown request process.",
+  alternates: { canonical: "/copyright" },
 };
 
 export default function CopyrightLayout({

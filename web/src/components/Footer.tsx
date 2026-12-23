@@ -23,13 +23,13 @@ export function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/explore?category=ai-ml" className="hover:text-[#4F46E5] transition-colors">
+              <Link href="/categories/ai-ml" className="hover:text-[#4F46E5] transition-colors">
                 AI &amp; Deep Learning
               </Link>
             </li>
             <li>
               <Link
-                href="/explore?category=software-dev"
+                href="/categories/software-dev"
                 className="hover:text-[#4F46E5] transition-colors"
               >
                 Software Engineering
@@ -37,10 +37,18 @@ export function Footer() {
             </li>
             <li>
               <Link
-                href="/explore?category=devops-cloud"
+                href="/categories/devops-cloud"
                 className="hover:text-[#4F46E5] transition-colors"
               >
                 Cloud &amp; DevOps
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/categories/business-marketing"
+                className="hover:text-[#4F46E5] transition-colors"
+              >
+                Digital Marketing
               </Link>
             </li>
           </ul>
@@ -64,6 +72,19 @@ export function Footer() {
             <li>
               <Link href="/certificates" className="hover:text-[#4F46E5] transition-colors">
                 Learner Credentials
+              </Link>
+            </li>
+            <li>
+              <Link href="/guides" className="hover:text-[#4F46E5] transition-colors">
+                Learning Guides
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/compare/veyskill-vs-youtube-playlists-vs-coursera"
+                className="hover:text-[#4F46E5] transition-colors"
+              >
+                Platform Comparison
               </Link>
             </li>
           </ul>

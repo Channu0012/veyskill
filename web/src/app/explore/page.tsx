@@ -1,28 +1,65 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ExploreClient } from "@/components/ExploreClient";
+import { JsonLd } from "@/components/JsonLd";
+import { CURATED_COURSES } from "@/data/courses";
+import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd } from "@/lib/seo";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
 
-export const metadata: Metadata = {
-  title: "Explore Courses — Veyskill",
-  description:
-    "Browse curated and community-built YouTube courses with structured lessons, timestamped AI Q&A, quizzes, and verifiable certificates.",
-};
+export const revalidate = 60;
 
-export const dynamic = "force-dynamic";
+const DESCRIPTION =
+  "Browse curated and community-built YouTube courses with structured modules, timestamped AI Q&A, quizzes, and QR-verified certificates.";
+
+export const metadata: Metadata = {
+  title: "Explore Courses",
+  description: DESCRIPTION,
+  alternates: { canonical: "/explore" },
+  openGraph: {
+    title: "Explore Courses | Veyskill",
+    description: DESCRIPTION,
+    url: "https://veyskill.in/explore",
+  },
+};
 
 export default async function ExplorePage() {
   const cloudCourses = await listCloudCourses();
+  const seen = new Set<string>();
+  const catalogList = [...CURATED_COURSES, ...cloudCourses].filter((c) => {
+    if (!c?.slug || seen.has(c.slug)) return false;
+    seen.add(c.slug);
+    return true;
+  });
 
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-white text-sm font-medium text-slate-600">
-          Loading courses...
-        </div>
-      }
-    >
-      <ExploreClient cloudCourses={cloudCourses} />
-    </Suspense>
+    <>
+      <JsonLd
+        data={[
+          buildCollectionPageJsonLd({
+            name: "Explore Structured YouTube Courses",
+            description: DESCRIPTION,
+            path: "/explore",
+            courses: catalogList,
+          }),
+          buildBreadcrumbJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Explore Courses", path: "/explore" },
+          ]),
+        ]}
+      />
+      <section className="sr-only" aria-label="About Veyskill Course Catalog">
+        <h1>Explore Structured YouTube Courses</h1>
+        <p>{DESCRIPTION}</p>
+      </section>
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-white text-sm font-medium text-slate-600">
+            Loading courses...
+          </div>
+        }
+      >
+        <ExploreClient cloudCourses={cloudCourses} />
+      </Suspense>
+    </>
   );
 }

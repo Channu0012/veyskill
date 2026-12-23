@@ -166,7 +166,12 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                   Explore
                 </Link>
                 <span>/</span>
-                <span className="font-semibold text-[#0056D2]">{course.categoryLabel}</span>
+                <Link
+                  href={`/categories/${course.category}`}
+                  className="font-semibold text-[#0056D2] hover:underline"
+                >
+                  {course.categoryLabel}
+                </Link>
                 <span>/</span>
                 <span className="truncate text-slate-500">{course.format}</span>
               </nav>

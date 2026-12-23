@@ -173,8 +173,12 @@ function inferCategoryFromTitle(
       "devops-cloud": "Cloud & DevOps",
       "data-science": "Data & SQL",
       "design-ux": "UI/UX & Product Design",
+      "business-marketing": "Digital Marketing & Business",
     };
     return { id: explicit, label: labels[explicit] };
+  }
+  if (/digital marketing|marketing|seo\b|social media ads|google ads|business strategy|product management|sales funnel/.test(lower)) {
+    return { id: "business-marketing", label: "Digital Marketing & Business" };
   }
   if (/neural|gpt|llm|makemore|micrograd|backprop|transformer|machine learning|deep learning|ai\b|pytorch/.test(lower)) {
     return { id: "ai-ml", label: "AI & Deep Learning" };
@@ -211,6 +215,7 @@ function buildSkillsFromTitle(title: string, category: CategoryId): string[] {
     "devops-cloud": ["Containers", "Orchestration", "Networking", "Reliability"],
     "data-science": ["Data Analysis", "SQL Queries", "Statistics", "Validation"],
     "design-ux": ["Visual Hierarchy", "User Flows", "Accessibility", "Components"],
+    "business-marketing": ["SEO Strategy", "Digital Marketing", "Analytics", "Content Growth"],
   };
 
   const titleTokens = title

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { TeamWorkspaceClient } from "@/components/TeamWorkspaceClient";
 import { getServerSessionUser } from "@/lib/authSession";
 import {
@@ -7,6 +8,11 @@ import {
 import { resolveTeamCourses, sanitizeTeamForViewer } from "@/lib/teamServer";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Team Learning Workspace",
+  robots: { index: false, follow: false },
+};
 
 interface PageProps {
   params: Promise<{ teamId: string }>;

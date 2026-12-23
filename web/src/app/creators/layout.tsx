@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Creator Attribution Portal — Veyskill",
+  title: "Creator Attribution Portal",
   description:
-    "Partner with Veyskill to manage official channel attribution, structured course links, and creator verification requests.",
+    "How Veyskill credits every educational YouTube channel through official embeds, a 20% paid team revenue pool, and instant opt-out / DMCA controls.",
+  alternates: { canonical: "/creators" },
 };
 
 export default function CreatorsLayout({

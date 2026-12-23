@@ -1,0 +1,34 @@
+# Veyskill
+
+> Structured learning workspace built on official public YouTube embeds. Converts YouTube playlists, long-form lectures, and multi-creator batches into organized courses with timestamped AI Q&A, module quizzes, daily streaks, real student rankings, and QR-verified certificates.
+
+## Core Pages
+- [Home](https://veyskill.in/): Overview of Veyskill's official embed policy, creator attribution marquee, curriculum splitter, and learning workspace.
+- [Explore Courses](https://veyskill.in/explore): Browse curated and community-added educational courses across AI, computer science, software engineering, DevOps, data science, UI/UX design, and digital marketing.
+- [Create Course Studio](https://veyskill.in/create): Convert a public YouTube playlist, split a long-form lecture into chapters, or combine up to 30 educational videos from multiple YouTube educators. Educational content screening (EduGate) filters out non-educational videos such as songs, movies, and entertainment clips.
+- [Creator Attribution Portal](https://veyskill.in/creators): Official embed guarantees (zero downloading or mirroring), equal profile attribution across educators, 20% paid team net revenue pool, and channel opt-out / DMCA request form.
+- [Veyskill for Teams](https://veyskill.in/business): Assign structured learning pathways to cohorts with invite-only tracking, target scores, and CSV completion exports.
+- [Credential Verification](https://veyskill.in/certificates): Lookup page for employers and learners verifying issued QR / SHA-256 certificates.
+
+## Subject Hubs
+- [AI & Deep Learning](https://veyskill.in/categories/ai-ml)
+- [Computer Science](https://veyskill.in/categories/computer-science)
+- [Software Engineering](https://veyskill.in/categories/software-dev)
+- [Cloud & DevOps](https://veyskill.in/categories/devops-cloud)
+- [Data & SQL](https://veyskill.in/categories/data-science)
+- [UI/UX & Product Design](https://veyskill.in/categories/design-ux)
+- [Digital Marketing & Business](https://veyskill.in/categories/business-marketing)
+
+## Guides & Comparisons
+- [Guides Index](https://veyskill.in/guides)
+- [How to Learn From YouTube Like Coursera](https://veyskill.in/guides/learn-from-youtube-like-coursera)
+- [How Verifiable YouTube Course Certificates Work](https://veyskill.in/guides/verifiable-learning-certificates)
+- [Veyskill vs YouTube Playlists vs Coursera](https://veyskill.in/compare/veyskill-vs-youtube-playlists-vs-coursera)
+
+## Policies & Ownership
+- All video playback streams natively through official `youtube-nocookie.com` embeds so original educators keep views, ownership, and channel credit.
+- Issued certificates are non-academic mastery records verified by QR code and SHA-256 digest after learners complete every lesson and pass graded checks (>= 70%). They do not replace accredited university degrees.
+- [Terms of Service](https://veyskill.in/terms)
+- [Privacy Policy](https://veyskill.in/privacy)
+- [Cookie Policy](https://veyskill.in/cookies)
+- [Copyright & Attribution](https://veyskill.in/copyright)

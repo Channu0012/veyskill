@@ -15,14 +15,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const cert = await getCloudCertificateByShortCode(cleanCode);
   if (!cert) {
     return {
-      title: "Verify Credential — Veyskill",
+      title: "Verify Credential",
       description: "Verify an issued Veyskill course certificate.",
+      robots: { index: false, follow: false },
     };
   }
   const title = getCertificateDisplayTitle(cert);
   return {
-    title: `${cert.learnerName} — ${title} | Veyskill Certificate`,
+    title: `${cert.learnerName} — ${title}`,
     description: `Verified Veyskill credential awarded to ${cert.learnerName} for completing ${title} (${cert.averageScore}% mastery score).`,
+    robots: { index: false, follow: false },
   };
 }
 

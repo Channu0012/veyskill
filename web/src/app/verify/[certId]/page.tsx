@@ -1,7 +1,14 @@
+import type { Metadata } from "next";
 import { VerifyCertClient } from "@/components/VerifyCertClient";
 import { getCloudCertificate } from "@/lib/serverFirestoreRest";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Verify Credential",
+  description: "Verify an issued Veyskill course certificate.",
+  robots: { index: false, follow: false },
+};
 
 interface PageProps {
   params: Promise<{ certId: string }>;

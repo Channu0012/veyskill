@@ -6,9 +6,10 @@ import { Footer } from "@/components/Footer";
 import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
 
 export const metadata: Metadata = {
-  title: "Terms of Service (2027) — Veyskill",
+  title: "Terms of Service (2027)",
   description:
     "Veyskill Terms of Service effective January 2027 covering official video embeds, AI study guidance, learner credentials, and platform standards.",
+  alternates: { canonical: "/terms" },
 };
 
 const SECTIONS = [

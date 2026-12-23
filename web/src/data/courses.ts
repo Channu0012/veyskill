@@ -48,6 +48,12 @@ export const CATEGORIES: {
     shortLabel: "Design & UX",
     description: "Wireframing, component systems, and visual hierarchy in Figma",
   },
+  {
+    id: "business-marketing",
+    label: "Digital Marketing & Business",
+    shortLabel: "Marketing",
+    description: "SEO, digital marketing strategy, content growth, and analytics",
+  },
 ];
 
 export const CURATED_COURSES: Course[] = [

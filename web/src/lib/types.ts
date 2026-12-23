@@ -4,7 +4,8 @@ export type CategoryId =
   | "data-science"
   | "design-ux"
   | "devops-cloud"
-  | "computer-science";
+  | "computer-science"
+  | "business-marketing";
 
 export type DifficultyLevel = "Beginner" | "Intermediate" | "Advanced";
 

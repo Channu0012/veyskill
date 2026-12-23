@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import { AuthPageClient } from "@/components/AuthPageClient";
 
 export const metadata: Metadata = {
-  title: "Sign In — Veyskill",
+  title: "Sign In",
   description:
-    "Sign in to Veyskill with Google Cloud or Email to sync your structured playlists, study notes, Concept Defenses, and SHA-256 credentials.",
+    "Sign in to Veyskill with Google Cloud or Email to sync your structured playlists, study notes, and verified credentials.",
+  robots: { index: false, follow: false },
 };
 
 export default function LoginPage() {

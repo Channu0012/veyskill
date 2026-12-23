@@ -4,12 +4,31 @@ import "@fontsource-variable/source-sans-3";
 import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/jetbrains-mono";
 import RootClientShell from "@/components/RootClientShell";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Veyskill — Structured Courses From YouTube",
-  description:
-    "Turn public YouTube playlists and lectures into structured courses with timestamped AI Q&A, quizzes, daily study streaks, real student rankings, and verifiable certificates.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${SITE_NAME} — Structured Courses From YouTube`,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_IN",
+    alternateLocale: ["en_US"],
+    title: `${SITE_NAME} — Structured Courses From YouTube`,
+    description: SITE_DESCRIPTION,
+    url: SITE_URL,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${SITE_NAME} — Structured Courses From YouTube`,
+    description: SITE_DESCRIPTION,
+  },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },

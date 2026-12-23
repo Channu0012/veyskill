@@ -608,9 +608,9 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
                 Course Studio
               </p>
-              <h1 className="font-display font-extrabold text-3xl sm:text-[2.6rem] leading-[1.08] tracking-tight text-[#0B1220] text-balance">
+              <h2 className="font-display font-extrabold text-3xl sm:text-[2.6rem] leading-[1.08] tracking-tight text-[#0B1220] text-balance">
                 Turn YouTube into a structured course.
-              </h1>
+              </h2>
               <p className="text-sm sm:text-base text-[#526071] max-w-2xl">
                 Titles, thumbnails, and creator credits load straight from YouTube. Just pick a
                 mode and build.
@@ -1150,6 +1150,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         <option value="devops-cloud">Cloud &amp; DevOps</option>
                         <option value="data-science">Data &amp; SQL</option>
                         <option value="design-ux">UI/UX &amp; Design</option>
+                        <option value="business-marketing">Digital Marketing &amp; Business</option>
                       </select>
 
                       <select
