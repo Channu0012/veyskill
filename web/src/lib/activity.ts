@@ -1,0 +1,290 @@
+import { emitStorageChange } from "@/lib/storage";
+import type { CompanionPreference, StreakState } from "@/lib/types";
+
+const FOCUS_MINUTES_KEY = "veyskill_focus_minutes_v1";
+const ACTIVITY_COUNTS_KEY = "veyskill_activity_counts_v1";
+const COMPANION_PREF_KEY = "veyskill_companion_pref_v1";
+const TIMER_THEME_KEY = "veyskill_timer_theme_v1";
+const TIMER_STATE_KEY = "veyskill_focus_timer_v1";
+
+export type TimerThemeId =
+  | "porcelain-studio"
+  | "kyoto-rain"
+  | "alpine-dawn"
+  | "midnight-library";
+
+export interface TimerThemeOption {
+  id: TimerThemeId;
+  label: string;
+  subtitle: string;
+  imageSrc: string;
+  isLight: boolean;
+}
+
+export const TIMER_THEMES: TimerThemeOption[] = [
+  {
+    id: "porcelain-studio",
+    label: "Porcelain",
+    subtitle: "Morning studio",
+    imageSrc: "/timer-themes/porcelain-studio.webp",
+    isLight: true,
+  },
+  {
+    id: "kyoto-rain",
+    label: "Kyoto Rain",
+    subtitle: "Evening glass",
+    imageSrc: "/timer-themes/kyoto-rain.webp",
+    isLight: false,
+  },
+  {
+    id: "alpine-dawn",
+    label: "Alpine Dawn",
+    subtitle: "Mist & horizon",
+    imageSrc: "/timer-themes/alpine-dawn.webp",
+    isLight: false,
+  },
+  {
+    id: "midnight-library",
+    label: "Library",
+    subtitle: "Warm lamp glow",
+    imageSrc: "/timer-themes/midnight-library.webp",
+    isLight: false,
+  },
+];
+
+export interface PersistedTimerState {
+  mode: "focus" | "break";
+  focusMinutes: number;
+  breakMinutes: number;
+  hydrationMinutes: number;
+  chimeEnabled: boolean;
+  running: boolean;
+  endAtMs: number | null;
+  remainingSeconds: number;
+  nextHydrationAtMs: number | null;
+  sessionsToday: number;
+  sessionsDate: string;
+}
+
+function safeWin(): boolean {
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+export function getLocalDateKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function readMap(key: string): Record<string, number> {
+  if (!safeWin()) return {};
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      const n = Math.round(Number(v));
+      if (Number.isFinite(n) && n > 0) out[k] = n;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function getLocalFocusMinutesByDay(): Record<string, number> {
+  return readMap(FOCUS_MINUTES_KEY);
+}
+
+export function getLocalActivityCountsByDay(): Record<string, number> {
+  return readMap(ACTIVITY_COUNTS_KEY);
+}
+
+export function recordLocalActivityEvent(delta = 1, dateKey = getLocalDateKey()): void {
+  if (!safeWin()) return;
+  try {
+    const counts = readMap(ACTIVITY_COUNTS_KEY);
+    counts[dateKey] = Math.min(240, (counts[dateKey] ?? 0) + Math.max(1, Math.round(delta)));
+    window.localStorage.setItem(ACTIVITY_COUNTS_KEY, JSON.stringify(counts));
+    emitStorageChange();
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function recordCompletedFocusMinutes(
+  minutes: number,
+  dateKey = getLocalDateKey()
+): { focusMinutesByDay: Record<string, number>; activityCountsByDay: Record<string, number> } {
+  const safeMins = Math.max(1, Math.min(180, Math.round(minutes)));
+  const focus = readMap(FOCUS_MINUTES_KEY);
+  const counts = readMap(ACTIVITY_COUNTS_KEY);
+  focus[dateKey] = Math.min(960, (focus[dateKey] ?? 0) + safeMins);
+  counts[dateKey] = Math.min(240, (counts[dateKey] ?? 0) + 1);
+  if (safeWin()) {
+    try {
+      window.localStorage.setItem(FOCUS_MINUTES_KEY, JSON.stringify(focus));
+      window.localStorage.setItem(ACTIVITY_COUNTS_KEY, JSON.stringify(counts));
+      emitStorageChange();
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return { focusMinutesByDay: focus, activityCountsByDay: counts };
+}
+
+export function mergeActivityLedgers(
+  streakState: StreakState | null | undefined,
+  localActivity: Record<string, number>,
+  localFocus: Record<string, number>
+): {
+  countsByDay: Record<string, number>;
+  focusByDay: Record<string, number>;
+} {
+  const countsByDay: Record<string, number> = {};
+  const focusByDay: Record<string, number> = {};
+
+  for (const day of streakState?.activeDays ?? []) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      countsByDay[day] = Math.max(countsByDay[day] ?? 0, 1);
+    }
+  }
+  for (const src of [streakState?.activityCountsByDay, localActivity]) {
+    if (!src) continue;
+    for (const [k, v] of Object.entries(src)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      if (v > 0) countsByDay[k] = Math.max(countsByDay[k] ?? 0, Math.round(v));
+    }
+  }
+  for (const src of [streakState?.focusMinutesByDay, localFocus]) {
+    if (!src) continue;
+    for (const [k, v] of Object.entries(src)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      if (v > 0) {
+        focusByDay[k] = Math.max(focusByDay[k] ?? 0, Math.round(v));
+        countsByDay[k] = Math.max(countsByDay[k] ?? 0, 1);
+      }
+    }
+  }
+  return { countsByDay, focusByDay };
+}
+
+export function computeLocalStreakStats(countsByDay: Record<string, number>): {
+  currentDays: number;
+  longestDays: number;
+  totalActiveDays: number;
+} {
+  const days = Object.keys(countsByDay)
+    .filter((d) => (countsByDay[d] ?? 0) > 0)
+    .sort();
+  if (days.length === 0) {
+    return { currentDays: 0, longestDays: 0, totalActiveDays: 0 };
+  }
+
+  let longest = 1;
+  let run = 1;
+  for (let i = 1; i < days.length; i += 1) {
+    const gap = Math.round(
+      (Date.parse(`${days[i]}T00:00:00Z`) - Date.parse(`${days[i - 1]}T00:00:00Z`)) / 86_400_000
+    );
+    if (gap === 1) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else if (gap > 1) {
+      run = 1;
+    }
+  }
+
+  const today = getLocalDateKey();
+  const lastDay = days[days.length - 1];
+  const gapFromToday = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${lastDay}T00:00:00Z`)) / 86_400_000
+  );
+  let current = 0;
+  if (gapFromToday <= 1) {
+    current = 1;
+    for (let i = days.length - 2; i >= 0; i -= 1) {
+      const gap = Math.round(
+        (Date.parse(`${days[i + 1]}T00:00:00Z`) - Date.parse(`${days[i]}T00:00:00Z`)) / 86_400_000
+      );
+      if (gap === 1) current += 1;
+      else break;
+    }
+  }
+  return { currentDays: current, longestDays: longest, totalActiveDays: days.length };
+}
+
+export function getCompanionPreference(): CompanionPreference | null {
+  if (!safeWin()) return null;
+  const val = window.localStorage.getItem(COMPANION_PREF_KEY);
+  if (val === "girl" || val === "boy" || val === "hidden") return val;
+  return null;
+}
+
+export function setCompanionPreference(pref: CompanionPreference): void {
+  if (!safeWin()) return;
+  window.localStorage.setItem(COMPANION_PREF_KEY, pref);
+  emitStorageChange();
+}
+
+export function getTimerThemeId(): TimerThemeId {
+  if (!safeWin()) return "porcelain-studio";
+  const val = window.localStorage.getItem(TIMER_THEME_KEY);
+  if (TIMER_THEMES.some((t) => t.id === val)) return val as TimerThemeId;
+  return "porcelain-studio";
+}
+
+export function setTimerThemeId(id: TimerThemeId): void {
+  if (!safeWin()) return;
+  window.localStorage.setItem(TIMER_THEME_KEY, id);
+  emitStorageChange();
+}
+
+export function getDefaultTimerState(): PersistedTimerState {
+  return {
+    mode: "focus",
+    focusMinutes: 25,
+    breakMinutes: 5,
+    hydrationMinutes: 30,
+    chimeEnabled: true,
+    running: false,
+    endAtMs: null,
+    remainingSeconds: 25 * 60,
+    nextHydrationAtMs: null,
+    sessionsToday: 0,
+    sessionsDate: getLocalDateKey(),
+  };
+}
+
+export function loadPersistedTimerState(): PersistedTimerState {
+  const base = getDefaultTimerState();
+  if (!safeWin()) return base;
+  try {
+    const raw = window.localStorage.getItem(TIMER_STATE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
+    const today = getLocalDateKey();
+    const sessionsToday = parsed.sessionsDate === today ? parsed.sessionsToday ?? 0 : 0;
+    return {
+      ...base,
+      ...parsed,
+      sessionsToday,
+      sessionsDate: today,
+    };
+  } catch {
+    return base;
+  }
+}
+
+export function savePersistedTimerState(state: PersistedTimerState): void {
+  if (!safeWin()) return;
+  try {
+    window.localStorage.setItem(TIMER_STATE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}

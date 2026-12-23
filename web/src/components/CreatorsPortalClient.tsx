@@ -6,6 +6,7 @@ import { CheckCircle2, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { CreatorShareKit } from "@/components/CreatorShareKit";
 import { VeyskillPlayOrbIcon } from "@/components/VeyskillIcons";
 import { CURATED_COURSES } from "@/data/courses";
 import { collectAllCourseCreators } from "@/data/creators";
@@ -27,13 +28,17 @@ export function CreatorsPortalClient({
   const [submittedRecord, setSubmittedRecord] = useState<CreatorPartnerRequest | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const allEducators = useMemo(() => {
+  const combinedCourses = useMemo(() => {
     const bySlug = new Map<string, Course>();
     for (const c of [...initialCloudCourses, ...CURATED_COURSES]) {
       if (c?.slug && !bySlug.has(c.slug)) bySlug.set(c.slug, c);
     }
-    return collectAllCourseCreators(Array.from(bySlug.values()));
+    return Array.from(bySlug.values());
   }, [initialCloudCourses]);
+
+  const allEducators = useMemo(() => {
+    return collectAllCourseCreators(combinedCourses);
+  }, [combinedCourses]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -86,21 +91,38 @@ export function CreatorsPortalClient({
             </div>
 
             <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-[1.08] tracking-tight text-[#0B1220]">
-              Built For All YouTube Educators.{" "}
-              <span className="block bg-gradient-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent mt-1">
-                Full Attribution &amp; Equal Respect.
+              You Do the Teaching.{" "}
+              <span className="block bg-gradient-to-r from-[#4F46E5] via-[#0D9488] to-orange-500 bg-clip-text text-transparent mt-1">
+                We Build Your Classroom.
               </span>
             </h1>
 
             <p className="text-[#526071] text-sm sm:text-base max-w-3xl leading-relaxed">
-              Veyskill never picks only a few exclusive partners, and never downloads, mirrors, or
-              strips views from creators. Every educational video plays inside the official{" "}
+              Independent YouTube educators deserve more than comments and scattered links. Veyskill
+              wraps your public playlists in focused modules, timestamped AI Q&amp;A, graded checks,
+              orange streak tracking, and QR-verified certificates — while keeping 100% of views,
+              reach, and attribution on your official channel via{" "}
               <code className="font-mono-code text-xs px-1.5 py-0.5 rounded bg-slate-100">
                 youtube-nocookie.com
-              </code>{" "}
-              embed, credits the creator&apos;s profile photo and name automatically, and directs
-              20% of paid team net revenue back to assigned educators.
+              </code>
+              .
             </p>
+
+            <div className="flex flex-wrap gap-3 pt-1">
+              <a
+                href="#share-kit"
+                className="btn-press h-11 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold inline-flex items-center gap-2"
+              >
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <span>Get Your Share Link</span>
+              </a>
+              <Link
+                href="/create"
+                className="btn-press h-11 px-5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-sm font-semibold inline-flex items-center"
+              >
+                Preview Course Studio
+              </Link>
+            </div>
           </div>
         </section>
 
@@ -184,6 +206,9 @@ export function CreatorsPortalClient({
             )}
           </div>
         </section>
+
+        {/* Interactive Self-Promotion Share Kit */}
+        <CreatorShareKit courses={combinedCourses} />
 
         {/* Partner Claim / Opt-Out Form */}
         <section className="py-12 bg-white">

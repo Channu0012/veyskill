@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Flame,
   Pause,
   Play,
   RotateCcw,
@@ -259,6 +260,32 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                 </div>
               </div>
             )}
+            {/* Crisp Quick-Action Command Strip */}
+            <ScrollReveal delayMs={40}>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <Link
+                  href="/explore"
+                  className="btn-press h-11 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-[0_8px_24px_-10px_rgba(11,18,32,0.35)]"
+                >
+                  <span>Explore Courses</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/create"
+                  className="btn-press h-11 px-5 rounded-full bg-white hover:bg-indigo-50/70 border border-slate-200/90 hover:border-indigo-200 text-[#0B1220] hover:text-[#4F46E5] text-sm font-semibold inline-flex items-center gap-2"
+                >
+                  <VeyskillEngineIcon className="w-4 h-4" />
+                  <span>Build From YouTube</span>
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className="btn-press h-11 px-5 rounded-full bg-orange-50 hover:bg-orange-100/80 border border-orange-200/80 text-orange-700 text-sm font-semibold inline-flex items-center gap-2"
+                >
+                  <Flame className="w-4 h-4 fill-orange-500 text-orange-500" aria-hidden="true" />
+                  <span>Activity Dashboard</span>
+                </Link>
+              </div>
+            </ScrollReveal>
           </div>
         </section>
 
@@ -814,6 +841,27 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                 </ScrollReveal>
               ))}
             </div>
+
+            <ScrollReveal delayMs={80}>
+              <div className="vey-card rounded-3xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-[#FFF7ED]/70 via-white to-[#F5F7FF]">
+                <div className="space-y-1">
+                  <p className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
+                    Teaching on YouTube? Give your playlist a calmer classroom link.
+                  </p>
+                  <p className="text-xs sm:text-sm text-[#526071]">
+                    Generate a ready-to-paste description snippet that keeps every view and credit
+                    on your official channel.
+                  </p>
+                </div>
+                <Link
+                  href="/creators#share-kit"
+                  className="btn-press shrink-0 h-10 px-5 rounded-full bg-[#0B1220] hover:bg-orange-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
+                >
+                  <span>Open Creator Share Kit</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </ScrollReveal>
           </div>
         </section>
 

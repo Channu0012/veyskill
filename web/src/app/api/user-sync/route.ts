@@ -69,6 +69,8 @@ export async function POST(request: NextRequest) {
       certificatesCount?: number;
       tzOffsetMinutes?: number;
       anonymousRank?: boolean;
+      focusMinutesByDay?: Record<string, number>;
+      activityCountsByDay?: Record<string, number>;
     };
 
     const hostname = request.nextUrl.hostname;
@@ -98,17 +100,33 @@ export async function POST(request: NextRequest) {
       0
     );
 
-    const hasNewActivity =
-      rawNewSnapshot.completedLessons > prevXpSnapshot.completedLessons ||
-      rawNewSnapshot.passedQuizzes > prevXpSnapshot.passedQuizzes ||
-      rawNewSnapshot.defensesPassed > prevXpSnapshot.defensesPassed ||
-      incomingCertCount > prevCertCount;
+    const lessonDelta = Math.max(0, rawNewSnapshot.completedLessons - prevXpSnapshot.completedLessons);
+    const quizDelta = Math.max(0, rawNewSnapshot.passedQuizzes - prevXpSnapshot.passedQuizzes);
+    const defenseDelta = Math.max(0, rawNewSnapshot.defensesPassed - prevXpSnapshot.defensesPassed);
+    const certDelta = Math.max(0, incomingCertCount - prevCertCount);
 
     const todayKey = computeDateKey(body.tzOffsetMinutes);
+    const prevFocusToday = prevState?.streakState?.focusMinutesByDay?.[todayKey] ?? 0;
+    const incomingFocusToday =
+      typeof body.focusMinutesByDay?.[todayKey] === "number"
+        ? body.focusMinutesByDay[todayKey]
+        : 0;
+    const focusTriggered = incomingFocusToday > prevFocusToday;
+
+    const activityDelta =
+      lessonDelta + quizDelta + defenseDelta * 2 + certDelta * 3 + (focusTriggered ? 1 : 0);
+
+    const hasNewActivity = activityDelta > 0;
+
     const nextStreak = evaluateStreakTransition(
       prevState?.streakState,
       hasNewActivity,
-      todayKey
+      todayKey,
+      {
+        activityDelta,
+        focusMinutesByDay: body.focusMinutesByDay,
+        incomingActivityCountsByDay: body.activityCountsByDay,
+      }
     );
 
     const finalXpSnapshot = computeUserXpFromProgress(

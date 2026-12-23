@@ -18,7 +18,23 @@ const STORAGE_KEYS = {
   progressMap: "veyskill_progress_v1",
   certificates: "veyskill_certificates_v1",
   customCourses: "veyskill_custom_courses_v1",
+  activityCounts: "veyskill_activity_counts_v1",
 } as const;
+
+function bumpLocalActivityCount(delta = 1): void {
+  if (!safeBrowserWindow()) return;
+  try {
+    const now = new Date();
+    const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate()
+    ).padStart(2, "0")}`;
+    const current = readJson<Record<string, number>>(STORAGE_KEYS.activityCounts, {});
+    current[ymd] = Math.min(240, (Number(current[ymd]) || 0) + Math.max(1, Math.round(delta)));
+    window.localStorage.setItem(STORAGE_KEYS.activityCounts, JSON.stringify(current));
+  } catch {
+    // Non-blocking local activity ledger write
+  }
+}
 
 let storageRevision = 0;
 const listeners = new Set<() => void>();
@@ -160,6 +176,9 @@ export function toggleLessonCompleted(
       ? current.completedLessonIds
       : [...current.completedLessonIds, lessonId]
     : current.completedLessonIds.filter((id) => id !== lessonId);
+  if (shouldBeDone && !exists) {
+    bumpLocalActivityCount(1);
+  }
   return saveCourseProgress(slug, { ...current, completedLessonIds, lastLessonId: lessonId });
 }
 
@@ -175,6 +194,9 @@ export function recordLessonQuizScore(
     bestScore >= 70 && !current.completedLessonIds.includes(lessonId)
       ? [...current.completedLessonIds, lessonId]
       : current.completedLessonIds;
+  if (bestScore >= 70 && prevBest < 70) {
+    bumpLocalActivityCount(2);
+  }
 
   return saveCourseProgress(slug, {
     ...current,
@@ -263,6 +285,10 @@ export function recordModuleAssessmentScore(
     if (rounded >= 70) {
       completedSet.add(lesson.id);
     }
+  }
+
+  if (rounded >= 70) {
+    bumpLocalActivityCount(2);
   }
 
   return saveCourseProgress(slug, {

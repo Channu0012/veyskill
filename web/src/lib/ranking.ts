@@ -40,18 +40,94 @@ export function createInitialStreakState(): StreakState {
     longestDays: 0,
     lastActiveDate: null,
     activeDays: [],
+    activityCountsByDay: {},
+    focusMinutesByDay: {},
     freezesRemaining: 0,
     updatedAt: new Date().toISOString(),
   };
 }
 
+function normalizeDailyCounts(
+  raw: Record<string, number> | undefined,
+  fallbackActiveDays: string[] = []
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const day of fallbackActiveDays) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      out[day] = Math.max(out[day] ?? 0, 1);
+    }
+  }
+  if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      const n = Math.round(Number(v));
+      if (Number.isFinite(n) && n > 0) {
+        out[k] = Math.max(out[k] ?? 0, Math.min(240, n));
+      }
+    }
+  }
+  // Retain last 400 days so a full 53-week (365-day) heatmap never truncates
+  const keys = Object.keys(out).sort().slice(-400);
+  const trimmed: Record<string, number> = {};
+  for (const k of keys) trimmed[k] = out[k];
+  return trimmed;
+}
+
+export function mergeFocusMinutesMap(
+  prev: Record<string, number> | undefined,
+  incoming: Record<string, number> | undefined
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const src of [prev, incoming]) {
+    if (!src || typeof src !== "object") continue;
+    for (const [k, v] of Object.entries(src)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      const n = Math.round(Number(v));
+      if (Number.isFinite(n) && n > 0) {
+        out[k] = Math.max(out[k] ?? 0, Math.min(960, n));
+      }
+    }
+  }
+  const keys = Object.keys(out).sort().slice(-400);
+  const trimmed: Record<string, number> = {};
+  for (const k of keys) trimmed[k] = out[k];
+  return trimmed;
+}
+
 export function evaluateStreakTransition(
   prevInput: StreakState | undefined,
   activityTriggered: boolean,
-  todayYmd: string
+  todayYmd: string,
+  options?: {
+    activityDelta?: number;
+    focusMinutesByDay?: Record<string, number>;
+    incomingActivityCountsByDay?: Record<string, number>;
+  }
 ): StreakState {
   const prev = prevInput ?? createInitialStreakState();
   const activeSet = new Set(Array.isArray(prev.activeDays) ? prev.activeDays : []);
+  const counts = normalizeDailyCounts(prev.activityCountsByDay, Array.from(activeSet));
+  if (options?.incomingActivityCountsByDay) {
+    for (const [k, v] of Object.entries(options.incomingActivityCountsByDay)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      const n = Math.round(Number(v));
+      if (Number.isFinite(n) && n > 0) {
+        counts[k] = Math.max(counts[k] ?? 0, Math.min(240, n));
+        activeSet.add(k);
+      }
+    }
+  }
+  const focusMinutesByDay = mergeFocusMinutesMap(
+    prev.focusMinutesByDay,
+    options?.focusMinutesByDay
+  );
+  for (const day of Object.keys(focusMinutesByDay)) {
+    if ((focusMinutesByDay[day] ?? 0) > 0) {
+      activeSet.add(day);
+      counts[day] = Math.max(counts[day] ?? 0, 1);
+    }
+  }
+
   let currentDays = Math.max(0, prev.currentDays || 0);
   let longestDays = Math.max(currentDays, prev.longestDays || 0);
   let lastActiveDate = prev.lastActiveDate || null;
@@ -69,13 +145,17 @@ export function evaluateStreakTransition(
       currentDays,
       longestDays,
       lastActiveDate,
-      activeDays: Array.from(activeSet).sort().slice(-30),
+      activeDays: Array.from(activeSet).sort().slice(-370),
+      activityCountsByDay: normalizeDailyCounts(counts),
+      focusMinutesByDay,
       freezesRemaining,
       updatedAt: new Date().toISOString(),
     };
   }
 
+  const delta = Math.max(1, Math.min(30, Math.round(options?.activityDelta ?? 1)));
   activeSet.add(todayYmd);
+  counts[todayYmd] = Math.min(240, (counts[todayYmd] ?? 0) + delta);
 
   if (!lastActiveDate) {
     currentDays = 1;
@@ -107,7 +187,9 @@ export function evaluateStreakTransition(
     currentDays,
     longestDays,
     lastActiveDate,
-    activeDays: Array.from(activeSet).sort().slice(-30),
+    activeDays: Array.from(activeSet).sort().slice(-370),
+    activityCountsByDay: normalizeDailyCounts(counts),
+    focusMinutesByDay,
     freezesRemaining,
     updatedAt: new Date().toISOString(),
   };

@@ -1027,23 +1027,21 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
               {user ? (
                 <div className="flex items-center gap-2 shrink-0" data-testid="nav-account-cluster">
                   <Link
-                    href="/account"
+                    href="/dashboard"
                     data-testid="nav-streak-badge"
                     onClick={() => dispatchNavigationStart()}
-                    title={`Live study streak: ${streakState?.currentDays ?? 0} day${
-                      (streakState?.currentDays ?? 0) === 1 ? "" : "s"
-                    }`}
-                    aria-label={`${streakState?.currentDays ?? 0}-day live study streak`}
+                    title={`Open activity dashboard · ${streakState?.currentDays ?? 0}-day streak`}
+                    aria-label={`${streakState?.currentDays ?? 0}-day live study streak — open dashboard`}
                     className={`btn-press h-9 px-2.5 rounded-full border inline-flex items-center gap-1 text-xs font-bold tabular-nums transition-[background-color,border-color,color] duration-150 ${
                       (streakState?.currentDays ?? 0) > 0
-                        ? "bg-amber-50/90 border-amber-200/80 text-amber-700 hover:bg-amber-100/80"
+                        ? "bg-orange-50/90 border-orange-200/80 text-orange-700 hover:bg-orange-100/80"
                         : "bg-[#F8FAFC] border-slate-200/85 text-slate-600 hover:bg-slate-100 hover:text-[#0B1220]"
                     }`}
                   >
                     <Flame
                       className={`w-3.5 h-3.5 ${
                         (streakState?.currentDays ?? 0) > 0
-                          ? "fill-amber-500 text-amber-500"
+                          ? "fill-orange-500 text-orange-500"
                           : "text-slate-400"
                       }`}
                       aria-hidden="true"

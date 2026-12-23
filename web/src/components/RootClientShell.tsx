@@ -4,6 +4,7 @@ import React, { Suspense } from "react";
 import { AuthProvider } from "@/components/AuthProvider";
 import { NavigationProgressBar } from "@/components/NavigationProgressBar";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { FocusGenieDock } from "@/components/FocusGenieDock";
 
 export function RootClientShell({ children }: { children: React.ReactNode }) {
   return (
@@ -12,6 +13,7 @@ export function RootClientShell({ children }: { children: React.ReactNode }) {
         <NavigationProgressBar />
       </Suspense>
       {children}
+      <FocusGenieDock />
       <CookieConsentBanner />
     </AuthProvider>
   );

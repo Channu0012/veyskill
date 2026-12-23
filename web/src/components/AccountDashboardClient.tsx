@@ -23,6 +23,12 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { ActivityHeatmap } from "@/components/ActivityHeatmap";
+import {
+  getLocalActivityCountsByDay,
+  getLocalFocusMinutesByDay,
+  mergeActivityLedgers,
+} from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { subscribeLeaderboardLive } from "@/lib/cloudClient";
 import {
@@ -291,6 +297,15 @@ export function AccountDashboardClient() {
       : standings?.myRank) ?? null;
   const effectiveTotalLearners = Math.max(totalLearners, standings?.totalLearners ?? 0);
 
+  const activityLedger = useMemo(() => {
+    const _rev = rev;
+    return mergeActivityLedgers(
+      streakState,
+      _rev >= 0 ? getLocalActivityCountsByDay() : {},
+      _rev >= 0 ? getLocalFocusMinutesByDay() : {}
+    );
+  }, [rev, streakState]);
+
   const handleSaveSecurity = async (e: FormEvent) => {
     e.preventDefault();
     if (!user || savingSecurity) return;
@@ -524,6 +539,25 @@ export function AccountDashboardClient() {
                 : "Lessons (+25 XP), Quizzes (+50 XP), Defenses (+75 XP), Streak (+30 XP/day)"}
             </p>
           </div>
+        </section>
+
+        {/* Compact Orange Activity Heatmap Preview linking to full /dashboard */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-3">
+          <div className="flex items-center justify-end">
+            <Link
+              href="/dashboard"
+              className="text-xs font-bold text-orange-600 hover:underline"
+            >
+              Open Full Activity Dashboard →
+            </Link>
+          </div>
+          <ActivityHeatmap
+            countsByDay={activityLedger.countsByDay}
+            focusMinutesByDay={activityLedger.focusByDay}
+            weeksCount={28}
+            compact
+            title="Recent Orange Consistency"
+          />
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

@@ -14,6 +14,10 @@ import {
   syncUserBundleToCloud,
 } from "@/lib/cloudClient";
 import {
+  getLocalActivityCountsByDay,
+  getLocalFocusMinutesByDay,
+} from "@/lib/activity";
+import {
   getAllProgressMap,
   getCustomCourses,
   getEarnedCertificates,
@@ -135,7 +139,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const customCourses = getCustomCourses();
       const certCount = getEarnedCertificates().length;
-      const syncRes = await syncUserBundleToCloud(mergedProgress, customCourses, certCount);
+      const syncRes = await syncUserBundleToCloud(mergedProgress, customCourses, certCount, {
+        focusMinutesByDay: getLocalFocusMinutesByDay(),
+        activityCountsByDay: getLocalActivityCountsByDay(),
+      });
       if (syncRes.streakState) setStreakState(syncRes.streakState);
       else if (bundle.streakState) setStreakState(bundle.streakState);
 
@@ -248,7 +255,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await syncUserBundleToCloud(
         getAllProgressMap(),
         getCustomCourses(),
-        getEarnedCertificates().length
+        getEarnedCertificates().length,
+        {
+          focusMinutesByDay: getLocalFocusMinutesByDay(),
+          activityCountsByDay: getLocalActivityCountsByDay(),
+        }
       );
       if (res.streakState) setStreakState(res.streakState);
       if (res.standings) {

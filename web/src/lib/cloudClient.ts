@@ -68,7 +68,11 @@ export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
 export async function syncUserBundleToCloud(
   progressMap: Record<string, CourseProgress>,
   customCourses: Course[],
-  certificatesCount = 0
+  certificatesCount = 0,
+  extra?: {
+    focusMinutesByDay?: Record<string, number>;
+    activityCountsByDay?: Record<string, number>;
+  }
 ): Promise<{
   ok: boolean;
   streakState?: StreakState | null;
@@ -88,6 +92,8 @@ export async function syncUserBundleToCloud(
         customCourses,
         certificatesCount,
         tzOffsetMinutes,
+        ...(extra?.focusMinutesByDay ? { focusMinutesByDay: extra.focusMinutesByDay } : {}),
+        ...(extra?.activityCountsByDay ? { activityCountsByDay: extra.activityCountsByDay } : {}),
       }),
       signal: controller.signal,
     });

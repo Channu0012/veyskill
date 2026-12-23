@@ -197,11 +197,15 @@ export interface VeyskillUser {
   certNameConfirmed?: boolean;
 }
 
+export type CompanionPreference = "girl" | "boy" | "hidden";
+
 export interface StreakState {
   currentDays: number;
   longestDays: number;
   lastActiveDate: string | null;
   activeDays: string[];
+  activityCountsByDay?: Record<string, number>;
+  focusMinutesByDay?: Record<string, number>;
   freezesRemaining: number;
   updatedAt: string;
 }
