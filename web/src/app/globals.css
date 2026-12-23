@@ -366,7 +366,7 @@ h4,
 @keyframes companionPopIn {
   0% {
     opacity: 0;
-    transform: translate3d(6px, 20px, 0) scale(0.9);
+    transform: translate3d(-8px, 20px, 0) scale(0.9);
   }
   65% {
     opacity: 1;
@@ -450,6 +450,50 @@ h4,
   }
 }
 
+@keyframes genieWaveDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes genieWaveDriftReverse {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes genieBubbleRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.6);
+  }
+  20% {
+    opacity: 0.72;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(5px, -58px, 0) scale(1.12);
+  }
+}
+
+@keyframes geniePillWave {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
 @keyframes companionFloat {
   0%,
   100% {
@@ -520,6 +564,41 @@ h4,
 
 .animate-timer-clock-glow {
   animation: timerClockGlow 2.4s ease-in-out infinite;
+}
+
+.animate-genie-wave-front {
+  animation: genieWaveDrift 8.5s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-wave-front-fast {
+  animation: genieWaveDrift 4.8s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-wave-back {
+  animation: genieWaveDriftReverse 12.5s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-wave-back-fast {
+  animation: genieWaveDriftReverse 7.2s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-bubble {
+  animation: genieBubbleRise 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-genie-pill-wave {
+  animation: geniePillWave 6.8s linear infinite;
+  will-change: transform;
+}
+
+.animate-genie-pill-wave-fast {
+  animation: geniePillWave 3.8s linear infinite;
+  will-change: transform;
 }
 
 .animate-companion-float {

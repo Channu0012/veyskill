@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  Flame,
+  Droplets,
   Pause,
   Play,
   RotateCcw,
@@ -27,19 +27,19 @@ import {
 } from "@/lib/activity";
 import { getConsentSnapshot, subscribeConsent } from "@/lib/consent";
 
-export const TIMER_LAYOUT_EVENT = "veyskill:timer-layout";
-
-export interface TimerLayoutDetail {
-  visible: boolean;
-  open: boolean;
-  topOffsetPx: number;
-}
-
 const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
 const PRESETS = [
   { label: "15m", focus: 15, breakM: 3 },
   { label: "25/5", focus: 25, breakM: 5 },
   { label: "50/10", focus: 50, breakM: 10 },
+];
+
+const GENIE_BUBBLES = [
+  { left: "16%", size: 5, delay: "0s", dur: "3.4s" },
+  { left: "32%", size: 3.5, delay: "1.1s", dur: "4.1s" },
+  { left: "54%", size: 6, delay: "0.5s", dur: "3.7s" },
+  { left: "71%", size: 4, delay: "1.8s", dur: "4.3s" },
+  { left: "84%", size: 3, delay: "0.9s", dur: "3.2s" },
 ];
 
 function splitClock(totalSeconds: number): { mm: string; ss: string } {
@@ -78,13 +78,13 @@ function playSoftBellChime(): void {
 }
 
 /**
- * Animated Focus Timer Genie dock (bottom-right).
- * Broadcasts its live top edge via `veyskill:timer-layout` so the 3D study buddy
- * perches smoothly right on top of the pill OR the expanded Genie card.
+ * Animated Genie Water Focus Timer dock (bottom-right).
+ * Completely decoupled from the Study Buddy companion on the bottom-left.
+ * Features a dual-layer gliding liquid water wave vessel & rising shimmer bubbles
+ * inside both the sleek bottom-right pill and the expanded Genie card.
  */
 export function FocusGenieDock() {
   const pathname = usePathname() || "/";
-  const dockRef = useRef<HTMLDivElement | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [open, setOpen] = useState(false);
   const [cookieBannerVisible, setCookieBannerVisible] = useState(false);
@@ -175,44 +175,7 @@ export function FocusGenieDock() {
   }, [hydrated, timer.running, timer.endAtMs, timer.mode, timer.chimeEnabled, timer.focusMinutes]);
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-  const dockVisible = hydrated && !hiddenByRoute && (!cookieBannerVisible || open);
-
-  // Broadcast exact live geometry so the buddy sits cleanly above the pill or open panel
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const emit = () => {
-      if (!dockVisible || !dockRef.current) {
-        window.dispatchEvent(
-          new CustomEvent<TimerLayoutDetail>(TIMER_LAYOUT_EVENT, {
-            detail: { visible: false, open: false, topOffsetPx: 16 },
-          })
-        );
-        return;
-      }
-      const rect = dockRef.current.getBoundingClientRect();
-      const topOffsetPx = Math.max(52, Math.round(window.innerHeight - rect.top));
-      window.dispatchEvent(
-        new CustomEvent<TimerLayoutDetail>(TIMER_LAYOUT_EVENT, {
-          detail: { visible: true, open, topOffsetPx },
-        })
-      );
-    };
-
-    emit();
-    const raf = requestAnimationFrame(emit);
-    const el = dockRef.current;
-    const ro =
-      typeof ResizeObserver !== "undefined" && el ? new ResizeObserver(emit) : null;
-    if (ro && el) ro.observe(el);
-    window.addEventListener("resize", emit);
-    return () => {
-      cancelAnimationFrame(raf);
-      ro?.disconnect();
-      window.removeEventListener("resize", emit);
-    };
-  }, [dockVisible, open, themeId]);
-
-  if (!dockVisible) {
+  if (!hydrated || hiddenByRoute || (cookieBannerVisible && !open)) {
     return null;
   }
 
@@ -221,13 +184,24 @@ export function FocusGenieDock() {
     (timer.mode === "focus" ? timer.focusMinutes : timer.breakMinutes) * 60;
   const progressRatio =
     totalForMode > 0 ? Math.min(1, Math.max(0, 1 - timer.remainingSeconds / totalForMode)) : 0;
+  const progressPct = Math.round(progressRatio * 100);
+  // Keep calm visible genie water floor at idle so the animated waves look alive immediately
+  const vesselFillPct = Math.min(96, 32 + progressRatio * 64);
+  const pillFillPct = Math.min(100, 38 + progressRatio * 62);
+
   const ringRadius = 9;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc * (1 - progressRatio);
   const isLight = activeTheme.isLight;
   const isBreak = timer.mode === "break";
-  const accentHex = isBreak ? "#0D9488" : "#F97316";
   const clock = splitClock(timer.remainingSeconds);
+
+  const waterFrontColor = isBreak ? "rgba(20, 184, 166, 0.56)" : "rgba(14, 165, 233, 0.54)";
+  const waterBackColor = isBreak ? "rgba(45, 212, 191, 0.34)" : "rgba(56, 189, 248, 0.34)";
+  const waterCrestStroke = isBreak ? "rgba(204, 251, 241, 0.9)" : "rgba(224, 242, 254, 0.92)";
+  const waterBodyGrad = isBreak
+    ? "bg-linear-to-b from-teal-400/50 via-teal-500/55 to-cyan-700/68"
+    : "bg-linear-to-b from-sky-400/48 via-cyan-500/55 to-blue-700/68";
 
   const handleStartPause = () => {
     if (timer.running) {
@@ -293,19 +267,18 @@ export function FocusGenieDock() {
 
   return (
     <div
-      ref={dockRef}
       data-testid="focus-genie-dock"
       className="no-print fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)]"
       aria-label="Study focus timer dock"
     >
-      {/* Sleek Animated Genie Focus Card */}
+      {/* Sleek Animated Genie Water Card */}
       {open && (
         <div
           data-testid="focus-genie-panel"
-          className="animate-timer-panel-in w-73 sm:w-77 max-w-[calc(100vw-2rem)] rounded-3xl overflow-hidden border border-slate-200/90 shadow-[0_26px_60px_-18px_rgba(11,18,32,0.34)] bg-white"
+          className="animate-timer-panel-in w-74 sm:w-78 max-w-[calc(100vw-2rem)] rounded-[26px] overflow-hidden border border-sky-200/70 shadow-[0_28px_64px_-20px_rgba(14,116,144,0.34),0_6px_18px_-8px_rgba(11,18,32,0.18)] bg-white"
         >
-          {/* Compact scenic banner with live radial glow & smooth theme crossfade */}
-          <div className="relative h-28 w-full overflow-hidden">
+          {/* Magical Scenic Genie Water Vessel */}
+          <div className="relative h-33 w-full overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               key={activeTheme.id}
@@ -319,48 +292,114 @@ export function FocusGenieDock() {
               aria-hidden="true"
               className={`absolute inset-0 ${
                 isLight
-                  ? "bg-linear-to-b from-white/30 via-white/10 to-white/55"
-                  : "bg-linear-to-b from-slate-950/35 via-slate-950/20 to-slate-950/60"
+                  ? "bg-linear-to-b from-white/25 via-sky-50/15 to-cyan-950/35"
+                  : "bg-linear-to-b from-slate-950/30 via-slate-950/18 to-slate-950/55"
               }`}
             />
 
-            {/* Soft breathing ambient focus glow behind live digits */}
+            {/* Animated Rising Genie Water Overlay */}
+            <div
+              aria-hidden="true"
+              data-testid="genie-water-vessel"
+              style={{ height: `${vesselFillPct}%` }}
+              className="pointer-events-none absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-(--ease-out)"
+            >
+              {/* Back Gliding Wave */}
+              <svg
+                viewBox="0 0 600 24"
+                preserveAspectRatio="none"
+                className={`absolute -top-4 left-0 w-[200%] h-5 ${
+                  timer.running ? "animate-genie-wave-back-fast" : "animate-genie-wave-back"
+                }`}
+              >
+                <path
+                  d="M0,12 C75,0 150,24 225,12 C300,0 375,24 450,12 C525,0 560,18 600,12 L600,24 L0,24 Z"
+                  fill={waterBackColor}
+                />
+              </svg>
+
+              {/* Front Luminous Wave Crest */}
+              <svg
+                viewBox="0 0 600 24"
+                preserveAspectRatio="none"
+                className={`absolute -top-3.5 left-0 w-[200%] h-5 ${
+                  timer.running ? "animate-genie-wave-front-fast" : "animate-genie-wave-front"
+                }`}
+              >
+                <path
+                  d="M0,14 C60,26 120,2 180,14 C240,26 300,2 360,14 C420,26 480,2 540,14 C570,20 588,16 600,14 L600,24 L0,24 Z"
+                  fill={waterFrontColor}
+                />
+                <path
+                  d="M0,14 C60,26 120,2 180,14 C240,26 300,2 360,14 C420,26 480,2 540,14 C570,20 588,16 600,14"
+                  fill="none"
+                  stroke={waterCrestStroke}
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+
+              {/* Translucent Genie Liquid Body */}
+              <div className={`absolute inset-0 top-1 ${waterBodyGrad} backdrop-blur-[1.5px] overflow-hidden`}>
+                {/* Soft Glassy Shimmer Reflection */}
+                {timer.running && (
+                  <div className="absolute inset-y-0 w-24 bg-linear-to-r from-transparent via-white/22 to-transparent animate-timer-shimmer" />
+                )}
+
+                {/* Tiny Rising Genie Bubbles */}
+                {GENIE_BUBBLES.map((b) => (
+                  <span
+                    key={b.left}
+                    className="absolute bottom-0 rounded-full bg-white/55 border border-white/75 animate-genie-bubble"
+                    style={{
+                      left: b.left,
+                      width: `${b.size}px`,
+                      height: `${b.size}px`,
+                      animationDelay: b.delay,
+                      animationDuration: timer.running ? b.dur : "6.5s",
+                      opacity: timer.running ? 0.78 : 0.35,
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Ambient Focus Glow */}
             {timer.running && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-10 bottom-1 h-14 rounded-full blur-2xl animate-timer-clock-glow"
-                style={{
-                  background: isBreak
-                    ? "rgba(20, 184, 166, 0.38)"
-                    : "rgba(249, 115, 22, 0.38)",
-                }}
+                className="pointer-events-none absolute inset-x-10 bottom-2 h-14 rounded-full blur-2xl animate-timer-clock-glow bg-cyan-300/40"
               />
             )}
 
-            <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between">
+            {/* Top Controls Over Vessel */}
+            <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between z-10">
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold backdrop-blur-md border transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold backdrop-blur-md border ${
                   isLight
-                    ? "bg-white/85 border-slate-200/80 text-[#0B1220]"
-                    : "bg-slate-950/45 border-white/20 text-white"
+                    ? "bg-white/85 border-white/90 text-[#0B1220]"
+                    : "bg-slate-950/45 border-white/25 text-white"
                 }`}
               >
                 <span className="relative flex h-2 w-2 items-center justify-center">
                   {timer.running && (
                     <span
-                      className={`absolute inline-flex h-full w-full rounded-full animate-ping opacity-75 ${
-                        isBreak ? "bg-teal-400" : "bg-orange-400"
+                      className={`absolute inline-flex h-full w-full rounded-full animate-ping opacity-80 ${
+                        isBreak ? "bg-teal-300" : "bg-sky-300"
                       }`}
                     />
                   )}
-                  <Flame
+                  <Droplets
                     className={`relative w-2.5 h-2.5 ${
-                      isBreak ? "text-teal-400" : "text-orange-500 fill-orange-500"
+                      isBreak ? "text-teal-500" : "text-sky-500"
                     }`}
                     aria-hidden="true"
                   />
                 </span>
-                {isBreak ? "Break" : "Focus"}
+                <span>{isBreak ? "Break" : "Focus"}</span>
+                {progressPct > 0 && (
+                  <span className="opacity-75 font-mono-code">{progressPct}%</span>
+                )}
               </span>
 
               <div className="flex items-center gap-1">
@@ -372,7 +411,7 @@ export function FocusGenieDock() {
                   aria-label={timer.chimeEnabled ? "Mute chime" : "Enable chime"}
                   className={`btn-press h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
                     isLight
-                      ? "bg-white/80 text-slate-700 hover:bg-white"
+                      ? "bg-white/82 text-slate-700 hover:bg-white"
                       : "bg-slate-950/45 text-white hover:bg-slate-900/75"
                   }`}
                 >
@@ -388,7 +427,7 @@ export function FocusGenieDock() {
                   aria-label="Minimize timer"
                   className={`btn-press h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
                     isLight
-                      ? "bg-white/80 text-slate-700 hover:bg-white"
+                      ? "bg-white/82 text-slate-700 hover:bg-white"
                       : "bg-slate-950/45 text-white hover:bg-slate-900/75"
                   }`}
                 >
@@ -397,16 +436,13 @@ export function FocusGenieDock() {
               </div>
             </div>
 
-            <div className="absolute inset-x-0 bottom-3 text-center">
-              <div
-                className={`font-display font-extrabold text-[2.45rem] leading-none tracking-[-0.04em] tabular-nums inline-flex items-baseline justify-center ${
-                  isLight ? "text-[#0B1220]" : "text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]"
-                }`}
-              >
+            {/* Crisp High-Contrast Clock Digits Floating Above Genie Water */}
+            <div className="absolute inset-x-0 bottom-5 text-center z-10 pointer-events-none">
+              <div className="font-display font-extrabold text-[2.5rem] leading-none tracking-[-0.04em] tabular-nums inline-flex items-baseline justify-center text-white drop-shadow-[0_2px_12px_rgba(7,35,61,0.62)]">
                 <span>{clock.mm}</span>
                 <span
                   className={`mx-0.5 transition-opacity duration-300 ${
-                    timer.running ? "animate-pulse" : "opacity-80"
+                    timer.running ? "animate-pulse" : "opacity-85"
                   }`}
                 >
                   :
@@ -414,34 +450,16 @@ export function FocusGenieDock() {
                 <span>{clock.ss}</span>
               </div>
             </div>
-
-            {/* Live animated progress ribbon across banner bottom edge */}
-            <div className="absolute inset-x-0 bottom-0 h-1 bg-black/15 overflow-hidden">
-              <div
-                className="relative h-full w-full origin-left transition-transform duration-700 ease-linear overflow-hidden"
-                style={{
-                  transform: `scaleX(${Math.max(timer.running ? 0.03 : 0, progressRatio)})`,
-                  backgroundColor: accentHex,
-                }}
-              >
-                {timer.running && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-0 w-16 bg-linear-to-r from-transparent via-white/70 to-transparent animate-timer-shimmer"
-                  />
-                )}
-              </div>
-            </div>
           </div>
 
           {/* Tight Tactile Controls */}
-          <div className="p-3 space-y-2.5">
+          <div className="p-3 space-y-2.5 bg-white">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleReset}
                 aria-label="Reset timer"
-                className="btn-press h-8 w-8 rounded-full border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
+                className="btn-press h-8 w-8 rounded-full border border-slate-200 bg-[#F8FAFC] hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -455,7 +473,7 @@ export function FocusGenieDock() {
                     ? "bg-[#0B1220] hover:bg-slate-800"
                     : isBreak
                     ? "bg-linear-to-b from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700"
-                    : "bg-linear-to-b from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700"
+                    : "bg-linear-to-b from-sky-500 to-cyan-600 hover:from-sky-600 hover:to-cyan-700"
                 }`}
               >
                 {timer.running ? (
@@ -475,7 +493,7 @@ export function FocusGenieDock() {
                 type="button"
                 onClick={handleSwitchMode}
                 aria-label="Switch focus or break"
-                className="btn-press h-8 w-8 rounded-full border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
+                className="btn-press h-8 w-8 rounded-full border border-slate-200 bg-[#F8FAFC] hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
               >
                 <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -494,7 +512,7 @@ export function FocusGenieDock() {
                     className={`btn-press flex-1 h-7 rounded-lg border text-[11px] font-semibold cursor-pointer ${
                       active
                         ? "bg-[#0B1220] border-[#0B1220] text-white"
-                        : "bg-[#F8FAFC] border-slate-200 text-slate-600 hover:border-orange-300"
+                        : "bg-[#F8FAFC] border-slate-200 text-slate-600 hover:border-sky-300"
                     }`}
                   >
                     {p.label}
@@ -509,7 +527,7 @@ export function FocusGenieDock() {
                 onChange={(e) => handleCustomFocusChange(e.target.value)}
                 aria-label="Custom focus minutes"
                 title="Custom minutes"
-                className="w-11 h-7 px-1 rounded-lg border border-slate-200 bg-white text-center text-[11px] font-mono-code text-[#0B1220] focus:outline-none focus:border-orange-500"
+                className="w-11 h-7 px-1 rounded-lg border border-slate-200 bg-white text-center text-[11px] font-mono-code text-[#0B1220] focus:outline-none focus:border-sky-500"
               />
             </div>
 
@@ -527,7 +545,7 @@ export function FocusGenieDock() {
                     title={t.label}
                     className={`relative h-8 rounded-lg overflow-hidden border-2 cursor-pointer transition-transform duration-150 ease-(--ease-out) hover:scale-[1.03] active:scale-95 ${
                       active
-                        ? "border-orange-500 ring-2 ring-orange-200"
+                        ? "border-sky-500 ring-2 ring-sky-200"
                         : "border-transparent hover:border-slate-300"
                     }`}
                   >
@@ -545,7 +563,7 @@ export function FocusGenieDock() {
         </div>
       )}
 
-      {/* Sleek Animated Bottom-Right Timer Pill */}
+      {/* Sleek Animated Genie Water Timer Pill */}
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
@@ -553,17 +571,60 @@ export function FocusGenieDock() {
         data-timer-running={timer.running ? "true" : "false"}
         aria-expanded={open}
         aria-label={open ? "Close focus timer" : "Open focus timer"}
-        className={`btn-press relative overflow-hidden h-9 pl-2.5 pr-3 rounded-full border inline-flex items-center gap-1.5 text-xs font-bold tabular-nums cursor-pointer backdrop-blur-xl transition-colors ${
+        className={`btn-press relative overflow-hidden h-10 pl-2.5 pr-3.5 rounded-full border inline-flex items-center gap-1.5 text-xs font-bold tabular-nums cursor-pointer backdrop-blur-xl transition-colors ${
           timer.running
-            ? "bg-[#0B1220] border-[#0B1220] text-white animate-timer-pill-aura"
-            : "bg-white/95 border-slate-200/90 text-[#0B1220] shadow-[0_10px_24px_-10px_rgba(11,18,32,0.2)] hover:border-orange-300"
+            ? "bg-[#081526] border-sky-400/50 text-white shadow-[0_12px_28px_-10px_rgba(14,165,233,0.55)]"
+            : "bg-white/95 border-sky-200/85 text-[#0B1220] shadow-[0_10px_24px_-10px_rgba(14,116,144,0.22)] hover:border-sky-400"
         }`}
       >
-        <span className="relative w-5.5 h-5.5 inline-flex items-center justify-center shrink-0">
+        {/* Rising Liquid Genie Water Wave Layer Inside Pill */}
+        <span
+          aria-hidden="true"
+          data-testid="genie-water-pill-fill"
+          style={{ height: `${pillFillPct}%` }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-(--ease-out)"
+        >
+          <svg
+            viewBox="0 0 240 12"
+            preserveAspectRatio="none"
+            className={`absolute -top-2 left-0 w-[200%] h-2.5 ${
+              timer.running ? "animate-genie-pill-wave-fast" : "animate-genie-pill-wave"
+            }`}
+          >
+            <path
+              d="M0,6 C30,0 60,12 90,6 C120,0 150,12 180,6 C210,0 225,8 240,6 L240,12 L0,12 Z"
+              fill={
+                timer.running
+                  ? isBreak
+                    ? "rgba(45,212,191,0.55)"
+                    : "rgba(56,189,248,0.58)"
+                  : isBreak
+                  ? "rgba(45,212,191,0.24)"
+                  : "rgba(56,189,248,0.26)"
+              }
+            />
+          </svg>
+          <span
+            className={`block w-full h-full ${
+              timer.running
+                ? isBreak
+                  ? "bg-linear-to-b from-teal-400/50 to-cyan-600/65"
+                  : "bg-linear-to-b from-sky-400/50 to-blue-600/65"
+                : isBreak
+                ? "bg-linear-to-b from-teal-300/22 to-teal-400/34"
+                : "bg-linear-to-b from-sky-300/22 to-cyan-400/34"
+            }`}
+          />
+        </span>
+
+        {/* Ring + Icon */}
+        <span className="relative z-10 w-5.5 h-5.5 inline-flex items-center justify-center shrink-0">
           {timer.running && (
             <span
               aria-hidden="true"
-              className="absolute inset-0 rounded-full border border-orange-400/70 animate-timer-ring-halo"
+              className={`absolute inset-0 rounded-full border animate-timer-ring-halo ${
+                isBreak ? "border-teal-300/80" : "border-sky-300/80"
+              }`}
             />
           )}
           <svg className="w-5.5 h-5.5 -rotate-90" viewBox="0 0 24 24" aria-hidden="true">
@@ -572,7 +633,7 @@ export function FocusGenieDock() {
               cy="12"
               r={ringRadius}
               fill="none"
-              stroke={timer.running ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.12)"}
+              stroke={timer.running ? "rgba(255,255,255,0.24)" : "rgba(14,165,233,0.18)"}
               strokeWidth="2.2"
             />
             <circle
@@ -580,7 +641,7 @@ export function FocusGenieDock() {
               cy="12"
               r={ringRadius}
               fill="none"
-              stroke={accentHex}
+              stroke={isBreak ? "#14B8A6" : "#0EA5E9"}
               strokeWidth="2.2"
               strokeLinecap="round"
               strokeDasharray={ringCirc}
@@ -592,43 +653,29 @@ export function FocusGenieDock() {
             className={`w-2.5 h-2.5 absolute ${
               timer.running
                 ? isBreak
-                  ? "text-teal-300"
-                  : "text-orange-400"
-                : "text-orange-500"
+                  ? "text-teal-200"
+                  : "text-sky-200"
+                : isBreak
+                ? "text-teal-600"
+                : "text-sky-600"
             }`}
             aria-hidden="true"
           />
         </span>
-        <span className="font-mono-code inline-flex items-baseline">
+
+        {/* Crisp Clock Readout */}
+        <span className="relative z-10 font-mono-code inline-flex items-baseline">
           <span>{clock.mm}</span>
           <span className={timer.running ? "animate-pulse" : ""}>:</span>
           <span>{clock.ss}</span>
         </span>
         {timer.running && (
           <span
-            className={`w-1.5 h-1.5 rounded-full animate-pulse ${
-              isBreak ? "bg-teal-400" : "bg-orange-500"
+            className={`relative z-10 w-1.5 h-1.5 rounded-full animate-pulse ${
+              isBreak ? "bg-teal-300" : "bg-sky-300"
             }`}
             aria-hidden="true"
           />
-        )}
-
-        {/* Slim live animated bottom progress edge inside pill */}
-        {timer.running && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-white/15 overflow-hidden"
-          >
-            <span
-              className="relative block h-full w-full origin-left transition-transform duration-700 ease-linear overflow-hidden"
-              style={{
-                transform: `scaleX(${Math.max(0.05, progressRatio)})`,
-                backgroundColor: accentHex,
-              }}
-            >
-              <span className="absolute inset-y-0 w-10 bg-linear-to-r from-transparent via-white/80 to-transparent animate-timer-shimmer" />
-            </span>
-          </span>
         )}
       </button>
     </div>
