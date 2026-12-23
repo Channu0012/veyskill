@@ -16,6 +16,9 @@ import {
 import {
   getLocalActivityCountsByDay,
   getLocalFocusMinutesByDay,
+  getUserGenderProfile,
+  setUserGenderProfile,
+  type UserGenderProfile,
 } from "@/lib/activity";
 import {
   getAllProgressMap,
@@ -41,6 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [namePromptValue, setNamePromptValue] = useState("");
+  const [namePromptGender, setNamePromptGender] = useState<UserGenderProfile>("unspecified");
   const [namePromptSaving, setNamePromptSaving] = useState(false);
   const [namePromptError, setNamePromptError] = useState<string | null>(null);
   const [dismissedUid, setDismissedUid] = useState<string | null>(null);
@@ -99,6 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setLearnerName(data.user.displayName);
+      setUserGenderProfile(namePromptGender);
       setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
       setNamePromptValue("");
       try {
@@ -131,6 +136,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ) {
         setNamePromptValue((prev) => prev || signedUser.displayName);
       }
+      const existingGender = getUserGenderProfile();
+      if (existingGender) setNamePromptGender(existingGender);
 
       const bundle = await fetchUserBundleFromCloud();
       const mergedProgress = mergeCloudProgressMap(bundle.progressMap);
@@ -525,6 +532,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   {namePromptError}
                 </p>
               )}
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <span className="block text-xs font-semibold text-slate-700">
+                Your Profile (Optional Study Buddy)
+              </span>
+              <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
+                {(
+                  [
+                    { id: "boy" as const, label: "Boy" },
+                    { id: "girl" as const, label: "Girl" },
+                    { id: "unspecified" as const, label: "Off" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setNamePromptGender(opt.id)}
+                    data-testid={`login-gender-${opt.id}`}
+                    className={`h-9 rounded-xl border cursor-pointer transition-colors ${
+                      namePromptGender === opt.id
+                        ? "bg-[#0B1220] border-[#0B1220] text-white"
+                        : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Shows the opposite animated buddy bottom-left (Boy → Girl, Girl → Boy) with calm
+                2-min greetings &amp; 5-min water reminders.
+              </p>
             </div>
 
             <div className="flex items-center gap-2.5 pt-1">

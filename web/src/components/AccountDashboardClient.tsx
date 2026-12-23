@@ -25,9 +25,18 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 import {
+  clearCompanionSnooze,
+  getCompanionAutoEnabled,
+  getCompanionSnoozeUntilMs,
   getLocalActivityCountsByDay,
   getLocalFocusMinutesByDay,
+  getUserGenderProfile,
   mergeActivityLedgers,
+  resolveOppositeCompanion,
+  setCompanionAutoEnabled,
+  setUserGenderProfile,
+  triggerCompanionEvent,
+  type UserGenderProfile,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { subscribeLeaderboardLive } from "@/lib/cloudClient";
@@ -305,6 +314,21 @@ export function AccountDashboardClient() {
       _rev >= 0 ? getLocalFocusMinutesByDay() : {}
     );
   }, [rev, streakState]);
+
+  const studyBuddyState = useMemo(() => {
+    if (rev < 0) {
+      return {
+        gender: "unspecified" as UserGenderProfile,
+        autoEnabled: true,
+        snoozed: false,
+      };
+    }
+    return {
+      gender: (getUserGenderProfile() ?? "unspecified") as UserGenderProfile,
+      autoEnabled: getCompanionAutoEnabled(),
+      snoozed: getCompanionSnoozeUntilMs() > 0,
+    };
+  }, [rev]);
 
   const handleSaveSecurity = async (e: FormEvent) => {
     e.preventDefault();
@@ -1029,6 +1053,92 @@ export function AccountDashboardClient() {
                   Sign in with Google or create an email account to save your display name,
                   password, and learning streak across devices.
                 </p>
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
+              <div className="space-y-1">
+                <h3 className="font-display font-bold text-base text-[#0B1220]">
+                  Study Buddy (Bottom-Left)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Boy profile pairs with the Girl buddy; Girl profile pairs with the Boy buddy.
+                  Glides gently at the bottom-left with zero impact on your timer.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
+                {(
+                  [
+                    { id: "boy" as const, label: "I'm Boy" },
+                    { id: "girl" as const, label: "I'm Girl" },
+                    { id: "unspecified" as const, label: "Off" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`account-gender-${opt.id}`}
+                    onClick={() => {
+                      setUserGenderProfile(opt.id);
+                      if (opt.id !== "unspecified") {
+                        triggerCompanionEvent("welcome", "Hey hi! I'm your study buddy");
+                      }
+                    }}
+                    className={`btn-press h-9 rounded-xl border cursor-pointer transition-colors ${
+                      studyBuddyState.gender === opt.id
+                        ? "bg-[#0B1220] border-[#0B1220] text-white"
+                        : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {resolveOppositeCompanion(studyBuddyState.gender) !== "hidden" && (
+                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCompanionSnooze();
+                      setCompanionAutoEnabled(!studyBuddyState.autoEnabled);
+                    }}
+                    className="font-semibold text-slate-700 hover:text-orange-600 cursor-pointer"
+                  >
+                    Auto 2m hi &amp; 5m water:{" "}
+                    <strong
+                      className={
+                        studyBuddyState.autoEnabled && !studyBuddyState.snoozed
+                          ? "text-orange-600"
+                          : "text-slate-400"
+                      }
+                    >
+                      {studyBuddyState.snoozed
+                        ? "Snoozed (tap to resume)"
+                        : studyBuddyState.autoEnabled
+                        ? "On"
+                        : "Paused"}
+                    </strong>
+                  </button>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => triggerCompanionEvent("welcome", "Hey hi! Ready?")}
+                      className="font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                    >
+                      Say hi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerCompanionEvent("water", "Quick sip of water")}
+                      className="font-bold text-[#0D9488] hover:underline cursor-pointer"
+                    >
+                      Water
+                    </button>
+                  </div>
+                </div>
               )}
             </section>
 

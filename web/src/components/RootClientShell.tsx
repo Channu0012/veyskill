@@ -5,6 +5,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { NavigationProgressBar } from "@/components/NavigationProgressBar";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { FocusGenieDock } from "@/components/FocusGenieDock";
+import { AutonomousCompanionHost } from "@/components/AutonomousCompanionHost";
 
 export function RootClientShell({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +14,7 @@ export function RootClientShell({ children }: { children: React.ReactNode }) {
         <NavigationProgressBar />
       </Suspense>
       {children}
+      <AutonomousCompanionHost />
       <FocusGenieDock />
       <CookieConsentBanner />
     </AuthProvider>

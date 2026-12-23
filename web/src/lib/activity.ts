@@ -4,8 +4,40 @@ import type { CompanionPreference, StreakState } from "@/lib/types";
 const FOCUS_MINUTES_KEY = "veyskill_focus_minutes_v1";
 const ACTIVITY_COUNTS_KEY = "veyskill_activity_counts_v1";
 const COMPANION_PREF_KEY = "veyskill_companion_pref_v1";
+const USER_GENDER_KEY = "veyskill_user_gender_v1";
+const COMPANION_AUTO_KEY = "veyskill_companion_auto_v1";
+const COMPANION_SNOOZE_KEY = "veyskill_companion_snooze_until_v1";
 const TIMER_THEME_KEY = "veyskill_timer_theme_v1";
 const TIMER_STATE_KEY = "veyskill_focus_timer_v1";
+
+export const COMPANION_EVENT_NAME = "veyskill:companion-event";
+export type UserGenderProfile = "boy" | "girl" | "unspecified";
+export type CompanionTriggerAction =
+  | "welcome"
+  | "focus"
+  | "checkin"
+  | "water"
+  | "celebrate";
+
+export function resolveOppositeCompanion(
+  gender: UserGenderProfile | null | undefined
+): CompanionPreference {
+  if (gender === "boy") return "girl";
+  if (gender === "girl") return "boy";
+  return "hidden";
+}
+
+export function triggerCompanionEvent(
+  action: CompanionTriggerAction,
+  messageOverride?: string
+): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(COMPANION_EVENT_NAME, {
+      detail: { action, message: messageOverride },
+    })
+  );
+}
 
 export type TimerThemeId =
   | "porcelain-studio"
@@ -218,8 +250,29 @@ export function computeLocalStreakStats(countsByDay: Record<string, number>): {
   return { currentDays: current, longestDays: longest, totalActiveDays: days.length };
 }
 
+export function getUserGenderProfile(): UserGenderProfile | null {
+  if (!safeWin()) return null;
+  const val = window.localStorage.getItem(USER_GENDER_KEY);
+  if (val === "boy" || val === "girl" || val === "unspecified") return val;
+  return null;
+}
+
+export function setUserGenderProfile(gender: UserGenderProfile): void {
+  if (!safeWin()) return;
+  window.localStorage.setItem(USER_GENDER_KEY, gender);
+  const opposite = resolveOppositeCompanion(gender);
+  window.localStorage.setItem(COMPANION_PREF_KEY, opposite);
+  if (gender !== "unspecified") {
+    window.localStorage.setItem(COMPANION_AUTO_KEY, "1");
+    window.localStorage.removeItem(COMPANION_SNOOZE_KEY);
+  }
+  emitStorageChange();
+}
+
 export function getCompanionPreference(): CompanionPreference | null {
   if (!safeWin()) return null;
+  const gender = getUserGenderProfile();
+  if (gender) return resolveOppositeCompanion(gender);
   const val = window.localStorage.getItem(COMPANION_PREF_KEY);
   if (val === "girl" || val === "boy" || val === "hidden") return val;
   return null;
@@ -228,6 +281,38 @@ export function getCompanionPreference(): CompanionPreference | null {
 export function setCompanionPreference(pref: CompanionPreference): void {
   if (!safeWin()) return;
   window.localStorage.setItem(COMPANION_PREF_KEY, pref);
+  emitStorageChange();
+}
+
+export function getCompanionAutoEnabled(): boolean {
+  if (!safeWin()) return true;
+  const raw = window.localStorage.getItem(COMPANION_AUTO_KEY);
+  return raw !== "0";
+}
+
+export function setCompanionAutoEnabled(enabled: boolean): void {
+  if (!safeWin()) return;
+  window.localStorage.setItem(COMPANION_AUTO_KEY, enabled ? "1" : "0");
+  if (enabled) window.localStorage.removeItem(COMPANION_SNOOZE_KEY);
+  emitStorageChange();
+}
+
+export function getCompanionSnoozeUntilMs(): number {
+  if (!safeWin()) return 0;
+  const n = Number(window.localStorage.getItem(COMPANION_SNOOZE_KEY) || 0);
+  return Number.isFinite(n) && n > Date.now() ? n : 0;
+}
+
+export function snoozeCompanionForMinutes(minutes = 30): void {
+  if (!safeWin()) return;
+  const until = Date.now() + Math.max(1, minutes) * 60_000;
+  window.localStorage.setItem(COMPANION_SNOOZE_KEY, String(until));
+  emitStorageChange();
+}
+
+export function clearCompanionSnooze(): void {
+  if (!safeWin()) return;
+  window.localStorage.removeItem(COMPANION_SNOOZE_KEY);
   emitStorageChange();
 }
 
@@ -249,7 +334,7 @@ export function getDefaultTimerState(): PersistedTimerState {
     mode: "focus",
     focusMinutes: 25,
     breakMinutes: 5,
-    hydrationMinutes: 30,
+    hydrationMinutes: 0,
     chimeEnabled: true,
     running: false,
     endAtMs: null,
