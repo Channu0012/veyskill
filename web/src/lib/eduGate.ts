@@ -32,9 +32,9 @@ export interface EduGateResult {
   summary: CourseEduGateSummary;
 }
 
-// Minimum strict certification-grade approval thresholds
-export const EDU_MIN_TOTAL_SCORE = 65;
-export const EDU_MIN_PEDAGOGY_SCORE = 25;
+// EduGate V3 balanced certification-grade approval thresholds
+export const EDU_MIN_TOTAL_SCORE = 58;
+export const EDU_MIN_PEDAGOGY_SCORE = 18;
 
 // YouTube official category IDs mapped to names
 const NON_EDU_CATEGORY_IDS = new Set([
@@ -63,7 +63,8 @@ const NON_EDU_CATEGORY_LABELS =
 
 const EDU_CATEGORY_LABELS = /^(education|science\s*&\s*technology|howto\s*&\s*style)$/i;
 
-// Known non-course channels (music labels, movie studios, podcasts, talk shows, commentary, tech reviewers, comedy, gaming, sports, news)
+// Known non-educational entertainment channels (music labels, movie studios, comedy, gaming, sports, gossip news, gadget unboxings)
+// Note: Educational deep-dive podcasts, TED-Ed, science explainers, and technical talks are evaluated by subject merit!
 const BLOCKED_CHANNEL_PATTERNS: {
   pattern: RegExp;
   type: CourseEduGateSummary["contentType"];
@@ -87,32 +88,19 @@ const BLOCKED_CHANNEL_PATTERNS: {
     label: "movie/TV/OTT entertainment channel",
   },
   {
-    pattern:
-      /\b(lex\s*fridman|joe\s*rogan|powerfuljre|beerbiceps|ranveer\s*allahbadia|the\s*ranveer\s*show|raj\s*shamani|figuring\s*out|nikhil\s*kamath|wtf\s+is|diary\s*of\s*a\s*ceo|steven\s*bartlett|chris\s*williamson|modern\s*wisdom|all-?in\s*podcast|impaulsive|flagrant|h3\s*podcast|valutainment|patrick\s*bet-?david|jay\s*shetty|mel\s*robbins|lewis\s*howes|impact\s*theory|tom\s*bilyeu|tim\s*ferriss|huberman\s*lab|my\s*first\s*million|acquired\s*podcast|dwarkesh|lenny'?s\s*podcast|dostcast|prakhar\s*ke\s*pravachan|raw\s*talks|trs\s*clips|podcast\s*clips|unfiltered\s*by|talk\s*show)\b/i,
-    type: "podcast",
-    label: "podcast or talk-show channel",
+    pattern: /\b(impaulsive|flagrant|h3\s*podcast|kapil\s*sharma|samay\s*raina)\b/i,
+    type: "comedy",
+    label: "comedy entertainment show channel",
   },
   {
     pattern:
-      /\b(sandeep\s*maheshwari|vivek\s*bindra|sonu\s*sharma|harshvardhan\s*jain|garyvee|tony\s*robbins|simerjeet\s*singh|tedx\s*talks?|tedx)\b|^ted$/i,
-    type: "motivation",
-    label: "motivational / talk channel",
-  },
-  {
-    pattern:
-      /\b(dhruv\s*rathee|nitish\s*rajput|mohak\s*mangal|soch\s*by\s*mohak|johnny\s*harris|vox|vice|coldfusion|magnatesmedia|james\s*jani|lemmino|wendover|polymatter|think\s*school)\b/i,
-    type: "documentary",
-    label: "commentary / documentary channel",
-  },
-  {
-    pattern:
-      /\b(linus\s*tech\s*tips|mkbhd|marques\s*brownlee|dave2d|mrwhosetheboss|technical\s*guruji|trakintech|geekyranjit|beebom|unbox\s*therapy|jerryrigeverything|shortcircuit|techlinked|austin\s*evans|hardware\s*unboxed|gamers\s*nexus)\b/i,
+      /\b(linus\s*tech\s*tips|mkbhd|marques\s*brownlee|dave2d|mrwhosetheboss|technical\s*guruji|trakintech|geekyranjit|beebom|unbox\s*therapy|jerryrigeverything|shortcircuit|austin\s*evans|hardware\s*unboxed)\b/i,
     type: "review",
-    label: "tech news / gadget review channel",
+    label: "gadget review / unboxing channel",
   },
   {
     pattern:
-      /\b(carryminati|round2hell|bb\s*ki\s*vines|ashish\s*chanchlani|harsh\s*beniwal|amit\s*bhadana|elvish\s*yadav|fukra\s*insaan|triggered\s*insaan|kapil\s*sharma|zakir\s*khan|samay\s*raina|tanmay\s*bhat|kenny\s*sebastian|biswa|munawar|kunal\s*kamra|mrbeast|dude\s*perfect|logan\s*paul|jake\s*paul|sidemen|pewdiepie|ishowspeed|kai\s*cenat|xqc)\b/i,
+      /\b(carryminati|round2hell|bb\s*ki\s*vines|ashish\s*chanchlani|harsh\s*beniwal|amit\s*bhadana|elvish\s*yadav|fukra\s*insaan|triggered\s*insaan|zakir\s*khan|tanmay\s*bhat|kenny\s*sebastian|biswa|munawar|kunal\s*kamra|mrbeast|dude\s*perfect|logan\s*paul|jake\s*paul|sidemen|pewdiepie|ishowspeed|kai\s*cenat|xqc)\b/i,
     type: "comedy",
     label: "comedy/entertainment creator channel",
   },
@@ -136,7 +124,7 @@ const BLOCKED_CHANNEL_PATTERNS: {
   },
   {
     pattern:
-      /\b(aaj\s*tak|abp\s*news|india\s*tv|ndtv|zee\s*news|republic|times\s*now|tv9|news18|bbc\s*news|cnn|fox\s*news|msnbc|sky\s*news|al\s*jazeera|entertainment\s*live|pinkvilla|bollywood\s*hungama|filmfare|zoom\s*tv|instant\s*bollywood|firstpost|wion)\b/i,
+      /\b(aaj\s*tak|abp\s*news|india\s*tv|ndtv|zee\s*news|republic|times\s*now|tv9|news18|bbc\s*news|cnn|fox\s*news|msnbc|sky\s*news|al\s*jazeera|entertainment\s*live|pinkvilla|bollywood\s*hungama|filmfare|zoom\s*tv|instant\s*bollywood)\b/i,
     type: "news",
     label: "news/gossip broadcast channel",
   },
@@ -180,17 +168,21 @@ const PODCAST_TRANSCRIPT_PATTERNS =
 const STRICT_TEACHING_OVERRIDE_PATTERNS =
   /\b(music\s+theory|chord\s+progressions?|ear\s+training|piano\s+(?:lesson|tutorial|course)|guitar\s+(?:lesson|tutorial|course)|violin\s+(?:lesson|tutorial)|vocal\s+(?:lesson|training|coaching)|audio\s+engineering|music\s+production\s+(?:course|tutorial)|sound\s+design\s+(?:course|tutorial)|ableton\s+(?:course|tutorial)|fl\s+studio\s+(?:course|tutorial)|unity\s+(?:course|tutorial|3d|2d)|unreal\s+engine\s+(?:course|tutorial)|godot\s+(?:course|tutorial)|game\s+dev(?:elopment)?\s+(?:course|tutorial)|blender\s+(?:course|tutorial)|cinematography\s+(?:course|lesson|tutorial)|film\s+editing\s+(?:course|tutorial)|color\s+grading\s+(?:course|tutorial)|premiere\s+pro\s+(?:course|tutorial)|after\s+effects\s+(?:course|tutorial)|davinci\s+resolve\s+(?:course|tutorial)|screenwriting\s+(?:course|lesson)|sports\s+science|biomechanics|anatomy\s+of)\b/i;
 
-// AXIS 1: PEDAGOGY / COURSE-FORMAT INTENT (MUST genuinely TEACH — bare topic nouns never count!)
+// Pure celebrity/gossip/comedy podcast guard
+const ENTERTAINMENT_PODCAST_PATTERNS =
+  /\b(celebrity\s+(?:podcast|interview|gossip)|dating\s+podcast|relationship\s+podcast|comedy\s+podcast|true\s+crime\s+podcast|roast\s+podcast|horror\s+story\s+podcast|ghost\s+story\s+podcast|actor\s+interview|actress\s+interview|movie\s+cast\s+interview|cricket\s+interview)\b/i;
+
+// AXIS 1: PEDAGOGY / EXPLAINER / COURSE-FORMAT INTENT (recognizes real STEM visualizers, lectures, tutorials & structured series!)
 const PEDAGOGY_FORMAT_KEYWORDS =
-  /\b(full\s+course|complete\s+course|crash\s+course|certificate\s+course|certification\s+(?:course|prep|training)|course\s+for\s+beginners|university\s+course|online\s+course|\bcourse\b|complete\s+tutorial|beginner\s+tutorial|full\s+tutorial|\btutorial\b|\blecture\b|lecture\s+#?\d+|\blesson\b|\bmodule\b|module\s+#?\d+|\bchapter\b|unit\s+#?\d+|part\s+\d+|sem(?:ester)?\s*\d+|complete\s+beginner|\bbootcamp\b|\bmasterclass\b|\bdiploma\b|for\s+beginners|beginner\s+to\s+advanced|from\s+scratch|zero\s+to\s+hero|in\s+code|spelled\s+out|step\s+by\s+step|explained|fundamentals|introduction\s+to|intro\s+to|\bsyllabus\b|\bcurriculum\b|certification|exam\s+prep|interview\s+prep|interview\s+questions|mock\s+interview|coding\s+interview|system\s+design\s+interview|placement\s+prep|dsa\s+sheet|lab\s+manual|\bpractical\b|\bviva\b|hands-?on\s+lab|capstone\s+project|aws\s+saa|saa-?c03|az-?900|gcp\s+ace|comptia|ccna|pmp|cfa|ckad|cka|ncert|cbse|icse|vtu|aktu|nptel|swayam|mit\s*ocw|\broadmap\b|complete\s+guide|practical\s+guide|study\s+guide|\bhandbook\b|\bworkshop\b|\bseminar\b|\btraining\b|class\s+\d+|one\s+shot|marathon|revision|problem\s+solving|solved\s+examples|theory\s+and\s+practice|hands-?on|project-?based|how\s+to\s+(?:build|code|create|design|use|learn|solve|implement|deploy|write|make|analyze|configure|program)|let'?s\s+(?:build|code|implement|create|write)|learn\s+[a-z][a-z0-9+#.\-]{1,20}|what\s+is\s+(?:a|an)\s+[a-z])\b|पूर्ण\s*कोर्स|ट्यूटोरियल|व्याख्यान|कक्षा|सीखें|कोर्स|ಕೋರ್ಸ್|ಪಾಠ|பாடம்|కోర్సు/i;
+  /\b(full\s+course|complete\s+course|crash\s+course|certificate\s+course|certification\s+(?:course|prep|training)|course\s+for\s+beginners|university\s+course|online\s+course|\bcourse\b|complete\s+tutorial|beginner\s+tutorial|full\s+tutorial|\btutorial\b|\blecture\b|lecture\s+#?\d+|lec\s*#?\d+|\blesson\b|\bmodule\b|module\s+#?\d+|\bchapter\b|ch\s*#?\d+|unit\s+#?\d+|part\s+[ivx\d]+|week\s*#?\d+|day\s*#?\d+|session\s*#?\d+|sem(?:ester)?\s*\d+|complete\s+beginner|\bbootcamp\b|\bmasterclass\b|\bdiploma\b|for\s+beginners|for\s+developers|for\s+engineers|for\s+students|beginner\s+to\s+advanced|from\s+scratch|zero\s+to\s+hero|from\s+first\s+principles|in\s+code|spelled\s+out|step\s+by\s+step|explained|simplified|demystified|visualized|visualizing|intuition|essence\s+of|art\s+of|science\s+of|math\s+of|mathematics\s+of|physics\s+of|deep\s*-?dive|under\s+the\s+hood|inside\s+(?:a|an|the)|primer|foundations?|fundamentals|basics\s+of|principles\s+of|introduction\s+to|intro\s+to|overview\s+of|breakdown|getting\s+started|quick\s*start|in\s+\d+\s+(?:minutes?|mins?|hours?|hrs?|seconds?)|\b101\b|\b102\b|\b201\b|cs\s*\d{2,3}|ee\s*\d{2,3}|math\s*\d{2,3}|phys\s*\d{2,3}|\bsyllabus\b|\bcurriculum\b|certification|exam\s+prep|interview\s+prep|interview\s+questions|mock\s+interview|coding\s+interview|system\s+design\s+interview|placement\s+prep|dsa\s+sheet|lab\s+manual|\bpractical\b|\bviva\b|hands-?on\s+lab|capstone\s+project|aws\s+saa|saa-?c03|az-?900|gcp\s+ace|comptia|ccna|pmp|cfa|ckad|cka|ncert|cbse|icse|vtu|aktu|nptel|swayam|mit\s*ocw|\broadmap\b|complete\s+guide|practical\s+guide|study\s+guide|beginner'?s?\s+guide|\bhandbook\b|cheat\s*sheet|\bworkshop\b|\bseminar\b|\btraining\b|class\s+\d+|one\s+shot|marathon|revision|problem\s+solving|solved\s+examples|theory\s+and\s+practice|hands-?on|project-?based|derivation|proof\s+of|theorem|concepts?|patterns?|exercises?|how\s+(?:to\s+(?:build|code|create|design|use|learn|solve|implement|deploy|write|make|analyze|configure|program|master|debug|optimize)|[a-z][a-z0-9+#.\-\s]{1,28}\s+works?)|why\s+[a-z][a-z0-9+#.\-\s]{1,28}\s+(?:works?|matters?)|let'?s\s+(?:build|code|implement|create|write|solve)|learn\s+[a-z][a-z0-9+#.\-]{1,20}|what\s+(?:is|are)\s+(?:a|an)?\s*[a-z]|mastering\s+[a-z]|understanding\s+[a-z]|building\s+(?:a|an)\s+[a-z])\b|पूर्ण\s*कोर्स|ट्यूटोरियल|व्याख्यान|कक्षा|सीखें|कोर्स|ಕೋರ್ಸ್|ಪಾಠ|பாடம்|కోర్సు/i;
 
-// AXIS 2: SUBJECT / LEARNABLE DISCIPLINE KEYWORDS
+// AXIS 2: SUBJECT / LEARNABLE DISCIPLINE KEYWORDS (comprehensive STEM, CS, AI, Math, Design, Business, Exams & Languages)
 const SUBJECT_DOMAIN_KEYWORDS =
-  /\b(programming|coding|software\s+engineering|web\s+development|app\s+development|full\s*-?stack|backend|frontend|data\s+structures|algorithms?|dsa\b|system\s+design|computer\s+science|cs50|operating\s+systems?|computer\s+networks?|dbms|compiler|memory\s+allocators?|machine\s+learning|deep\s+learning|neural\s+networks?|artificial\s+intelligence|generative\s+ai|gen\s*ai|llm\b|gpt\b|transformers?|nlp\b|computer\s+vision|pytorch|tensorflow|scikit-?learn|pandas|numpy|data\s+science|data\s+analytics?|statistics|probability|linear\s+algebra|calculus|discrete\s+math|python|javascript|typescript|react(?:\.?js)?|next\.?js|node\.?js|express|java\b|spring\s*boot|c\+\+|rust\b|golang|kotlin|swift|flutter|dart|php|laravel|django|flask|fastapi|sql\b|postgresql|mysql|mongodb|redis|graphql|rest\s+api|docker|kubernetes|k8s|terraform|ansible|jenkins|ci\/cd|aws\b|azure|gcp\b|cloud\s+computing|devops|linux|cybersecurity|ethical\s+hacking|networking|blockchain|solidity|git\s+and\s+github|figma|ui\/ux|ux\s+design|ui\s+design|wirefram|graphic\s+design|product\s+design|blender|3d\s+modeling|photoshop|illustrator|indesign|canva|premiere\s+pro|after\s+effects|davinci\s+resolve|video\s+editing|color\s+grading|music\s+theory|chord\s+progressions?|unity|unreal\s+engine|godot|game\s+development|digital\s+marketing|seo\b|google\s+ads|meta\s+ads|social\s+media\s+marketing|email\s+marketing|content\s+marketing|copywriting|excel|power\s+bi|tableau|accounting|bookkeeping|financial\s+modeling|economics|microeconomics|macroeconomics|corporate\s+finance|investment\s+banking|physics|chemistry|organic\s+chemistry|biology|mathematics|math\b|algebra|geometry|trigonometry|history|world\s+history|geography|political\s+science|sociology|psychology|philosophy|constitutional\s+law|law\b|medical|anatomy|physiology|pharmacology|nursing|mbbs|upsc|ias\b|jee\b|neet\b|gate\b|cat\b|gmat|gre\b|sat\b|ielts|toefl|english\s+grammar|spoken\s+english|communication\s+skills|public\s+speaking|project\s+management|product\s+management|agile|scrum|jira|salesforce|sap\b|autocad|solidworks|matlab|robotics|embedded\s+systems|arduino|raspberry\s+pi|verilog|vlsi|biotech|astrophysics|quantum|thermodynamics|fluid\s+mechanics|structural\s+engineering|civil\s+engineering|mechanical\s+engineering|electrical\s+engineering)\b/i;
+  /\b(programming|coding|software\s+engineering|software\s+architecture|web\s+development|web\s+dev|app\s+development|full\s*-?stack|backend|frontend|data\s+structures|algorithms?|dsa\b|system\s+design|distributed\s+systems?|microservices?|load\s+balanc\w*|caching|sharding|computer\s+science|cs50|operating\s+systems?|virtual\s+memory|processes?|threads?|concurrency|computer\s+networks?|tcp\/ip|http\b|dns\b|oauth|jwt\b|encryption|cryptography|dbms|compiler|memory\s+allocators?|pointers?|recursion|dynamic\s+programming|binary\s+trees?|linked\s+lists?|hash\s+maps?|sorting|graphs?|graph\s+theory|big\s*o|complexity|machine\s+learning|deep\s+learning|neural\s+networks?|backprop(?:agation)?|gradient\s+descent|artificial\s+intelligence|generative\s+ai|gen\s*ai|ai\s+agents?|agentic|llm\b|llms\b|gpt\b|transformers?|attention\s+mechanism|embeddings?|fine-?tuning|rag\b|prompt\s+engineering|nlp\b|computer\s+vision|pytorch|tensorflow|scikit-?learn|pandas|numpy|data\s+science|data\s+analytics?|statistics|probability|linear\s+algebra|eigenvalues?|eigenvectors?|matrices|matrix|vectors?|determinants?|dot\s+product|cross\s+product|calculus|derivatives?|integrals?|differential\s+equations?|discrete\s+math|python|javascript|typescript|html\b|css\b|tailwind|react(?:\.?js)?|next\.?js|vue(?:\.?js)?|angular|svelte|node\.?js|express|java\b|spring\s*boot|c\+\+|rust\b|golang|kotlin|swift|flutter|dart|php|laravel|django|flask|fastapi|sql\b|postgresql|mysql|mongodb|redis|prisma|drizzle|supabase|firebase|graphql|rest\s+api|docker|kubernetes|k8s|terraform|ansible|jenkins|ci\/cd|aws\b|azure|gcp\b|cloud\s+computing|devops|linux|cybersecurity|ethical\s+hacking|networking|blockchain|solidity|git\s+and\s+github|git\b|github|testing|unit\s+tests?|playwright|cypress|vitest|figma|ui\/ux|ux\s+design|ui\s+design|wirefram|typography|color\s+theory|graphic\s+design|product\s+design|blender|3d\s+modeling|photoshop|illustrator|indesign|canva|premiere\s+pro|after\s+effects|davinci\s+resolve|video\s+editing|color\s+grading|music\s+theory|chord\s+progressions?|unity|unreal\s+engine|godot|game\s+development|digital\s+marketing|seo\b|google\s+ads|meta\s+ads|social\s+media\s+marketing|email\s+marketing|content\s+marketing|copywriting|excel|power\s+bi|tableau|accounting|bookkeeping|financial\s+modeling|economics|microeconomics|macroeconomics|corporate\s+finance|investment\s+banking|investing|taxation|physics|quantum\s+mechanics|relativity|electromagnetism|optics|chemistry|organic\s+chemistry|biochemistry|biology|genetics|neuroscience|mathematics|math\b|algebra|geometry|trigonometry|number\s+theory|history|world\s+history|geography|political\s+science|sociology|psychology|philosophy|constitutional\s+law|law\b|medical|anatomy|physiology|pharmacology|nursing|mbbs|upsc|ias\b|jee\b|neet\b|gate\b|cat\b|gmat|gre\b|sat\b|ielts|toefl|english\s+grammar|spoken\s+english|communication\s+skills|public\s+speaking|project\s+management|product\s+management|agile|scrum|jira|salesforce|sap\b|autocad|solidworks|matlab|robotics|embedded\s+systems|arduino|raspberry\s+pi|esp32|circuits?|electronics|verilog|vlsi|biotech|astrophysics|astronomy|quantum|thermodynamics|fluid\s+mechanics|structural\s+engineering|civil\s+engineering|mechanical\s+engineering|electrical\s+engineering)\b/i;
 
-// Known global + Indian structured educational channels (podcasts/commentary/tech-review channels strictly excluded!)
+// Known global + Indian educational creators & institutions (widely trusted educators)
 const TRUSTED_EDU_CHANNELS =
-  /\b(university|college|academy|institute|school|mit\s*opencourseware|stanford|harvard|cs50|berkeley|oxford|yale|nptel|khan\s+academy|freecodecamp|3blue1brown|karpathy|statquest|computerphile|numberphile|crashcourse|ted-?ed|edureka|simplilearn|coursera|udemy|codecademy|great\s+learning|intellipaat|scaler|apna\s+college|coder\s+army|sheryians|codewithharry|chai\s+aur\s+code|hitesh\s+choudhary|telusko|take\s*u?\s*forward|striver|love\s+babbar|kunal\s+kushwaha|jenny'?s\s+lectures|gate\s+smashers|neso\s+academy|abdul\s+bari|geeksforgeeks|physics\s+wallah|pw\b|unacademy|vedantu|byju'?s|drishti\s+ias|study\s+iq|techworld\s+with\s+nana|traversy\s+media|fireship|net\s+ninja|programming\s+with\s+mosh|web\s+dev\s+simplified|bytebytego|neetcode|corey\s+schafer|sentdex|neuralnine|dave\s+ebbelaar|krish\s+naik|campusx|ws\s*cube|marketing\s+fundas|piyush\s+sachdeva|anuj\s+bhaiya|harkirat|sanket\s+singh|kevin\s+powell|hussein\s+nasser|mosh|cs\s+dojo|tech\s+with\s+tim|bro\s+code|super\s*simple\s*dev|javascript\s+mastery|sonny\s+sangha|designcourse|aj\s*smart|flux\s+academy|microsoft\s+developer|google\s+cloud\s+tech|google\s+developers|aws\s+online|ibm\s+technology|cloudflare|vercel|jetbrains|github|mongodb|postman|docker|cncf|linux\s+foundation|deeplearning\.?ai|hugging\s+face|nvidia\s+developer|mohit\s+decodes|coding\s+with\s+sagar|5\s+minutes\s+engineering|yash\s+jain)\b/i;
+  /\b(university|college|academy|institute|school|mit\s*opencourseware|stanford|harvard|cs50|berkeley|oxford|yale|cmu|princeton|columbia|caltech|eth\s*zurich|iisc|iit\b|iiit\b|nptel|khan\s+academy|brilliant|freecodecamp|3blue1brown|karpathy|statquest|computerphile|numberphile|mathologer|blackpenredpen|professor\s+leonard|organic\s+chemistry\s+tutor|eddie\s+woo|patrickjmt|zach\s+star|welch\s+labs|veritasium|kurzgesagt|two\s+minute\s+papers|yannic\s+kilcher|ai\s+explained|branch\s+education|ben\s+eater|sebastian\s+lague|engineering\s+mindset|crashcourse|ted-?ed|edureka|simplilearn|coursera|udemy|codecademy|scrimba|egghead|frontend\s+masters|great\s+learning|intellipaat|scaler|apna\s+college|college\s+wallah|apni\s+kaksha|coder\s+army|sheryians|codewithharry|chai\s+aur\s+code|hitesh\s+choudhary|piyush\s+garg|akshay\s+saini|namaste|telusko|take\s*u?\s*forward|takeuforward|striver|love\s+babbar|codehelp|aditya\s+verma|tech\s+dose|kunal\s+kushwaha|jenny'?s\s+lectures|gate\s+smashers|neso\s+academy|abdul\s+bari|geeksforgeeks|physics\s+wallah|pw\b|unacademy|vedantu|byju'?s|drishti\s+ias|study\s+iq|techworld\s+with\s+nana|traversy\s+media|fireship|net\s+ninja|programming\s+with\s+mosh|web\s+dev\s+simplified|bytebytego|neetcode|corey\s+schafer|sentdex|neuralnine|dave\s+ebbelaar|krish\s+naik|campus\s*x|codebasics|alex\s+the\s+analyst|luke\s+barousse|ken\s+jee|tina\s+huang|nicholas\s+renotte|ws\s*cube|marketing\s+fundas|piyush\s+sachdeva|anuj\s+bhaiya|harkirat|sanket\s+singh|kevin\s+powell|hussein\s+nasser|mosh|cs\s+dojo|tech\s+with\s+tim|bro\s+code|super\s*simple\s*dev|javascript\s+mastery|sonny\s+sangha|designcourse|aj\s*smart|flux\s+academy|low\s+level|jack\s+herrington|josh\s+tried\s+coding|bytegrad|arjancodes|mcoding|thapa\s+technical|technical\s+suneja|rohit\s+negi|pepcoding|coding\s+blocks|coding\s+ninjas|microsoft\s+developer|google\s+cloud\s+tech|google\s+developers|google\s+deepmind|openai|anthropic|langchain|aws\s+online|ibm\s+technology|cloudflare|vercel|jetbrains|github|mongodb|postman|docker|cncf|linux\s+foundation|deeplearning\.?ai|hugging\s+face|nvidia\s+developer|mohit\s+decodes|coding\s+with\s+sagar|5\s+minutes\s+engineering|lex\s*fridman|dwarkesh|huberman\s*lab)\b/i;
 
 const INSTRUCTIONAL_TRANSCRIPT_TERMS = [
   "example",
@@ -343,11 +335,19 @@ async function runOptionalLlmCheck(
     .filter(Boolean)
     .join("\n");
 
-  const prompt = `You are the strict certification gatekeeper for Veyskill — an academic learning platform that issues cryptographically verifiable SHA-256 certificates.
+  const prompt = `You are the smart educational gatekeeper for Veyskill — a learning platform that structures public YouTube educational content into courses with quizzes and certificates.
 
-STRICT RULE — ONLY APPROVE genuine structured education worthy of a certificate:
-- ALLOW: structured courses, university lectures, coding/design/engineering/science/math/business/language tutorials, exam prep (JEE/NEET/UPSC/GATE/SAT/IELTS), hands-on workshops, music theory lessons, game-dev/film-editing tutorials.
-- STRICTLY REJECT: podcasts, video podcasts, interviews, talk shows, fireside chats, debates, panels, TED/TEDx/motivational speeches, career/salary vlogs, day-in-the-life, opinions/rants, documentaries, video essays, tech news, unboxings, gadget/product reviews, reactions, songs, music videos, lyrics, jukeboxes, movies, trailers, scenes, comedy, pranks, gaming gameplay, sports, news, gossip, memes, Shorts.
+ALLOW genuine learning & educational content:
+- Structured courses, bootcamps, crash courses, university lectures, tutorials, exam prep (JEE/NEET/UPSC/GATE/SAT/IELTS/AWS/etc.), hands-on workshops, music theory / game-dev / film-editing lessons.
+- Visual STEM/math/CS/science explainers (e.g. 3Blue1Brown "Essence of calculus", Veritasium physics/math, Kurzgesagt science, "How Transformers Work", "Virtual Memory", "SQL Joins").
+- Deep-dive technical, academic, scientific, or engineering podcasts/talks that genuinely teach a skill or concept.
+
+STRICTLY REJECT non-educational entertainment:
+- Songs, music videos, lyrics, jukeboxes, bhajans, remixes.
+- Full movies, trailers, teasers, movie scenes, web series, TV serials.
+- Comedy, roasts, pranks, memes, reactions, celebrity gossip, reality TV.
+- Gaming gameplay/highlights, sports broadcasts/highlights, breaking news/politics.
+- Personal/couple/travel vlogs, hauls, mukbang, ASMR, gadget unboxings/drop tests, Shorts.
 
 Return ONLY valid JSON:
 {"isCertifiableCourse":boolean,"score":number,"contentType":"course"|"tutorial"|"lecture"|"podcast"|"interview"|"talk"|"motivation"|"review"|"documentary"|"music"|"movie"|"entertainment"|"gaming"|"vlog"|"comedy"|"sports"|"news"|"short","reason":"one calm sentence"}
@@ -509,14 +509,24 @@ export function evaluateEducationalHeuristics(input: EduGateVideoInput): EduGate
     }
   }
 
-  // 3. Hard block non-course formats (ALWAYS checked before any keyword scoring!)
-  if (PODCAST_TITLE_PATTERNS.test(title)) {
-    return makeResult(false, 6, 0, 0, "podcast", source, getFriendlyBlockReason("podcast"), [
-      "blocked_title:podcast_pattern",
+  // 3. Hard block genuine non-educational entertainment (educational podcasts/deep-dives allowed when subject-rich!)
+  const hasEduSubjectSignal =
+    SUBJECT_DOMAIN_KEYWORDS.test(title) ||
+    SUBJECT_DOMAIN_KEYWORDS.test(tagsText) ||
+    TRUSTED_EDU_CHANNELS.test(channel);
+
+  if (ENTERTAINMENT_PODCAST_PATTERNS.test(title)) {
+    return makeResult(false, 8, 0, 0, "podcast", source, getFriendlyBlockReason("podcast"), [
+      "blocked_title:entertainment_podcast",
     ]);
   }
-  if (NON_COURSE_INTERVIEW_PATTERNS.test(title)) {
-    return makeResult(false, 8, 0, 0, "interview", source, getFriendlyBlockReason("interview"), [
+  if (PODCAST_TITLE_PATTERNS.test(title) && !hasEduSubjectSignal) {
+    return makeResult(false, 12, 0, 0, "podcast", source, getFriendlyBlockReason("podcast"), [
+      "blocked_title:non_edu_podcast_pattern",
+    ]);
+  }
+  if (NON_COURSE_INTERVIEW_PATTERNS.test(title) && !hasEduSubjectSignal) {
+    return makeResult(false, 12, 0, 0, "interview", source, getFriendlyBlockReason("interview"), [
       "blocked_title:interview_pattern",
     ]);
   }
@@ -530,24 +540,30 @@ export function evaluateEducationalHeuristics(input: EduGateVideoInput): EduGate
       "blocked_title:movie_pattern",
     ]);
   }
-  if (MOTIVATION_TALK_PATTERNS.test(title)) {
+  if (MOTIVATION_TALK_PATTERNS.test(title) && !hasEduSubjectSignal) {
     const isTalk = /\b(ted\s*talk|tedx|keynote|convocation|commencement)\b/i.test(title);
     const kind: CourseEduGateSummary["contentType"] = isTalk ? "talk" : "motivation";
-    return makeResult(false, 8, 0, 0, kind, source, getFriendlyBlockReason(kind), [
+    return makeResult(false, 12, 0, 0, kind, source, getFriendlyBlockReason(kind), [
       `blocked_title:${kind}_pattern`,
     ]);
   }
-  if (DOCUMENTARY_NEWS_REVIEW_PATTERNS.test(title)) {
-    const isReview = /\b(unboxing|camera\s+test|battery\s+test|speed\s+test|drop\s+test|teardown|first\s+impressions|worth\s+buying|before\s+you\s+buy|review|best\s+|tier\s+list|ranking)\b/i.test(title);
+  if (DOCUMENTARY_NEWS_REVIEW_PATTERNS.test(title) && !hasStrictTeachingOverride) {
+    const isReview = /\b(unboxing|camera\s+test|battery\s+test|speed\s+test|drop\s+test|teardown|first\s+impressions|worth\s+buying|before\s+you\s+buy|hands-on\s+review|review|best\s+|tier\s+list|ranking)\b/i.test(title);
     const isNews = /\b(breaking\s+news|news\s+update|live\s+news|geopolitics|political|election|budget|parliament)\b/i.test(title);
-    const kind: CourseEduGateSummary["contentType"] = isReview
-      ? "review"
-      : isNews
-      ? "news"
-      : "documentary";
-    return makeResult(false, 10, 0, 0, kind, source, getFriendlyBlockReason(kind), [
-      `blocked_title:${kind}_pattern`,
-    ]);
+    const isDoc = /\b(documentary|mini\s*-?doc|docuseries|true\s+crime|conspiracy|unsolved\s+mystery)\b/i.test(title);
+    if (isReview || isNews || !hasEduSubjectSignal || /\b(true\s+crime|conspiracy|scam|unsolved)\b/i.test(title)) {
+      const kind: CourseEduGateSummary["contentType"] = isReview
+        ? "review"
+        : isNews
+        ? "news"
+        : isDoc
+        ? "documentary"
+        : "entertainment";
+      return makeResult(false, 10, 0, 0, kind, source, getFriendlyBlockReason(kind), [
+        `blocked_title:${kind}_pattern`,
+      ]);
+    }
+    signals.push("edu_documentary_allowed");
   }
   if (ENTERTAINMENT_TITLE_PATTERNS.test(title) && !hasStrictTeachingOverride) {
     const isComedy = /\b(comedy|roast|prank|funny|laugh|meme|bigg\s+boss)\b/i.test(title);
@@ -568,18 +584,19 @@ export function evaluateEducationalHeuristics(input: EduGateVideoInput): EduGate
     ]);
   }
 
-  // 4. Description & Transcript anti-spoof guards (stops renamed songs, movies & podcasts!)
-  if (PODCAST_DESC_PATTERNS.test(description)) {
-    return makeResult(false, 8, 0, 0, "podcast", source, getFriendlyBlockReason("podcast"), [
+  // 4. Description & Transcript anti-spoof guards (never false-block genuine courses that casually mention a podcast/link!)
+  const hasStrongCourseTitle = PEDAGOGY_FORMAT_KEYWORDS.test(title);
+  if (PODCAST_DESC_PATTERNS.test(description) && !hasEduSubjectSignal && !hasStrongCourseTitle) {
+    return makeResult(false, 10, 0, 0, "podcast", source, getFriendlyBlockReason("podcast"), [
       "blocked_description:podcast_signals",
     ]);
   }
-  if (PODCAST_TRANSCRIPT_PATTERNS.test(transcript)) {
-    return makeResult(false, 10, 0, 0, "podcast", source, getFriendlyBlockReason("podcast"), [
+  if (PODCAST_TRANSCRIPT_PATTERNS.test(transcript) && !hasEduSubjectSignal && !hasStrongCourseTitle) {
+    return makeResult(false, 12, 0, 0, "podcast", source, getFriendlyBlockReason("podcast"), [
       "blocked_transcript:podcast_signals",
     ]);
   }
-  if (MUSIC_MOVIE_DESC_PATTERNS.test(description) && !hasStrictTeachingOverride) {
+  if (MUSIC_MOVIE_DESC_PATTERNS.test(description) && !hasStrictTeachingOverride && !hasStrongCourseTitle) {
     return makeResult(false, 10, 0, 0, "music", source, getFriendlyBlockReason("music"), [
       "blocked_description:media_credits",
     ]);
@@ -654,8 +671,8 @@ export function evaluateEducationalHeuristics(input: EduGateVideoInput): EduGate
     signals.push(`category_label_override:${catLabel}`);
   }
 
-  // 7. Short-clip / Shorts guard (only when duration is genuinely known > 0)
-  if (duration > 0 && duration < 180 && !input.isPartOfPlaylist) {
+  // 7. Short-clip / Shorts guard (allow micro-lessons >= 45s in playlists, >= 120s standalone)
+  if (duration > 0 && duration < (input.isPartOfPlaylist ? 45 : 120)) {
     return makeResult(false, 14, 0, 0, "short", source, getFriendlyBlockReason("short"), [
       `too_short:${duration}s`,
     ]);
@@ -747,43 +764,62 @@ export function evaluateEducationalHeuristics(input: EduGateVideoInput): EduGate
     signals.push("subject_desc:1");
   }
 
-  // YouTube Education/Tech category adds Subject credibility (NOT Pedagogy alone!)
-  if ((catId && EDU_CATEGORY_IDS.has(catId)) || (catLabel && EDU_CATEGORY_LABELS.test(catLabel))) {
-    subjectScore += 18;
+  // YouTube Education/Science category adds strong educational credibility
+  const isTrustedYtCat = Boolean(
+    (catId && EDU_CATEGORY_IDS.has(catId)) || (catLabel && EDU_CATEGORY_LABELS.test(catLabel))
+  );
+  if (isTrustedYtCat) {
+    subjectScore += 22;
+    if (uniqueTitleSub >= 1 || uniqueDescSub >= 1) {
+      pedagogyScore += 14;
+    }
     signals.push("trusted_youtube_category");
   }
 
-  // Trusted university/course creator channel bonus (helps both axes moderately)
-  if (TRUSTED_EDU_CHANNELS.test(channel)) {
-    pedagogyScore += 10;
-    subjectScore += 16;
+  // Trusted university/course creator channel bonus (helps real educators even with poetic titles like "The essence of calculus"!)
+  const isTrustedChannel = TRUSTED_EDU_CHANNELS.test(channel);
+  if (isTrustedChannel) {
+    pedagogyScore += 20;
+    subjectScore += 20;
     signals.push("trusted_edu_channel");
   }
 
-  // Duration bonus ONLY adds modest weight when pedagogy already exists (long podcasts get ZERO automatic pass!)
+  // Conceptual STEM/CS/academic explainer rescue: Education/Science category + real subject + chapters/length/transcript
+  if (
+    (isTrustedYtCat || isTrustedChannel) &&
+    (uniqueTitleSub >= 1 || uniqueDescSub >= 2) &&
+    pedagogyScore < EDU_MIN_PEDAGOGY_SCORE
+  ) {
+    pedagogyScore = EDU_MIN_PEDAGOGY_SCORE;
+    signals.push("edu_context_pedagogy_verified");
+  }
+
+  // Duration bonus ONLY adds modest weight when pedagogy or subject exists
   let durationBonus = 0;
-  if (pedagogyScore >= 20) {
+  if (pedagogyScore >= 14 || subjectScore >= 24) {
     if (duration >= 60 * 60) {
       durationBonus = 10;
       signals.push("course_length_60m+");
     } else if (duration >= 20 * 60) {
-      durationBonus = 7;
+      durationBonus = 8;
       signals.push("course_length_20m+");
     } else if (duration >= 6 * 60) {
-      durationBonus = 4;
+      durationBonus = 5;
       signals.push("lesson_length_6m+");
     }
   }
 
-  // Soft penalty if podcast/entertainment chatter slips into tags/description
+  // Soft penalty ONLY when blatant non-educational title/tag spoofing appears AND channel/title isn't clearly educational
   let penalty = 0;
   if (
-    /\b(podcast|talk show|official video|music video|new song|full movie|comedy|prank|vlog|memes|unboxing|reaction)\b/i.test(
+    /\b(official video|music video|new song|full movie|comedy|prank|vlog|memes|unboxing|reaction)\b/i.test(
       fullContext
     ) &&
-    !hasStrictTeachingOverride
+    !hasStrictTeachingOverride &&
+    !isTrustedChannel &&
+    !hasStrongCourseTitle
   ) {
-    penalty = 35;
+    penalty = 28;
     signals.push("mixed_non_course_penalty");
   }
 
@@ -942,7 +978,18 @@ export function filterPlaylistEntriesForEducation<
   let hardBlockResult: EduGateResult | undefined;
   let hardBlockTitle: string | undefined;
 
-  const playlistCtxStrong = PEDAGOGY_FORMAT_KEYWORDS.test(playlistTitle);
+  const playlistCtxStrong =
+    PEDAGOGY_FORMAT_KEYWORDS.test(playlistTitle) ||
+    SUBJECT_DOMAIN_KEYWORDS.test(playlistTitle) ||
+    TRUSTED_EDU_CHANNELS.test(entries[0]?.authorName ?? "");
+
+  let subjectHitsAcrossEntries = 0;
+  for (const e of entries) {
+    if (SUBJECT_DOMAIN_KEYWORDS.test(e.title) || TRUSTED_EDU_CHANNELS.test(e.authorName)) {
+      subjectHitsAcrossEntries += 1;
+    }
+  }
+  const playlistSubjectMajority = subjectHitsAcrossEntries / entries.length >= 0.4;
 
   for (const entry of entries) {
     const res = evaluateEducationalHeuristics({
@@ -973,9 +1020,9 @@ export function filterPlaylistEntriesForEducation<
       continue;
     }
 
-    if (res.allowed || playlistCtxStrong) {
+    if (res.allowed || playlistCtxStrong || playlistSubjectMajority) {
       keptEntries.push(entry);
-      scoreSum += res.allowed ? res.score : Math.max(66, res.score + 20);
+      scoreSum += res.allowed ? res.score : Math.max(66, res.score + 24);
       for (const kw of res.matchedKeywords) kwSet.add(kw);
     } else {
       skippedEntries.push({
@@ -988,7 +1035,7 @@ export function filterPlaylistEntriesForEducation<
   }
 
   const skippedRatio = skippedEntries.length / entries.length;
-  if (keptEntries.length === 0 || skippedRatio >= 0.3) {
+  if (keptEntries.length === 0 || skippedRatio >= 0.45) {
     return {
       allowed: false,
       keptEntries: [],
