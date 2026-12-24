@@ -5,7 +5,7 @@ import { AuthPageClient } from "@/components/AuthPageClient";
 export const metadata: Metadata = {
   title: "Create Account",
   description:
-    "Create your Veyskill learner account via Google Cloud or Email to unlock cross-device sync and verified credentials.",
+    "Create your Veyskill learner account with Google or Email to unlock cross-device sync and verified certificates.",
   robots: { index: false, follow: false },
 };
 

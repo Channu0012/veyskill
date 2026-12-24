@@ -446,10 +446,10 @@ export default function BusinessMonetizationPage() {
                   Your Active Team Pathways ({visibleMyTeams.length})
                 </h2>
                 <Link
-                  href="/account"
+                  href="/dashboard?tab=rankings"
                   className="text-xs font-semibold text-[#4F46E5] hover:underline"
                 >
-                  Manage in Account →
+                  Manage in Dashboard →
                 </Link>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -591,7 +591,7 @@ export default function BusinessMonetizationPage() {
                     </li>
                     <li className="flex items-start gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#4F46E5] shrink-0 mt-0.5" />
-                      Automated Stripe / Razorpay billing
+                      Automated organization billing
                     </li>
                     <li className="flex items-start gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#4F46E5] shrink-0 mt-0.5" />
@@ -810,7 +810,7 @@ export default function BusinessMonetizationPage() {
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#0D9488] shrink-0" />
-                  Real-time roster updates via Firebase Realtime Database
+                  Live cohort progress updates
                 </li>
               </ul>
 

@@ -424,7 +424,7 @@ export function TeamWorkspaceClient({
             <p className="text-sm text-slate-600">
               Pathway Lead: <strong className="text-[#0B1220]">{team.leadName}</strong> ·{" "}
               {assignedCourses.length} verified{" "}
-              {assignedCourses.length === 1 ? "course" : "courses"} · Live RTDB updates
+              {assignedCourses.length === 1 ? "course" : "courses"} · Live updates
             </p>
           </div>
 

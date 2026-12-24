@@ -1,0 +1,536 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogIn,
+  LogOut,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  clearCompanionSnooze,
+  getCompanionAutoEnabled,
+  getCompanionSnoozeUntilMs,
+  getUserGenderProfile,
+  resolveSameGenderCompanion,
+  setCompanionAutoEnabled,
+  setUserGenderProfile,
+  triggerCompanionEvent,
+  type CompanionAction,
+  type UserGenderProfile,
+} from "@/lib/activity";
+import { useVeyskillAuth } from "@/lib/authContext";
+import { openCookieSettingsModal } from "@/lib/consent";
+import { setLearnerName } from "@/lib/storage";
+import { useStorageRevision } from "@/lib/useStorage";
+import type { VeyskillUser } from "@/lib/types";
+
+const BOY_CLIPS: { id: CompanionAction; label: string }[] = [
+  { id: "welcome", label: "Wave & Cheer" },
+  { id: "focus", label: "Laptop & Thumbs-up" },
+  { id: "create", label: "Typing & Cubes" },
+  { id: "search", label: "Magnifying Glass" },
+  { id: "thinking", label: "Idea Lightbulb" },
+  { id: "quiz", label: "Checkmark Jump" },
+  { id: "reading", label: "Headphones Notes" },
+  { id: "celebrate", label: "Red Heart Wink" },
+  { id: "heart-hands", label: "Heart Hands" },
+  { id: "cheer", label: "Clap Wave" },
+  { id: "water", label: "Water Reminder" },
+  { id: "checkin", label: "Smartwatch" },
+];
+
+const GIRL_CLIPS: { id: CompanionAction; label: string }[] = [
+  { id: "welcome", label: "Wave" },
+  { id: "focus", label: "Laptop & Wave" },
+  { id: "create", label: "Laptop Thinking" },
+  { id: "thumbsup", label: "Thumbs-up Wink" },
+  { id: "certificate", label: "Gold Diploma" },
+  { id: "coffee", label: "Coffee Sip" },
+  { id: "celebrate", label: "Heart Cheer" },
+  { id: "kiss", label: "Flying Kiss" },
+  { id: "water", label: "Water Reminder" },
+];
+
+export function DashboardSettingsPanel() {
+  const rev = useStorageRevision();
+  const {
+    user,
+    anonymousRank,
+    applyAuthenticatedUser,
+    toggleAnonymousRank,
+    signOut,
+  } = useVeyskillAuth();
+
+  const [hasPassword, setHasPassword] = useState(false);
+  const [nameEdit, setNameEdit] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [savingSecurity, setSavingSecurity] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [securityFeedback, setSecurityFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [previewGenderTab, setPreviewGenderTab] = useState<"boy" | "girl">("boy");
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    fetch("/api/auth/session?details=1", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { hasPassword?: boolean; user?: VeyskillUser | null } | null) => {
+        if (active && data?.user) {
+          setHasPassword(Boolean(data.hasPassword));
+          setNameEdit((prev) => prev || data.user?.displayName || "");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const studyBuddyState = useMemo(() => {
+    if (rev < 0) {
+      return {
+        gender: "unspecified" as UserGenderProfile,
+        autoEnabled: true,
+        snoozed: false,
+      };
+    }
+    return {
+      gender: (getUserGenderProfile() ?? "unspecified") as UserGenderProfile,
+      autoEnabled: getCompanionAutoEnabled(),
+      snoozed: getCompanionSnoozeUntilMs() > 0,
+    };
+  }, [rev]);
+
+  const handleSaveSecurity = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user || savingSecurity) return;
+    setSavingSecurity(true);
+    setSecurityFeedback(null);
+
+    try {
+      const cleanName = nameEdit.trim() || user.displayName;
+      const res = await fetch("/api/auth/update-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: cleanName,
+          currentPassword: currentPassword || undefined,
+          newPassword: newPassword || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        user?: VeyskillUser;
+        hasPassword?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        setSecurityFeedback({
+          ok: false,
+          text: data.error || "Could not update your settings right now.",
+        });
+        return;
+      }
+
+      setLearnerName(data.user.displayName);
+      setHasPassword(Boolean(data.hasPassword));
+      setCurrentPassword("");
+      setNewPassword("");
+      await applyAuthenticatedUser(data.user);
+      setSecurityFeedback({
+        ok: true,
+        text: "Profile and sign-in details saved.",
+      });
+    } catch {
+      setSecurityFeedback({
+        ok: false,
+        text: "Network issue while saving settings. Please try again.",
+      });
+    } finally {
+      setSavingSecurity(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* LEFT: Profile, Password & Sign Out */}
+      <div className="lg:col-span-6 space-y-6">
+        <section className="vey-card rounded-3xl p-6 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="h-9 w-9 rounded-xl bg-indigo-50 text-[#4F46E5] inline-flex items-center justify-center shrink-0">
+                <KeyRound className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
+                  Profile &amp; Security
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Your certificate name and sign-in credentials
+                </p>
+              </div>
+            </div>
+            {user && (
+              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600 shrink-0">
+                {user.provider === "google-oauth" ? "Google" : "Email"}
+              </span>
+            )}
+          </div>
+
+          {user ? (
+            <form onSubmit={handleSaveSecurity} className="space-y-4">
+              <div className="flex items-center gap-3 rounded-2xl bg-[#F8FAFD] border border-slate-200/80 p-3.5">
+                <span className="h-11 w-11 rounded-full bg-indigo-50 text-[#4F46E5] font-display font-bold text-sm inline-flex items-center justify-center overflow-hidden ring-1 ring-slate-200 shrink-0">
+                  {user.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.photoUrl}
+                      alt={user.displayName}
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    (user.displayName || user.email || "L").slice(0, 1).toUpperCase()
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm text-[#0B1220] truncate">
+                    {user.displayName}
+                  </p>
+                  <p className="text-xs text-slate-500 truncate">{user.email}</p>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="dash-display-name"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
+                  Full name (appears on certificates)
+                </label>
+                <input
+                  id="dash-display-name"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={nameEdit || user.displayName}
+                  onChange={(e) => setNameEdit(e.target.value)}
+                  className="w-full h-10 px-3.5 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm focus:bg-white focus:outline-none focus:border-[#4F46E5]"
+                />
+              </div>
+
+              {hasPassword && (
+                <div>
+                  <label
+                    htmlFor="dash-current-pw"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Current password (only to change it)
+                  </label>
+                  <input
+                    id="dash-current-pw"
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Leave blank to keep current password"
+                    className="w-full h-10 px-3.5 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm focus:bg-white focus:outline-none focus:border-[#4F46E5]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="dash-new-pw"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
+                  {hasPassword
+                    ? "New password (optional, 8+ chars)"
+                    : "Add backup email password (optional, 8+ chars)"}
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="dash-new-pw"
+                    type="password"
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Use 8 or more characters"
+                    className="w-full h-10 pl-9 pr-3.5 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm focus:bg-white focus:outline-none focus:border-[#4F46E5]"
+                  />
+                </div>
+              </div>
+
+              {securityFeedback && (
+                <p
+                  role="status"
+                  className={`text-xs font-semibold flex items-center gap-1.5 ${
+                    securityFeedback.ok ? "text-emerald-700" : "text-rose-600"
+                  }`}
+                >
+                  {securityFeedback.ok && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                  <span>{securityFeedback.text}</span>
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingSecurity}
+                className="btn-press w-full h-10 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+              >
+                {savingSecurity ? "Saving..." : "Save changes"}
+              </button>
+            </form>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-[#F8FAFD] p-5 space-y-3">
+              <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
+                Sign in to save your certificate name, keep your streak backed up across devices,
+                and join the live rankings board.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href="/login?next=/dashboard?tab=settings"
+                  className="btn-press h-9 px-4 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sign in</span>
+                </Link>
+                <Link
+                  href="/signup?next=/dashboard?tab=settings"
+                  className="btn-press h-9 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-[#0B1220] text-xs font-semibold inline-flex items-center"
+                >
+                  Create account
+                </Link>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Privacy & Session Controls */}
+        <section className="vey-card rounded-3xl p-6 space-y-4">
+          <div className="flex items-center gap-2.5">
+            <span className="h-9 w-9 rounded-xl bg-teal-50 text-[#0D9488] inline-flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-display font-bold text-base text-[#0B1220]">
+                Privacy &amp; Session
+              </h2>
+              <p className="text-xs text-slate-500">
+                Control visibility, browser storage, and sign-in state
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {user && (
+              <button
+                type="button"
+                onClick={() => void toggleAnonymousRank(!anonymousRank)}
+                data-testid="settings-anonymous-toggle"
+                className="w-full rounded-2xl border border-slate-200 bg-[#F8FAFD] hover:border-slate-300 px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-[#0B1220]">
+                    Hide name on public rankings
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {anonymousRank
+                      ? "Showing as anonymous learner ID"
+                      : "Showing your display name on leaderboard"}
+                  </p>
+                </div>
+                {anonymousRank ? (
+                  <EyeOff className="w-4 h-4 text-[#4F46E5] shrink-0" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={openCookieSettingsModal}
+              className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+            >
+              <div className="flex items-center gap-2.5">
+                <SlidersHorizontal className="w-4 h-4 text-slate-500" aria-hidden="true" />
+                <span className="text-xs font-semibold text-[#0B1220]">
+                  Cookie &amp; storage preferences
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-[#4F46E5]">Manage</span>
+            </button>
+
+            <Link
+              href="/privacy"
+              className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between gap-3 text-xs font-semibold text-[#0B1220]"
+            >
+              <span>Privacy Policy &amp; local data erasure</span>
+              <span className="text-slate-400">Open →</span>
+            </Link>
+
+            {user && (
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={handleSignOut}
+                data-testid="dashboard-signout-btn"
+                className="btn-press w-full h-10 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer mt-2"
+              >
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* RIGHT: Study Buddy Controls (Boy / Girl / Off + Real 3D Preview Studio) */}
+      <div className="lg:col-span-6">
+        <section className="vey-card rounded-3xl p-6 space-y-5">
+          <div className="space-y-1">
+            <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
+              Study Buddy
+            </h2>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Choose Boy or Girl for interactive 3D video encouragement on the bottom-left, or
+              switch it Off anytime.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
+            {(
+              [
+                { id: "boy" as const, label: "Boy" },
+                { id: "girl" as const, label: "Girl" },
+                { id: "unspecified" as const, label: "Off" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`account-gender-${opt.id}`}
+                onClick={() => {
+                  setUserGenderProfile(opt.id);
+                  if (opt.id === "unspecified") {
+                    setCompanionAutoEnabled(false);
+                  } else {
+                    setCompanionAutoEnabled(true);
+                    clearCompanionSnooze();
+                    setPreviewGenderTab(opt.id);
+                    triggerCompanionEvent("welcome", "Hey hi! I'm your study buddy", {
+                      force: true,
+                    });
+                  }
+                }}
+                className={`btn-press h-10 rounded-xl border cursor-pointer transition-colors ${
+                  studyBuddyState.gender === opt.id
+                    ? "bg-[#0B1220] border-[#0B1220] text-white"
+                    : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {resolveSameGenderCompanion(studyBuddyState.gender) !== "hidden" && (
+            <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/80 px-4 py-3 flex items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-[#0B1220]">Automatic check-ins</p>
+                <p className="text-[11px] text-slate-500">
+                  2m greeting · 3.5m smile break · 5m water reminder
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  clearCompanionSnooze();
+                  setCompanionAutoEnabled(!studyBuddyState.autoEnabled);
+                }}
+                className={`btn-press px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer shrink-0 border ${
+                  studyBuddyState.autoEnabled && !studyBuddyState.snoozed
+                    ? "bg-orange-50 border-orange-200 text-orange-700"
+                    : "bg-white border-slate-200 text-slate-500"
+                }`}
+              >
+                {studyBuddyState.snoozed
+                  ? "Resume"
+                  : studyBuddyState.autoEnabled
+                  ? "On"
+                  : "Paused"}
+              </button>
+            </div>
+          )}
+
+          {/* Real 3D Videos Preview Studio */}
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Preview real 3D clips
+              </span>
+              <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold">
+                {(["boy", "girl"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    data-testid={`studio-tab-${g}`}
+                    onClick={() => setPreviewGenderTab(g)}
+                    className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                      previewGenderTab === g
+                        ? "bg-white text-[#0B1220] shadow-xs"
+                        : "text-slate-500 hover:text-[#0B1220]"
+                    }`}
+                  >
+                    {g === "boy" ? "Boy" : "Girl"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(previewGenderTab === "boy" ? BOY_CLIPS : GIRL_CLIPS).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`preview-action-${item.id}`}
+                  onClick={() =>
+                    triggerCompanionEvent(item.id, undefined, {
+                      force: true,
+                      genderOverride: previewGenderTab,
+                    })
+                  }
+                  className="btn-press px-3 py-1.5 rounded-full bg-[#F8FAFD] hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-[11px] font-semibold text-slate-700 hover:text-orange-700 cursor-pointer"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

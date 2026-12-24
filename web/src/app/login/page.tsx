@@ -5,7 +5,7 @@ import { AuthPageClient } from "@/components/AuthPageClient";
 export const metadata: Metadata = {
   title: "Sign In",
   description:
-    "Sign in to Veyskill with Google Cloud or Email to sync your structured playlists, study notes, and verified credentials.",
+    "Sign in to Veyskill with Google or Email to sync your structured playlists, study notes, and verified certificates.",
   robots: { index: false, follow: false },
 };
 

@@ -35,13 +35,13 @@ const DATA_MATRIX = [
   {
     context: "Signed-in account",
     data: "Name, email, profile photo (Google), hashed password (email accounts), synced progress, streaks & rank XP",
-    storage: "HttpOnly session cookie + Google Cloud Firestore & Firebase Realtime Database",
+    storage: "Protected session cookie + encrypted hosted cloud storage",
     retention: "While account remains active or until deletion request",
   },
   {
     context: "Issued certificates",
     data: "Confirmed learner name, course title, score average, issuance timestamp, SHA-256 hash",
-    storage: "Public verification record in Cloud Firestore (no password or private email exposed)",
+    storage: "Public verification record (no password or private email exposed)",
     retention: "Retained so employers can verify issued links",
   },
   {
@@ -142,7 +142,7 @@ export default function PrivacyPolicyPage() {
             <li>Process team workspace invites, creator attribution requests, and compliance notices.</li>
           </ul>
           <p>
-            Passwords for email accounts are stored exclusively as salted <strong>scrypt</strong>{" "}
+            Passwords for email accounts are stored exclusively as salted one-way cryptographic
             hashes and are never stored or logged in plain text.
           </p>
         </div>
@@ -163,14 +163,13 @@ export default function PrivacyPolicyPage() {
             YouTube Terms of Service.
           </p>
           <p>
-            <strong>Google Cloud OAuth &amp; Firebase:</strong> Sign-in verification, cloud progress
-            sync, team records, certificates, and real-time streak/ranking counters run on Google
-            Cloud / Firebase services configured with strict access rules.
+            <strong>Google sign-in &amp; cloud infrastructure:</strong> Account sign-in, cross-device
+            progress sync, team records, certificates, and live study counters run on encrypted
+            hosted cloud infrastructure configured with strict access controls.
           </p>
           <p>
-            <strong>Hosting:</strong> Web delivery and serverless API endpoints run on Vercel.
-            Standard server request logs are used solely for reliability, abuse prevention, and
-            security monitoring.
+            <strong>Web hosting:</strong> Standard server request logs are processed solely for
+            reliability, abuse prevention, and security monitoring.
           </p>
         </div>
       </section>
@@ -267,7 +266,7 @@ export default function PrivacyPolicyPage() {
         <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
           <p>
             You can hide your name from public rankings anytime inside{" "}
-            <Link href="/account">Account Settings</Link> using anonymous ranking mode. To request
+            <Link href="/dashboard?tab=settings">Dashboard Settings</Link> using anonymous ranking mode. To request
             export or full deletion of a cloud-synced account record, email{" "}
             <strong>privacy@veyskill.in</strong> from your registered address. We respond to
             verified privacy requests within 30 days.

@@ -198,8 +198,8 @@ export function CookieConsentBanner() {
                     Strictly essential cookies
                   </p>
                   <p className="text-xs text-[#526071] leading-relaxed">
-                    Keeps your session secure when signed in (<code>veyskill_session</code>), protects
-                    OAuth redirects, and records your privacy choice (<code>veyskill_consent</code>).
+                    Keeps your session secure when signed in, protects Google sign-in redirects,
+                    and records your privacy choice (<code>veyskill_consent</code>).
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-[#0D9488] text-[11px] font-bold shrink-0">

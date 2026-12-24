@@ -99,10 +99,10 @@ export const SITE_DESTINATIONS = [
     keywords: ["business", "teams", "enterprise", "cohort", "company", "organization", "roi"],
   },
   {
-    title: "My Account & Live Rankings",
-    subtitle: "Review your streak, mastery XP, global rank, and created courses",
-    href: "/account",
-    keywords: ["account", "profile", "rank", "ranking", "leaderboard", "streak", "xp"],
+    title: "Dashboard, Rankings & Settings",
+    subtitle: "Track your streak, orange heatmap, live rank, study buddy, and account settings",
+    href: "/dashboard",
+    keywords: ["dashboard", "account", "profile", "settings", "rank", "ranking", "leaderboard", "streak", "xp"],
   },
 ];
 

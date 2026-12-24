@@ -488,10 +488,11 @@ export async function POST(req: Request) {
       followUps: grounded.followUps,
     });
   } catch (err) {
+    console.error("ai-tutor request failed:", err);
     return NextResponse.json(
       {
         ok: false,
-        error: err instanceof Error ? err.message : "Tutor request failed",
+        error: "Unable to generate a tutor response right now. Please try again.",
       },
       { status: 500 }
     );

@@ -189,10 +189,11 @@ Respond strictly in JSON: {"score": number 0-100, "passed": boolean (true if >=7
     const record = deterministicEvaluate(body);
     return NextResponse.json({ ok: true, mode: "rubric-defense", record });
   } catch (err) {
+    console.error("assess-defense request failed:", err);
     return NextResponse.json(
       {
         ok: false,
-        error: err instanceof Error ? err.message : "Defense evaluation failed",
+        error: "Unable to evaluate your response right now. Please try again.",
       },
       { status: 500 }
     );

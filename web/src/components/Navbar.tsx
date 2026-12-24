@@ -1083,13 +1083,13 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   </Link>
 
                   <Link
-                    href="/account"
+                    href="/dashboard"
                     data-testid="nav-account-button"
                     onClick={() => dispatchNavigationStart()}
-                    title={user.displayName || user.email || "Open account"}
-                    aria-label="Open my account"
+                    title={user.displayName || user.email || "Open dashboard"}
+                    aria-label="Open my dashboard"
                     className={`btn-press w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold transition-[box-shadow,transform] duration-150 shrink-0 ${
-                      pathname === "/account"
+                      pathname === "/dashboard"
                         ? "bg-indigo-50 text-[#4F46E5] ring-2 ring-[#4F46E5]"
                         : "bg-indigo-50 text-[#4F46E5] ring-1 ring-slate-200/90 hover:ring-[#4F46E5]/60"
                     }`}
@@ -1256,7 +1256,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
               </Link>
               {user ? (
                 <Link
-                  href="/account"
+                  href="/dashboard?tab=settings"
                   onClick={() => setMobileOpen(false)}
                   className="px-3.5 py-2.5 rounded-xl text-[#0B1220] hover:bg-slate-100 flex items-center justify-between"
                 >
@@ -1266,7 +1266,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={user.photoUrl}
-                          alt="Account profile"
+                          alt="Dashboard profile"
                           className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"
                         />
@@ -1274,7 +1274,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                         (user.displayName || user.email || "L").slice(0, 1).toUpperCase()
                       )}
                     </span>
-                    <span>Account</span>
+                    <span>Settings &amp; Profile</span>
                   </span>
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold tabular-nums border ${

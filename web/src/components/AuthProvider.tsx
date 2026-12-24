@@ -214,7 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(
           oauthErr === "access_denied"
             ? "Google sign-in was cancelled."
-            : "Google Cloud OAuth could not complete. Verify your authorized redirect URI."
+            : "Google sign-in could not be completed. Please try again."
         );
         url.searchParams.delete("auth_error");
         window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -356,7 +356,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const returnTo =
       customReturnTo && customReturnTo.startsWith("/") && !customReturnTo.startsWith("//")
         ? customReturnTo
-        : window.location.pathname || "/account";
+        : window.location.pathname || "/dashboard";
     const oauthEndpoint = new URL("/api/auth/google", window.location.origin);
     oauthEndpoint.searchParams.set("returnTo", returnTo);
     window.location.assign(oauthEndpoint.toString());
@@ -432,22 +432,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               Sign in or create an account
             </h2>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Sync courses, timestamped notes, concept defenses, and global SHA-256
-              credentials inside Firebase Cloud storage.
+              Sync courses, timestamped notes, streaks, and verified certificates safely
+              across all your devices.
             </p>
 
             <div className="mt-4 space-y-2 rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600">
               <div className="flex items-center gap-2">
                 <Cloud className="w-4 h-4 text-[#4F46E5] shrink-0" />
-                <span>Automatic local-to-Firestore progress merge on login</span>
+                <span>Automatic progress sync when you sign in</span>
               </div>
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#0D9488] shrink-0" />
-                <span>Global verifiable credentials &amp; shareable team pathways</span>
+                <span>Verified certificates &amp; shareable team pathways</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Signed HttpOnly sessions via Google Cloud OAuth &amp; scrypt</span>
+                <span>Encrypted, protected sign-in sessions</span>
               </div>
             </div>
 
