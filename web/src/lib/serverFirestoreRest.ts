@@ -336,9 +336,15 @@ export async function saveShortCertMap(mapping: ShortCertMapping): Promise<boole
 export async function getCloudCertificateByShortCode(
   shortCode: string
 ): Promise<IssuedCertificate | null> {
-  const mapping = await getShortCertMap(shortCode);
-  if (!mapping?.certId) return null;
-  return getCloudCertificate(mapping.certId);
+  const clean = shortCode.trim().toUpperCase();
+  const mapping = await getShortCertMap(clean);
+  if (mapping?.certId) {
+    return getCloudCertificate(mapping.certId);
+  }
+  if (/^VEY-20[2-9][0-9]-[A-Z0-9-]{4,36}$/.test(clean)) {
+    return getCloudCertificate(clean);
+  }
+  return null;
 }
 
 export async function getCloudCourse(slug: string): Promise<Course | null> {

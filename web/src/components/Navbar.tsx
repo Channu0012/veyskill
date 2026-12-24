@@ -13,6 +13,7 @@ import {
   Link2,
   Loader2,
   LogIn,
+  LogOut,
   Menu,
   PlayCircle,
   PlusCircle,
@@ -94,7 +95,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     return Array.from(bySlug.values());
   }, [rev, cloudCourses]);
 
-  const { user, streakState } = useVeyskillAuth();
+  const { user, streakState, signOut } = useVeyskillAuth();
   const [scrolled, setScrolled] = useState(false);
   const [searchTerm, setSearchTerm] = useState(initialQuery);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -105,6 +106,8 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
   const [searchingNav, setSearchingNav] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOpenedAtRef = useRef<number>(0);
@@ -112,6 +115,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
   const ensureCloudIndex = useCallback(() => {
     if (cachedCloudCourses) {
@@ -223,6 +227,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
         setExploreOpen(false);
         setMobileOpen(false);
         setSearchFocused(false);
+        setAccountMenuOpen(false);
         setActiveIndex(-1);
         searchInputRef.current?.blur();
       }
@@ -251,6 +256,9 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
         setSearchFocused(false);
         setActiveIndex(-1);
+      }
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -294,6 +302,18 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     closeTimerRef.current = setTimeout(() => {
       setExploreOpen(false);
     }, 150);
+  };
+
+  const handleHeaderSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      setAccountMenuOpen(false);
+      setMobileOpen(false);
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const navigateTo = (href: string, saveTerm?: string) => {
@@ -1083,19 +1103,21 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
 
             <div className="hidden lg:flex items-center relative shrink-0">
               {user ? (
-                <div className="flex items-center gap-2 shrink-0" data-testid="nav-account-cluster">
-                  <Link
-                    href="/dashboard"
+                <div
+                  ref={accountMenuRef}
+                  className="relative flex items-center gap-2 shrink-0"
+                  data-testid="nav-account-cluster"
+                >
+                  {/* Non-clickable live streak status indicator */}
+                  <div
+                    role="status"
                     data-testid="nav-streak-badge"
-                    onClick={() => {
-                      dispatchNavigationStart();
-                    }}
-                    title={`Open activity dashboard · ${streakState?.currentDays ?? 0}-day streak`}
-                    aria-label={`${streakState?.currentDays ?? 0}-day live study streak — open dashboard`}
-                    className={`btn-press h-9 px-2.5 rounded-full border inline-flex items-center gap-1 text-xs font-bold tabular-nums transition-[background-color,border-color,color] duration-150 ${
+                    title={`${streakState?.currentDays ?? 0}-day study streak`}
+                    aria-label={`${streakState?.currentDays ?? 0}-day live study streak`}
+                    className={`h-9 px-2.5 rounded-full border inline-flex items-center gap-1 text-xs font-bold tabular-nums select-none ${
                       (streakState?.currentDays ?? 0) > 0
-                        ? "bg-orange-50/90 border-orange-200/80 text-orange-700 hover:bg-orange-100/80"
-                        : "bg-[#F8FAFC] border-slate-200/85 text-slate-600 hover:bg-slate-100 hover:text-[#0B1220]"
+                        ? "bg-orange-50/90 border-orange-200/80 text-orange-700"
+                        : "bg-[#F8FAFC] border-slate-200/85 text-slate-600"
                     }`}
                   >
                     <Flame
@@ -1107,23 +1129,22 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                       aria-hidden="true"
                     />
                     <span>{streakState?.currentDays ?? 0}</span>
-                  </Link>
+                  </div>
 
-                  <Link
-                    href="/dashboard"
+                  {/* Profile photo opens a minimal popover with ONLY Sign out */}
+                  <button
+                    type="button"
                     data-testid="nav-account-button"
+                    aria-haspopup="menu"
+                    aria-expanded={accountMenuOpen}
+                    aria-label="Account menu"
                     onClick={() => {
-                      dispatchNavigationStart();
-                      triggerNavBuddy(
-                        "nav-dashboard",
-                        "thumbsup",
-                        "Checking your streak? You should be really proud of yourself."
-                      );
+                      setExploreOpen(false);
+                      setSearchFocused(false);
+                      setAccountMenuOpen((prev) => !prev);
                     }}
-                    title={user.displayName || user.email || "Open dashboard"}
-                    aria-label="Open my dashboard"
-                    className={`btn-press w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold transition-[box-shadow,transform] duration-150 shrink-0 ${
-                      pathname === "/dashboard"
+                    className={`btn-press w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold transition-[box-shadow,transform] duration-150 shrink-0 cursor-pointer ${
+                      accountMenuOpen
                         ? "bg-indigo-50 text-[#4F46E5] ring-2 ring-[#4F46E5]"
                         : "bg-indigo-50 text-[#4F46E5] ring-1 ring-slate-200/90 hover:ring-[#4F46E5]/60"
                     }`}
@@ -1139,7 +1160,28 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                     ) : (
                       (user.displayName || user.email || "L").slice(0, 1).toUpperCase()
                     )}
-                  </Link>
+                  </button>
+
+                  {accountMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Account options"
+                      data-testid="nav-account-popover"
+                      className="animate-menu-in origin-top-right absolute right-0 top-12 w-36 rounded-xl bg-white border border-slate-200/95 shadow-[0_18px_38px_-14px_rgba(11,18,32,0.22)] p-1.5 z-50"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={signingOut}
+                        data-testid="nav-signout-button"
+                        onClick={() => void handleHeaderSignOut()}
+                        className="w-full px-3 py-2 rounded-lg text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <Link
@@ -1318,18 +1360,14 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 <Flame className="w-4 h-4 text-orange-500" aria-hidden="true" />
               </Link>
               {user ? (
-                <Link
-                  href="/dashboard?tab=settings"
-                  onClick={() => setMobileOpen(false)}
-                  className="px-3.5 py-2.5 rounded-xl text-[#0B1220] hover:bg-slate-100 flex items-center justify-between"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <span className="w-7 h-7 rounded-full bg-indigo-50 text-[#4F46E5] flex items-center justify-center text-xs font-bold overflow-hidden ring-1 ring-slate-200">
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200/75 flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-full bg-indigo-50 text-[#4F46E5] flex items-center justify-center text-xs font-bold overflow-hidden ring-1 ring-slate-200 shrink-0">
                       {user.photoUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={user.photoUrl}
-                          alt="Dashboard profile"
+                          alt="Account profile"
                           className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"
                         />
@@ -1337,26 +1375,36 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                         (user.displayName || user.email || "L").slice(0, 1).toUpperCase()
                       )}
                     </span>
-                    <span>Settings &amp; Profile</span>
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold tabular-nums border ${
-                      (streakState?.currentDays ?? 0) > 0
-                        ? "bg-amber-50 border-amber-200/80 text-amber-700"
-                        : "bg-slate-50 border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    <Flame
-                      className={`w-3.5 h-3.5 ${
+                    <div
+                      role="status"
+                      aria-label={`${streakState?.currentDays ?? 0}-day live study streak`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold tabular-nums border select-none ${
                         (streakState?.currentDays ?? 0) > 0
-                          ? "fill-amber-500 text-amber-500"
-                          : "text-slate-400"
+                          ? "bg-orange-50 border-orange-200/80 text-orange-700"
+                          : "bg-white border-slate-200 text-slate-600"
                       }`}
-                      aria-hidden="true"
-                    />
-                    {streakState?.currentDays ?? 0}
-                  </span>
-                </Link>
+                    >
+                      <Flame
+                        className={`w-3.5 h-3.5 ${
+                          (streakState?.currentDays ?? 0) > 0
+                            ? "fill-orange-500 text-orange-500"
+                            : "text-slate-400"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {streakState?.currentDays ?? 0}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={signingOut}
+                    onClick={() => void handleHeaderSignOut()}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{signingOut ? "..." : "Sign out"}</span>
+                  </button>
+                </div>
               ) : (
                 <>
                   <Link

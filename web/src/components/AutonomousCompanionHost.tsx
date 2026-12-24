@@ -25,67 +25,84 @@ import { useStorageRevision } from "@/lib/useStorage";
 const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
 const SESSION_WELCOME_KEY = "veyskill_buddy_welcomed_session";
 
-// Sweet, playful, lovely flirting welcome hellos (matched 1:1 for Girl & Boy)
-const GIRL_WELCOME_LINES = [
+// Sweet, lovely flirting welcome hellos (matched 1:1 for Mili & Momo)
+const MILI_WELCOME_LINES = [
   (name?: string) =>
     name
       ? `Hey hi, ${name}! Honestly my favorite part of the day is when you open this tab.`
       : "Hey hi, cutie! Honestly my favorite part of the day is studying beside you.",
   (name?: string) =>
     name
-      ? `Hi ${name}! I saved the best seat right beside me—ready to steal the spotlight today?`
-      : "Hi you! I saved the best seat right beside me—ready to shine together?",
+      ? `Hi ${name}! Saved the best seat right beside me—ready to steal my whole attention?`
+      : "Hi you! Saved the best seat right beside me—ready to shine together?",
 ];
 
-const BOY_WELCOME_LINES = [
+const MOMO_WELCOME_LINES = [
   (name?: string) =>
     name
       ? `Hey hi, ${name}! Honestly my favorite part of the day is when you open this tab.`
       : "Hey hi, gorgeous mind! Honestly my favorite part of the day is studying beside you.",
   (name?: string) =>
     name
-      ? `Hi ${name}! I saved the best seat right beside me—ready to make studying look effortless?`
-      : "Hi you! I saved the best seat right beside me—let us shine together.",
+      ? `Hi ${name}! Saved the best seat right beside me—ready to make studying look effortless?`
+      : "Hi you! Saved the best seat right beside me—let us shine together.",
 ];
 
-// Playful, warm, lovely flirting check-ins while studying (5-minute mark)
-const GIRL_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "coffee", msg: "Still working hard, totally not smiling at you right now." },
-  { action: "reading", msg: "Hard at work on notes, okay mostly smiling at you right now." },
-  { action: "create", msg: "Just me, my laptop, and my favorite human." },
+// Playful 5-minute working flirt check-ins (identical timing for Mili & Momo)
+const MILI_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
+  { action: "coffee", msg: "Sipping coffee over here, totally not smiling at you right now." },
+  { action: "reading", msg: "Hard at work on notes, okay mostly admiring you right now." },
+  { action: "create", msg: "Just me, my laptop, and my favorite human in the world." },
   { action: "focus", msg: "Hey you, deep focus looks genuinely adorable on you." },
 ];
 
-const BOY_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "reading", msg: "Hard at work on notes, okay mostly smiling at you right now." },
+const MOMO_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
+  { action: "reading", msg: "Hard at work on notes, okay mostly admiring you right now." },
   { action: "create", msg: "Just me, my laptop, and my favorite person to cheer for." },
   { action: "focus", msg: "Hey you, that kind of focus looks genuinely irresistible." },
-  { action: "heart-hands", msg: "Not to distract you, I just really like watching you win." },
+  { action: "heart-hands", msg: "Not to distract you, I just really love watching you win." },
 ];
 
-// Recurring 15-minute lovely flirting check-ins
-const GIRL_15M_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "kiss", msg: "15 minutes already? You are seriously keeping me smiling." },
-  { action: "celebrate", msg: "Little spark break! I really love learning right beside you." },
-  { action: "thumbsup", msg: "Still right here, still crushing on how dedicated you are." },
-  { action: "thinking", msg: "Thinking about how unstoppable you are going to be after this." },
+// Complete 10-minute rotation covering EVERY single motion clip for Mili (12) & Momo (13)
+const MILI_10M_ROTATION: { action: CompanionAction; msg: string }[] = [
+  { action: "kiss", msg: "Quick spark break—blowing a tiny kiss so you keep smiling at me." },
+  { action: "focus", msg: "You are dangerously good at staying locked in. I am obsessed." },
+  { action: "coffee", msg: "If you were right here, I would definitely save the warm mug for you." },
+  { action: "search", msg: "Looking around for anyone more dedicated than you—zero matches found." },
+  { action: "reading", msg: "Pretending to read my notes while secretly cheering for you." },
+  { action: "thinking", msg: "Got a bright idea: keep glowing like this and steal the spotlight." },
+  { action: "thumbsup", msg: "Ten out of ten progress, ten out of ten charm—keep going!" },
+  { action: "celebrate", msg: "Heart cheer! Honestly I love learning right beside you." },
+  { action: "create", msg: "Still building magic over here—you make every minute feel lighter." },
+  { action: "certificate", msg: "Already picturing your name gleaming on that gold diploma!" },
+  { action: "water", msg: "Tiny hydration check—one sip of water for me, superstar." },
+  { action: "welcome", msg: "Just popped back to wave because I missed your smile." },
 ];
 
-const BOY_15M_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "heart-hands", msg: "15 minutes already? You are seriously keeping me smiling." },
-  { action: "cheer", msg: "Sending a warm smile—you are honestly captivating when you focus." },
-  { action: "celebrate", msg: "Quick check-in: you make studying way too charming to leave." },
-  { action: "thinking", msg: "Thinking about how proud of yourself you are about to be." },
+const MOMO_10M_ROTATION: { action: CompanionAction; msg: string }[] = [
+  { action: "heart-hands", msg: "Quick spark break—making a little heart just so you keep smiling." },
+  { action: "focus", msg: "You are dangerously good at staying locked in. I am obsessed." },
+  { action: "cheer", msg: "Cheering way too loud over here—you make effort look charming." },
+  { action: "search", msg: "Searching the whole web for anyone more impressive—zero matches found." },
+  { action: "reading", msg: "Pretending to read my notes while secretly rooting for you." },
+  { action: "thinking", msg: "Got a bright idea: keep glowing like this and own the room." },
+  { action: "quiz", msg: "Jump-for-joy check-in—your mind is seriously captivating." },
+  { action: "celebrate", msg: "Sending a wink and a spark—you make every study block sweet." },
+  { action: "create", msg: "Still building magic over here—you make every minute fly by." },
+  { action: "certificate", msg: "Already picturing your name gleaming on that gold diploma!" },
+  { action: "checkin", msg: "Checked my watch and yep, still thinking about how unstoppable you are." },
+  { action: "water", msg: "Tiny hydration check—grab one quick sip of water and stay radiant." },
+  { action: "welcome", msg: "Just popped back to wave because I missed your smile." },
 ];
 
 /**
- * Water-ripple same-gender 3D companion anchored bottom-LEFT.
- * - Strictly ONE doll, ONE time: ignores overlapping button triggers while a clip is playing.
- * - Default "charming" schedule:
- *   - 5 min: playfully charming hello while still doing work
- *   - 7 min: sweet hydration / water reminder
- *   - 15 min: recurring lovely check-in
- * - Soft Web Audio water entrance/exit sound with instant On/Off toggle.
+ * Clean 3D Momo & Mili corner companion anchored bottom-LEFT.
+ * - Strictly ONE doll, ONE time: never stacks or restarts on repeated clicks.
+ * - Default "charming" schedule (identical timing for Momo & Mili):
+ *   - 1.1s welcome (once per session): lovely flirting hello
+ *   - 5 min: sweet working flirt
+ *   - 7 min: sweet hydration check
+ *   - Every 10 min: cycles cleanly through ALL real 3D motions
  */
 export function AutonomousCompanionHost() {
   const pathname = usePathname() || "/";
@@ -104,6 +121,7 @@ export function AutonomousCompanionHost() {
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isActiveRef = useRef<boolean>(false);
   const lastEventAtRef = useRef<number>(0);
+  const rotationIndexRef = useRef<number>(0);
 
   const profileGender = hydrated && rev >= 0 ? getUserGenderProfile() : null;
   const resolvedCompanion = resolveSameGenderCompanion(profileGender);
@@ -255,7 +273,7 @@ export function AutonomousCompanionHost() {
         firstName && firstName.length >= 2 && !firstName.includes("@")
           ? firstName
           : undefined;
-      const pool = resolvedCompanion === "girl" ? GIRL_WELCOME_LINES : BOY_WELCOME_LINES;
+      const pool = resolvedCompanion === "girl" ? MILI_WELCOME_LINES : MOMO_WELCOME_LINES;
       const msg = pool[Math.floor(Math.random() * pool.length)](cleanName);
       showCompanion("welcome", msg);
     }, 1100);
@@ -272,7 +290,7 @@ export function AutonomousCompanionHost() {
   ]);
 
   // Automatic timing scheduler:
-  // - charming (default): 5m playful working hello · 7m water · recurring 15m lovely check-in
+  // - charming (default): 5m playful working flirt · 7m water · every 10m full motion rotation
   // - active: 10m smile · 25m water
   // - calm: 20m smile · 45m water
   // - milestones: zero automatic timers
@@ -285,13 +303,13 @@ export function AutonomousCompanionHost() {
     const intervals: ReturnType<typeof setInterval>[] = [];
 
     if (cadence === "charming") {
-      // 5 minutes: charming working hello while still doing work
+      // 5 minutes: sweet working flirt
       timers.push(
         setTimeout(() => {
           if (document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
           if (insideLearningVideo || isActiveRef.current) return;
           const pool =
-            resolvedCompanion === "girl" ? GIRL_WORK_FLIRT_LINES : BOY_WORK_FLIRT_LINES;
+            resolvedCompanion === "girl" ? MILI_WORK_FLIRT_LINES : MOMO_WORK_FLIRT_LINES;
           const pick = pool[Math.floor(Math.random() * pool.length)];
           showCompanion(pick.action, pick.msg);
         }, 5 * 60 * 1000)
@@ -310,16 +328,19 @@ export function AutonomousCompanionHost() {
         }, 7 * 60 * 1000)
       );
 
-      // Every 15 minutes: lovely recurring check-in
+      // Every 10 minutes: cycle cleanly through ALL real 3D motions for Momo & Mili
       intervals.push(
         setInterval(() => {
           if (document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
           if (insideLearningVideo || isActiveRef.current) return;
           if (Date.now() - lastEventAtRef.current < 90_000) return;
-          const pool = resolvedCompanion === "girl" ? GIRL_15M_LINES : BOY_15M_LINES;
-          const pick = pool[Math.floor(Date.now() / (15 * 60 * 1000)) % pool.length];
+          const pool =
+            resolvedCompanion === "girl" ? MILI_10M_ROTATION : MOMO_10M_ROTATION;
+          const idx = rotationIndexRef.current % pool.length;
+          rotationIndexRef.current = (idx + 1) % pool.length;
+          const pick = pool[idx];
           showCompanion(pick.action, pick.msg);
-        }, 15 * 60 * 1000)
+        }, 10 * 60 * 1000)
       );
     } else {
       const smileIntervalMs = cadence === "active" ? 10 * 60 * 1000 : 20 * 60 * 1000;
@@ -330,8 +351,11 @@ export function AutonomousCompanionHost() {
           if (document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
           if (insideLearningVideo || isActiveRef.current) return;
           if (Date.now() - lastEventAtRef.current < 8 * 60 * 1000) return;
-          const pool = resolvedCompanion === "girl" ? GIRL_15M_LINES : BOY_15M_LINES;
-          const pick = pool[Math.floor(Date.now() / smileIntervalMs) % pool.length];
+          const pool =
+            resolvedCompanion === "girl" ? MILI_10M_ROTATION : MOMO_10M_ROTATION;
+          const idx = rotationIndexRef.current % pool.length;
+          rotationIndexRef.current = (idx + 1) % pool.length;
+          const pick = pool[idx];
           showCompanion(pick.action, pick.msg);
         }, smileIntervalMs)
       );
@@ -341,7 +365,7 @@ export function AutonomousCompanionHost() {
           if (document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
           if (isActiveRef.current) return;
           if (Date.now() - lastEventAtRef.current < 8 * 60 * 1000) return;
-          showCompanion("water", "Time for a quick sip of water");
+          showCompanion("water", "Time for a quick sip of water for me.");
         }, waterIntervalMs)
       );
     }
@@ -367,10 +391,11 @@ export function AutonomousCompanionHost() {
 
   return (
     <aside
-      aria-label="Study buddy corner companion"
+      aria-label="Momo and Mili study companion"
       data-testid="companion-host"
       data-companion-side="left"
       data-companion-cadence={cadence}
+      data-companion-cycle-minutes={cadence === "charming" ? "10" : cadence === "active" ? "10" : cadence === "calm" ? "20" : "0"}
       data-companion-sound={soundEnabled ? "on" : "off"}
       className="no-print fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-30 pointer-events-none flex flex-col items-start"
     >

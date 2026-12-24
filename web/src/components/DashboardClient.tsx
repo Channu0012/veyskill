@@ -24,7 +24,12 @@ import { Footer } from "@/components/Footer";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 import { DashboardSettingsPanel } from "@/components/DashboardSettingsPanel";
 import { useVeyskillAuth } from "@/lib/authContext";
+import { getCertificateDisplayTitle, getCertificateShortCode } from "@/lib/certificateFormat";
 import { subscribeLeaderboardLive } from "@/lib/cloudClient";
+import {
+  computeDeduplicatedStandings,
+  type PublicRankedLearner,
+} from "@/lib/rankingShared";
 import {
   computeLocalStreakStats,
   getLocalActivityCountsByDay,
@@ -41,32 +46,9 @@ import {
   getEarnedCertificates,
 } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
-import type { StudentRankingEntry } from "@/lib/types";
 
 type DashboardTab = "overview" | "rankings" | "settings";
-
-interface RankedRow extends StudentRankingEntry {
-  rank: number;
-  publicName: string;
-}
-
-function rankLiveEntries(entries: StudentRankingEntry[]): RankedRow[] {
-  return [...entries]
-    .sort((a, b) => {
-      if (b.totalXp !== a.totalXp) return b.totalXp - a.totalXp;
-      if (b.currentStreakDays !== a.currentStreakDays) {
-        return b.currentStreakDays - a.currentStreakDays;
-      }
-      return b.completedLessons - a.completedLessons;
-    })
-    .map((entry, idx) => ({
-      ...entry,
-      publicName: entry.anonymousRank
-        ? `Learner #${entry.uid.slice(-4).toUpperCase()}`
-        : entry.displayName,
-      rank: idx + 1,
-    }));
-}
+type RankedRow = PublicRankedLearner;
 
 function openGenieTimer() {
   if (typeof window !== "undefined") {
@@ -87,6 +69,7 @@ export function DashboardClient() {
   const [leaderboard, setLeaderboard] = useState<RankedRow[]>([]);
   const [totalLearners, setTotalLearners] = useState<number>(0);
   const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
+  const [brokenRankPhotos, setBrokenRankPhotos] = useState<Record<string, true>>({});
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -136,12 +119,12 @@ export function DashboardClient() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/rankings?limit=25", { cache: "no-store" })
+    fetch("/api/rankings?limit=10", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then(
         (data: { ok?: boolean; leaderboard?: RankedRow[]; totalLearners?: number } | null) => {
           if (active && data?.ok) {
-            setLeaderboard(data.leaderboard ?? []);
+            setLeaderboard((data.leaderboard ?? []).slice(0, 10));
             setTotalLearners(data.totalLearners ?? 0);
           }
         }
@@ -153,9 +136,9 @@ export function DashboardClient() {
 
     const unsubscribe = subscribeLeaderboardLive((liveEntries) => {
       if (!active) return;
-      const ranked = rankLiveEntries(liveEntries);
-      setLeaderboard(ranked.slice(0, 25));
-      setTotalLearners(ranked.length);
+      const computed = computeDeduplicatedStandings(liveEntries, user?.uid);
+      setLeaderboard(computed.leaderboard.slice(0, 10));
+      setTotalLearners(computed.totalLearners);
     });
 
     return () => {
@@ -534,22 +517,45 @@ export function DashboardClient() {
                     })}
                   </div>
 
-                  <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/75 p-4 flex items-center justify-between gap-3">
-                    <div className="space-y-0.5">
-                      <p className="text-xs font-bold text-[#0B1220]">Earned Certificates</p>
-                      <p className="text-[11.5px] text-slate-500">
-                        {snapshot.certs.length === 0
-                          ? "Complete modules & pass checks (70%+)"
-                          : `${snapshot.certs.length} QR-verified certificate${snapshot.certs.length === 1 ? "" : "s"}`}
-                      </p>
+                  <div className="rounded-2xl bg-linear-to-br from-amber-50/75 via-white to-indigo-50/55 border border-amber-200/75 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="h-8 w-8 rounded-xl bg-amber-100 text-amber-700 inline-flex items-center justify-center shrink-0">
+                          <Award className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#0B1220]">Verified Certificates</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {snapshot.certs.length === 0
+                              ? "Finish modules & pass checks (70%+) to unlock"
+                              : `${snapshot.certs.length} QR-verified diploma${snapshot.certs.length === 1 ? "" : "s"} ready`}
+                          </p>
+                        </div>
+                      </div>
+                      <Link
+                        href="/certificates"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#4F46E5] hover:underline shrink-0"
+                      >
+                        <span>Vault →</span>
+                      </Link>
                     </div>
-                    <Link
-                      href="/certificates"
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#4F46E5] hover:underline shrink-0"
-                    >
-                      <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Vault</span>
-                    </Link>
+
+                    {snapshot.certs.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        {snapshot.certs.slice(0, 2).map((cert) => (
+                          <Link
+                            key={cert.certId}
+                            href={`/c/${getCertificateShortCode(cert)}`}
+                            className="flex items-center justify-between gap-2 rounded-xl bg-white border border-amber-200/70 hover:border-[#4F46E5]/50 px-3 py-2 text-xs font-semibold text-[#0B1220] transition-colors"
+                          >
+                            <span className="truncate">{getCertificateDisplayTitle(cert)}</span>
+                            <span className="text-[11px] font-bold text-[#0D9488] shrink-0">
+                              Open QR →
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </section>
 
@@ -659,10 +665,10 @@ export function DashboardClient() {
                   <div className="space-y-0.5">
                     <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220] inline-flex items-center gap-2">
                       <Trophy className="w-4 h-4 text-[#0D9488]" aria-hidden="true" />
-                      <span>Live Student Rankings</span>
+                      <span>Top 10 Live Rankings</span>
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Real XP standings from verified learner progress
+                      Unique named learners ranked by real XP, streaks &amp; quizzes
                     </p>
                   </div>
                   <button
@@ -684,37 +690,46 @@ export function DashboardClient() {
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    {leaderboard.map((row) => {
+                    {leaderboard.slice(0, 10).map((row) => {
                       const isMe = Boolean(user && row.uid === user.uid);
                       return (
                         <div
                           key={row.uid}
                           className={`px-5 py-3 flex items-center justify-between gap-3 ${
-                            isMe ? "bg-indigo-50/55" : "hover:bg-slate-50/70"
+                            isMe
+                              ? "bg-indigo-50/55"
+                              : row.rank === 1
+                              ? "bg-amber-50/40"
+                              : "hover:bg-slate-50/70"
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span
-                              className={`w-7 text-center font-mono-code font-bold text-xs shrink-0 ${
+                              className={`h-7 w-7 rounded-full inline-flex items-center justify-center font-mono-code font-bold text-[11px] shrink-0 ${
                                 row.rank === 1
-                                  ? "text-amber-600"
+                                  ? "bg-amber-400 text-[#0B1220]"
                                   : row.rank === 2
-                                  ? "text-slate-500"
+                                  ? "bg-slate-200 text-slate-700"
                                   : row.rank === 3
-                                  ? "text-orange-700"
-                                  : "text-slate-400"
+                                  ? "bg-orange-200 text-orange-900"
+                                  : "bg-slate-100 text-slate-500"
                               }`}
                             >
                               #{row.rank}
                             </span>
                             <span className="h-8 w-8 rounded-full bg-slate-100 text-[#0B1220] text-xs font-bold inline-flex items-center justify-center overflow-hidden shrink-0">
-                              {row.photoUrl && !row.anonymousRank ? (
+                              {row.photoUrl && !row.anonymousRank && !brokenRankPhotos[row.uid] ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
                                   src={row.photoUrl}
                                   alt=""
                                   className="w-full h-full object-cover"
                                   referrerPolicy="no-referrer"
+                                  onError={() =>
+                                    setBrokenRankPhotos((prev) =>
+                                      prev[row.uid] ? prev : { ...prev, [row.uid]: true }
+                                    )
+                                  }
                                 />
                               ) : (
                                 row.publicName.slice(0, 1).toUpperCase()

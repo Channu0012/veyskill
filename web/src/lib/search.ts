@@ -100,9 +100,9 @@ export const SITE_DESTINATIONS = [
   },
   {
     title: "Dashboard, Rankings & Settings",
-    subtitle: "Track your streak, orange heatmap, live rank, study buddy, and account settings",
+    subtitle: "Track your streak, orange heatmap, live rank, Momo & Mili, and account settings",
     href: "/dashboard",
-    keywords: ["dashboard", "account", "profile", "settings", "rank", "ranking", "leaderboard", "streak", "xp"],
+    keywords: ["dashboard", "account", "profile", "settings", "rank", "ranking", "leaderboard", "streak", "xp", "momo", "mili"],
   },
 ];
 

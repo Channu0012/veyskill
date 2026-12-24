@@ -18,6 +18,7 @@ import { Footer } from "@/components/Footer";
 import { VeyskillLogo } from "@/components/VeyskillLogo";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { HeroBannerCarousel } from "@/components/HeroBannerCarousel";
+import { TopRankingsPodium } from "@/components/TopRankingsPodium";
 import { ScrollReveal, SpotlightTiltCard } from "@/components/MotionPrimitives";
 import {
   VeyskillAiPrismIcon,
@@ -864,6 +865,9 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
             </ScrollReveal>
           </div>
         </section>
+
+        {/* 5.5 LIVE TOP 3 LEARNERS PODIUM */}
+        <TopRankingsPodium />
 
         {/* 6. CLOSING STRIP */}
         <section className="vey-hero-canvas relative overflow-hidden py-20 sm:py-28 border-t border-slate-200/55">

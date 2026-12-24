@@ -29,13 +29,17 @@ export default function CertificatesPage() {
 
   const handleLookup = (e: FormEvent) => {
     e.preventDefault();
-    const id = lookupId.trim();
-    if (!id) return;
-    if (/^[A-HJ-NP-Z2-9]{6,8}$/i.test(id)) {
-      router.push(`/c/${encodeURIComponent(id.toUpperCase())}`);
+    const raw = lookupId.trim();
+    if (!raw) return;
+    // Support pasting full QR verification URLs directly
+    const shortUrlMatch = raw.match(/\/c\/([A-Za-z0-9-]{4,36})\/?$/i);
+    const verifyUrlMatch = raw.match(/\/verify\/([A-Za-z0-9-]{4,48})\/?$/i);
+    const extracted = (shortUrlMatch?.[1] ?? verifyUrlMatch?.[1] ?? raw).trim();
+    if (/^[A-HJ-NP-Z2-9]{6,8}$/i.test(extracted)) {
+      router.push(`/c/${encodeURIComponent(extracted.toUpperCase())}`);
       return;
     }
-    router.push(`/verify/${encodeURIComponent(id)}`);
+    router.push(`/verify/${encodeURIComponent(extracted.toUpperCase())}`);
   };
 
   const inProgress = courses

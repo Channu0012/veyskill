@@ -1,7 +1,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  computeDeduplicatedStandings,
+  formatPublicRankName,
+  isValidLeaderboardDisplayName,
+  normalizeRankingNameKey,
+  type PublicRankedLearner,
+} from "@/lib/rankingShared";
 import type { CourseProgress, StreakState, StudentRankingEntry } from "@/lib/types";
+
+export {
+  formatPublicRankName,
+  isValidLeaderboardDisplayName,
+  normalizeRankingNameKey,
+  type PublicRankedLearner,
+};
 
 const LOCAL_RANKINGS_PATH = path.join(os.tmpdir(), "veyskill-local-rankings-v1.json");
 
@@ -262,83 +276,18 @@ export function computeUserXpFromProgress(
   };
 }
 
-export function formatPublicRankName(entry: {
-  uid: string;
-  displayName: string;
-  anonymousRank?: boolean;
-}): string {
-  if (entry.anonymousRank) {
-    return `Learner #${entry.uid.slice(-4).toUpperCase()}`;
-  }
-  return entry.displayName;
-}
-
 export function sortAndComputeStandings(
   rawEntries: StudentRankingEntry[],
   currentUid?: string
 ): {
-  leaderboard: Array<StudentRankingEntry & { rank: number; publicName: string }>;
+  leaderboard: PublicRankedLearner[];
   totalLearners: number;
   myRank: number | null;
-  myEntry: (StudentRankingEntry & { rank: number; publicName: string }) | null;
+  myEntry: PublicRankedLearner | null;
   percentile: number | null;
   xpToNextRank: number | null;
 } {
-  const deduped = new Map<string, StudentRankingEntry>();
-  for (const item of rawEntries) {
-    if (!item?.uid) continue;
-    const prev = deduped.get(item.uid);
-    if (!prev || (item.updatedAt || "") > (prev.updatedAt || "")) {
-      deduped.set(item.uid, item);
-    }
-  }
-
-  const sorted = Array.from(deduped.values()).sort((a, b) => {
-    if (b.totalXp !== a.totalXp) return b.totalXp - a.totalXp;
-    if (b.currentStreakDays !== a.currentStreakDays) {
-      return b.currentStreakDays - a.currentStreakDays;
-    }
-    if (b.completedLessons !== a.completedLessons) {
-      return b.completedLessons - a.completedLessons;
-    }
-    return a.uid.localeCompare(b.uid);
-  });
-
-  const ranked = sorted.map((entry, idx) => ({
-    ...entry,
-    photoUrl: entry.anonymousRank ? undefined : entry.photoUrl,
-    publicName: formatPublicRankName(entry),
-    rank: idx + 1,
-  }));
-
-  const totalLearners = ranked.length;
-  const myEntry = currentUid ? ranked.find((r) => r.uid === currentUid) ?? null : null;
-  const myRank = myEntry ? myEntry.rank : null;
-
-  let percentile: number | null = null;
-  if (myRank !== null && totalLearners > 0) {
-    percentile = Math.max(
-      1,
-      Math.round(((totalLearners - myRank + 1) / totalLearners) * 100)
-    );
-  }
-
-  let xpToNextRank: number | null = null;
-  if (myRank !== null && myRank > 1) {
-    const ahead = ranked[myRank - 2];
-    if (ahead && myEntry) {
-      xpToNextRank = Math.max(1, ahead.totalXp - myEntry.totalXp + 1);
-    }
-  }
-
-  return {
-    leaderboard: ranked,
-    totalLearners,
-    myRank,
-    myEntry,
-    percentile,
-    xpToNextRank,
-  };
+  return computeDeduplicatedStandings(rawEntries, currentUid);
 }
 
 export function readLocalRankings(hostname = ""): StudentRankingEntry[] {

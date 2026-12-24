@@ -16,8 +16,8 @@ import {
 export async function GET(request: NextRequest) {
   const sessionUser = await getServerSessionUser();
   const hostname = request.nextUrl.hostname;
-  const limitParam = Number(request.nextUrl.searchParams.get("limit") || "50");
-  const limit = Number.isFinite(limitParam) ? Math.max(5, Math.min(100, limitParam)) : 50;
+  const limitParam = Number(request.nextUrl.searchParams.get("limit") || "10");
+  const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(10, limitParam)) : 10;
 
   const cloudRankings = await listCloudRankings();
   const localRankings = readLocalRankings(hostname);

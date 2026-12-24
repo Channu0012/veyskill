@@ -20,7 +20,7 @@ const FOOTER_COLUMNS = [
     links: [
       { label: "Activity Dashboard", href: "/dashboard" },
       { label: "Rankings & Courses", href: "/dashboard?tab=rankings" },
-      { label: "Settings & Study Buddy", href: "/dashboard?tab=settings" },
+      { label: "Settings & Momo/Mili", href: "/dashboard?tab=settings" },
       { label: "Earned Certificates", href: "/certificates" },
     ],
   },

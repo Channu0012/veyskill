@@ -522,12 +522,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 id="veyskill-name-prompt-title"
                 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
               >
-                {needsCertName ? "Personalize your account" : "Choose your study buddy"}
+                {needsCertName ? "Personalize your account" : "Meet Momo & Mili"}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {needsCertName
-                  ? "Confirm your certificate name and pick Boy or Girl (required) to launch your animated video buddy."
-                  : "Pick Boy or Girl (required) to launch your matching 3D video study buddy."}
+                  ? "Confirm your certificate name and pick Momo (boy) or Mili (girl) to launch your 3D study companion."
+                  : "Pick Momo (boy) or Mili (girl) to launch your matching 3D study companion."}
               </p>
             </div>
 
@@ -564,15 +564,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   [
                     {
                       id: "boy" as const,
-                      label: "Boy",
-                      sub: "12 3D videos",
-                      img: "/companions/boy/poster.webp?v=10",
+                      label: "Momo",
+                      sub: "Boy · 13 3D videos",
+                      img: "/companions/boy/poster.webp?v=13",
                     },
                     {
                       id: "girl" as const,
-                      label: "Girl",
-                      sub: "9 3D videos",
-                      img: "/companions/girl/poster.webp?v=10",
+                      label: "Mili",
+                      sub: "Girl · 12 3D videos",
+                      img: "/companions/girl/poster.webp?v=13",
                     },
                   ] as const
                 ).map((opt) => {

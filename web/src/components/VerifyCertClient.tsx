@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   Loader2,
+  Printer,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -221,24 +222,28 @@ export function VerifyCertClient({
       <Navbar />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5">
-        {/* Clean Mobile-First Verified Summary Card (instant scan trust) */}
+        {/* Prominent QR-Verified Summary Banner */}
         <section
           aria-label="Verified credential summary"
           data-testid="verified-summary-card"
-          className="rounded-3xl bg-white border border-slate-200/90 p-5 sm:p-6 shadow-[0_12px_36px_-24px_rgba(11,18,32,0.18)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className="rounded-3xl bg-white border border-emerald-200/85 p-5 sm:p-6 shadow-[0_16px_42px_-24px_rgba(13,148,136,0.22)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         >
           <div className="space-y-1.5 min-w-0">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Verified Veyskill Credential</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>QR-Verified Authentic Credential</span>
+              </span>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold tabular-nums">
+                {cert.averageScore}% Score
+              </span>
             </div>
             <h1 className="font-display font-extrabold text-xl sm:text-2xl text-[#0B1220] tracking-tight truncate">
               {cert.learnerName}
             </h1>
             <p className="text-sm text-[#526071]">
               Completed <strong className="text-[#0B1220]">{cleanCourseTitle}</strong> ·{" "}
-              <span className="whitespace-nowrap">{formattedDate}</span> ·{" "}
-              <span className="font-semibold text-[#0D9488]">{cert.averageScore}%</span>
+              <span className="whitespace-nowrap">{formattedDate}</span>
             </p>
           </div>
 
@@ -257,7 +262,9 @@ export function VerifyCertClient({
         </section>
 
         {/* Official 2000×1414 Veyskill Certificate Preview */}
-        <OfficialCertificateCanvas cert={cert} />
+        <div className="print-only-full">
+          <OfficialCertificateCanvas cert={cert} />
+        </div>
 
         {actionError && (
           <p
@@ -310,6 +317,16 @@ export function VerifyCertClient({
                 <FileText className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
               )}
               <span>Download PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              data-testid="print-cert-btn"
+              className="btn-press h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-4 h-4 text-slate-500" aria-hidden="true" />
+              <span>Print</span>
             </button>
 
             <div className="relative">

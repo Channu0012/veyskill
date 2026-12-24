@@ -8,30 +8,33 @@ import {
   withCompanionVersion,
 } from "@/lib/companionPreload";
 import { playWaterEnterSound, playWaterExitSound } from "@/lib/ambientAudio";
-import type { CompanionAction } from "@/lib/activity";
+import {
+  getCompanionDisplayName,
+  type CompanionAction,
+} from "@/lib/activity";
 import type { CompanionPreference } from "@/lib/types";
 
 export type { CompanionAction };
 
 const ACTION_COPY: Record<CompanionAction, string> = {
-  welcome: "Hey hi! Ready to learn?",
-  focus: "Locked in — nice focus!",
-  checkin: "Hey hi! Still going strong?",
-  water: "Hydration check: drink water",
-  celebrate: "Sending you good vibes!",
-  heart: "Love that energy!",
-  "heart-hands": "Sending a warm smile your way!",
-  kiss: "Blowing a tiny spark — keep shining!",
-  cheer: "Woohoo! So proud of you!",
-  jump: "You're crushing it!",
-  thinking: "Thinking it through with you",
-  search: "Let's find the best course!",
-  create: "Building your structured course",
-  quiz: "Quiz time — you got this!",
-  certificate: "Credential earned! So proud!",
-  thumbsup: "Awesome progress today!",
-  coffee: "Cozy study session mode",
-  reading: "Deep notes & reading mode",
+  welcome: "Hey hi, you! I honestly smile the moment you open this tab.",
+  focus: "Locked in looks seriously irresistible on you. Keep glowing!",
+  checkin: "Just checking in on my favorite mind—still stealing my attention?",
+  water: "Quick sip of water for me? I want you glowing and unstoppable.",
+  celebrate: "You just made my whole day brighter—keep winning, cutie!",
+  heart: "My heart does a tiny happy flip every time you hit a goal!",
+  "heart-hands": "Making a little heart just for you—you deserve all the smiles!",
+  kiss: "Blowing you a sweet little kiss—now go crush that next lesson!",
+  cheer: "Cheering way too loud for you right now—you are magnetic!",
+  jump: "Look at you go! Honestly I cannot stop grinning at your progress.",
+  thinking: "Thinking about how ridiculously brilliant you are going to be!",
+  search: "Tell me what catches your eye—let us explore it together!",
+  create: "Building something amazing together is my favorite kind of date.",
+  quiz: "Quiz time! Show them how charming a sharp mind really is.",
+  certificate: "Certified superstar! Save the victory dance for right beside me.",
+  thumbsup: "Effortlessly brilliant as always—you keep raising the bar!",
+  coffee: "Cozy coffee break? Honestly studying feels way sweeter with you.",
+  reading: "Hard at work on notes, okay mostly admiring you right now.",
 };
 
 interface ResolvedVideo {
@@ -345,40 +348,51 @@ export function DollCompanionStage({
   const alignCol = align === "right" ? "items-end" : "items-start";
   const stageJustify = align === "right" ? "justify-end" : "justify-start";
   const stageHeight = compact ? "h-26 sm:h-33" : "h-34 sm:h-45";
+  const buddyName = getCompanionDisplayName(gender);
 
   return (
     <div
       key={mediaInstanceKey}
       data-testid="doll-companion-stage"
+      data-companion-name={buddyName}
       data-companion-gender={gender}
       data-companion-action={action}
       data-companion-loop="false"
       data-companion-exiting={exiting ? "true" : "false"}
-      data-companion-water-fx="true"
       aria-live="polite"
       className={`pointer-events-none flex flex-col ${alignCol} gap-1 select-none ${
         exiting ? "animate-water-melt-out" : "animate-water-rise-in"
       }`}
     >
-      {/* Crisp full-text opaque speech bubble — zero truncation, zero dot-dot-dot */}
-      <div className="pointer-events-auto relative flex items-start gap-2 pl-3.5 pr-2 py-2.5 rounded-2xl bg-white border border-slate-200/95 companion-bubble-shadow text-[12.5px] font-semibold leading-[1.4] text-[#0B1220] w-fit max-w-[min(calc(100vw-1.5rem),340px)]">
-        <span
-          className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${
-            isHeartBeat ? "bg-rose-400" : "bg-sky-500"
-          }`}
-          aria-hidden="true"
-        />
-        <span className="min-w-0 flex-1 whitespace-normal break-words">
-          {message || ACTION_COPY[action]}
-        </span>
+      {/* Crisp full-text opaque speech bubble with cute Momo / Mili badge — zero truncation */}
+      <div className="pointer-events-auto relative flex items-start gap-2 pl-3 pr-2 py-2.5 rounded-2xl bg-white border border-slate-200/95 companion-bubble-shadow text-[12.5px] font-semibold leading-[1.42] text-[#0B1220] w-fit max-w-[min(calc(100vw-1.5rem),340px)]">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                gender === "girl" || isHeartBeat ? "bg-rose-400" : "bg-indigo-500"
+              }`}
+              aria-hidden="true"
+            />
+            <span
+              data-testid="companion-name-badge"
+              className={`text-[10.5px] font-extrabold uppercase tracking-[0.1em] ${
+                gender === "girl" || isHeartBeat ? "text-rose-500" : "text-indigo-600"
+              }`}
+            >
+              {buddyName}
+            </span>
+          </div>
+          <p className="whitespace-normal break-words">{message || ACTION_COPY[action]}</p>
+        </div>
         <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
           {onToggleSound && (
             <button
               type="button"
               onClick={onToggleSound}
               data-testid="buddy-pill-sound-toggle"
-              title={soundEnabled ? "Mute buddy sound" : "Enable buddy sound"}
-              aria-label={soundEnabled ? "Mute study buddy sound" : "Enable study buddy sound"}
+              title={soundEnabled ? `Mute ${buddyName} sound` : `Enable ${buddyName} sound`}
+              aria-label={soundEnabled ? `Mute ${buddyName} sound` : `Enable ${buddyName} sound`}
               className="h-5 w-5 rounded-full text-slate-400 hover:text-sky-600 hover:bg-sky-50 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
             >
               {soundEnabled ? (
@@ -392,8 +406,8 @@ export function DollCompanionStage({
             <button
               type="button"
               onClick={onSnooze}
-              title="Snooze automatic check-ins for 60 minutes"
-              aria-label="Snooze study buddy for 60 minutes"
+              title={`Snooze ${buddyName} for 60 minutes`}
+              aria-label={`Snooze ${buddyName} for 60 minutes`}
               className="h-5 w-5 rounded-full text-slate-400 hover:text-orange-600 hover:bg-orange-50 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
             >
               <BellOff className="w-3 h-3" aria-hidden="true" />
@@ -402,7 +416,7 @@ export function DollCompanionStage({
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="Dismiss study buddy"
+            aria-label={`Dismiss ${buddyName}`}
             className="h-5 w-5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             <X className="w-3 h-3" aria-hidden="true" />
@@ -417,51 +431,18 @@ export function DollCompanionStage({
         />
       </div>
 
-      {/* Razor-sharp 3D character stage — zero blur filters, zero halo smudge */}
+      {/* Clean, razor-sharp 3D character stage — zero ripples, dots, blur, or halo smudge */}
       <div
         className={`relative ${stageHeight} w-auto max-w-[calc(100vw-2rem)] flex items-end ${stageJustify}`}
       >
-        {/* Expanding crisp water ripple rings on the floor plane (separate from video layer) */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-1/2 w-[78%] h-4 rounded-full border-[1.5px] border-sky-400/70 animate-water-ripple-ring -z-10"
-        />
-        <span
-          aria-hidden="true"
-          style={{ animationDelay: "160ms" }}
-          className="pointer-events-none absolute bottom-0 left-1/2 w-[92%] h-5 rounded-full border border-cyan-300/60 animate-water-ripple-ring -z-10"
-        />
-        {/* Crisp tiny water droplet splash arcs */}
-        <span
-          aria-hidden="true"
-          style={
-            {
-              "--drop-x": "-20px",
-              "--drop-x2": "-34px",
-              animationDelay: "60ms",
-            } as React.CSSProperties
-          }
-          className="pointer-events-none absolute bottom-2 left-[38%] w-1.5 h-1.5 rounded-full bg-sky-400/85 animate-water-droplet -z-10"
-        />
-        <span
-          aria-hidden="true"
-          style={
-            {
-              "--drop-x": "22px",
-              "--drop-x2": "36px",
-              animationDelay: "120ms",
-            } as React.CSSProperties
-          }
-          className="pointer-events-none absolute bottom-2 right-[34%] w-1.5 h-1.5 rounded-full bg-cyan-400/85 animate-water-droplet -z-10"
-        />
-        {/* Clean elliptical contact shadow via smooth gradient fade (ZERO CSS blur filter) */}
+        {/* Subtle elliptical ground contact shadow via radial gradient (ZERO CSS blur) */}
         <span
           aria-hidden="true"
           style={{
             background:
-              "radial-gradient(ellipse at center, rgba(15, 23, 42, 0.22) 0%, rgba(15, 23, 42, 0.08) 52%, transparent 74%)",
+              "radial-gradient(ellipse at center, rgba(15, 23, 42, 0.2) 0%, rgba(15, 23, 42, 0.06) 52%, transparent 74%)",
           }}
-          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[66%] h-3 -z-10"
+          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[62%] h-2.5 -z-10"
         />
 
         <div className="relative h-full w-auto flex items-end transform-gpu">
@@ -469,7 +450,7 @@ export function DollCompanionStage({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={media.poster}
-            alt={`${gender === "girl" ? "Girl" : "Boy"} study buddy`}
+            alt={`${buddyName} study companion`}
             className="h-full w-auto max-w-full object-contain object-bottom"
           />
         ) : preferWebm && !videoFailed ? (
@@ -517,7 +498,7 @@ export function DollCompanionStage({
           <img
             key={`${mediaInstanceKey}-webp`}
             src={resolvedWebpSrc}
-            alt={`${gender === "girl" ? "Girl" : "Boy"} study buddy`}
+            alt={`${buddyName} study companion`}
             onError={(e) => {
               const target = e.currentTarget;
               if (!target.src.endsWith(media.fallbackPoster)) {

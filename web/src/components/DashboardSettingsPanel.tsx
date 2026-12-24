@@ -422,24 +422,30 @@ export function DashboardSettingsPanel() {
         </section>
       </div>
 
-      {/* RIGHT: Study Buddy Controls (Boy / Girl / Off + Real 3D Preview Studio) */}
+      {/* RIGHT: Momo & Mili Companion Controls + Real 3D Preview Studio */}
       <div className="lg:col-span-6">
         <section className="vey-card rounded-3xl p-6 space-y-5">
-          <div className="space-y-1">
-            <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
-              Study Buddy
-            </h2>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Choose Boy or Girl for interactive 3D video encouragement on the bottom-left, or
-              switch it Off anytime.
-            </p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
+                Momo &amp; Mili
+              </h2>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Pick <strong className="text-[#0B1220]">Momo</strong> (boy) or{" "}
+                <strong className="text-[#0B1220]">Mili</strong> (girl) for clean 3D video
+                encouragement on the bottom-left, or turn it Off anytime.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200/70 text-[10.5px] font-bold text-rose-600 shrink-0">
+              Lovely 10m
+            </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
             {(
               [
-                { id: "boy" as const, label: "Boy" },
-                { id: "girl" as const, label: "Girl" },
+                { id: "boy" as const, label: "Momo (Boy)" },
+                { id: "girl" as const, label: "Mili (Girl)" },
                 { id: "unspecified" as const, label: "Off" },
               ] as const
             ).map((opt) => (
@@ -455,9 +461,15 @@ export function DashboardSettingsPanel() {
                     setCompanionAutoEnabled(true);
                     clearCompanionSnooze();
                     setPreviewGenderTab(opt.id);
-                    triggerCompanionEvent("welcome", "Hey hi! I'm your study buddy", {
-                      force: true,
-                    });
+                    const name = opt.id === "girl" ? "Mili" : "Momo";
+                    triggerCompanionEvent(
+                      "welcome",
+                      `Hey hi! I'm ${name}—honestly my favorite part of the day is studying beside you.`,
+                      {
+                        force: true,
+                        genderOverride: opt.id,
+                      }
+                    );
                   }
                 }}
                 className={`btn-press h-10 rounded-xl border cursor-pointer transition-colors ${
@@ -491,7 +503,7 @@ export function DashboardSettingsPanel() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(
                   [
-                    { id: "charming" as const, label: "Lovely", sub: "5m · 7m · 15m" },
+                    { id: "charming" as const, label: "Lovely", sub: "5m · 7m · 10m" },
                     { id: "active" as const, label: "Active", sub: "10m / 25m" },
                     { id: "calm" as const, label: "Calm", sub: "20m / 45m" },
                     { id: "milestones" as const, label: "Milestones", sub: "No auto" },
@@ -520,8 +532,8 @@ export function DashboardSettingsPanel() {
 
               <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold text-[#0B1220]">Water entrance sound</p>
-                  <p className="text-[11px] text-slate-500">Soft droplet chime on appear &amp; exit</p>
+                  <p className="font-semibold text-[#0B1220]">Entrance sound</p>
+                  <p className="text-[11px] text-slate-500">Soft chime when Momo or Mili appears</p>
                 </div>
                 <button
                   type="button"
@@ -555,7 +567,7 @@ export function DashboardSettingsPanel() {
           <div className="pt-4 border-t border-slate-100 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Preview real 3D clips
+                Preview all 3D clips
               </span>
               <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold">
                 {(["boy", "girl"] as const).map((g) => (
@@ -570,7 +582,7 @@ export function DashboardSettingsPanel() {
                         : "text-slate-500 hover:text-[#0B1220]"
                     }`}
                   >
-                    {g === "boy" ? "Boy" : "Girl"}
+                    {g === "boy" ? "Momo" : "Mili"}
                   </button>
                 ))}
               </div>

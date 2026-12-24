@@ -36,6 +36,13 @@ export const BUDDY_VIBE_OPTIONS: { id: BuddyVibeId; label: string; sub: string }
 ];
 
 export const COMPANION_EVENT_NAME = "veyskill:companion-event";
+export const COMPANION_DISPLAY_NAMES: Record<"boy" | "girl", string> = {
+  boy: "Momo",
+  girl: "Mili",
+};
+export function getCompanionDisplayName(gender: "boy" | "girl"): string {
+  return COMPANION_DISPLAY_NAMES[gender];
+}
 export type UserGenderProfile = "boy" | "girl" | "unspecified";
 export type CompanionAction =
   | "welcome"
@@ -88,8 +95,8 @@ export function setUserStudyPreferences(prefs: Omit<UserStudyPreferences, "updat
 
 /**
  * Same-gender companion pairing:
- * - Male / Boy profile -> Boy buddy
- * - Female / Girl profile -> Girl buddy
+ * - Male / Boy profile -> Momo (Boy)
+ * - Female / Girl profile -> Mili (Girl)
  * - Unset / Off -> hidden
  */
 export function resolveSameGenderCompanion(
