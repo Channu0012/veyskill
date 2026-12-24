@@ -27,6 +27,7 @@ import { SearchHighlight } from "@/components/SearchHighlight";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { useVeyskillAuth } from "@/lib/authContext";
+import { triggerCompanionEvent } from "@/lib/activity";
 import { CURATED_COURSES } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
 import { getAllAvailableCourses } from "@/lib/storage";
@@ -308,8 +309,21 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     router.push(href);
   };
 
+  const triggerNavBuddy = (
+    key: "nav-explore" | "nav-create" | "nav-dashboard" | "nav-search",
+    action: "celebrate" | "create" | "thumbsup" | "search",
+    msg: string
+  ) => {
+    triggerCompanionEvent(action, msg, { onceKey: key });
+  };
+
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
+    triggerNavBuddy(
+      "nav-search",
+      "search",
+      "Tell me what you want to master—let us find it together."
+    );
     if (activeIndex >= 0 && navItems[activeIndex]) {
       const target = navItems[activeIndex];
       navigateTo(target.href, target.saveTerm);
@@ -406,6 +420,11 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   aria-expanded={exploreOpen}
                   aria-haspopup="true"
                   onClick={() => {
+                    triggerNavBuddy(
+                      "nav-explore",
+                      "celebrate",
+                      "Exploring something new? I love watching your curiosity."
+                    );
                     if (Date.now() - hoverOpenedAtRef.current < 500) {
                       setExploreOpen(true);
                       return;
@@ -432,6 +451,11 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 href="/create"
                 onClick={() => {
                   setExploreOpen(false);
+                  triggerNavBuddy(
+                    "nav-create",
+                    "create",
+                    "Building a course? I will stay right here and cheer you on."
+                  );
                 }}
                 className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   pathname === "/create"
@@ -454,6 +478,11 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 onClick={() => {
                   setExploreOpen(false);
                   dispatchNavigationStart();
+                  triggerNavBuddy(
+                    "nav-dashboard",
+                    "thumbsup",
+                    "Checking your streak? You should be really proud of yourself."
+                  );
                 }}
                 className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   pathname === "/dashboard"
@@ -513,6 +542,11 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                     setRecentSearches(getRecentSearches());
                     setSearchFocused(true);
                     setExploreOpen(false);
+                    triggerNavBuddy(
+                      "nav-search",
+                      "search",
+                      "Tell me what you want to master—let us find it together."
+                    );
                   }}
                   onChange={(e) => {
                     ensureCloudIndex();
@@ -1078,7 +1112,14 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   <Link
                     href="/dashboard"
                     data-testid="nav-account-button"
-                    onClick={() => dispatchNavigationStart()}
+                    onClick={() => {
+                      dispatchNavigationStart();
+                      triggerNavBuddy(
+                        "nav-dashboard",
+                        "thumbsup",
+                        "Checking your streak? You should be really proud of yourself."
+                      );
+                    }}
                     title={user.displayName || user.email || "Open dashboard"}
                     aria-label="Open my dashboard"
                     className={`btn-press w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold transition-[box-shadow,transform] duration-150 shrink-0 ${
@@ -1154,6 +1195,14 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 ref={mobileSearchInputRef}
                 type="text"
                 value={searchTerm}
+                onFocus={() => {
+                  ensureCloudIndex();
+                  triggerNavBuddy(
+                    "nav-search",
+                    "search",
+                    "Tell me what you want to master—let us find it together."
+                  );
+                }}
                 onChange={(e) => {
                   ensureCloudIndex();
                   setSearchTerm(e.target.value);
@@ -1222,14 +1271,28 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
             <div className="grid grid-cols-1 gap-1.5 text-sm font-semibold">
               <Link
                 href="/explore"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setMobileOpen(false);
+                  triggerNavBuddy(
+                    "nav-explore",
+                    "celebrate",
+                    "Exploring something new? I love watching your curiosity."
+                  );
+                }}
                 className="px-3.5 py-2.5 rounded-lg text-[#0B1220] hover:bg-slate-100"
               >
                 Explore All Courses
               </Link>
               <Link
                 href="/create"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setMobileOpen(false);
+                  triggerNavBuddy(
+                    "nav-create",
+                    "create",
+                    "Building a course? I will stay right here and cheer you on."
+                  );
+                }}
                 className="px-3.5 py-2.5 rounded-lg text-[#4F46E5] hover:bg-indigo-50"
               >
                 Create Course (Playlist / Video)
@@ -1237,7 +1300,14 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
               <Link
                 href="/dashboard"
                 data-testid="mobile-dashboard-link"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setMobileOpen(false);
+                  triggerNavBuddy(
+                    "nav-dashboard",
+                    "thumbsup",
+                    "Checking your streak? You should be really proud of yourself."
+                  );
+                }}
                 className={`px-3.5 py-2.5 rounded-lg flex items-center justify-between ${
                   pathname === "/dashboard"
                     ? "bg-orange-50 text-orange-700"

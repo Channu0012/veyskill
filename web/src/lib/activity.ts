@@ -202,21 +202,22 @@ export function triggerCompanionEvent(
   const now = Date.now();
 
   if (!options?.force) {
-    // Strict session-scoped once-only deduplication for welcomes & start milestones
-    if (options?.onceKey) {
+    // When onceKey is set, AutonomousCompanionHost checks & commits it only if
+    // the clip is actually accepted (not blocked by an active clip or off toggle).
+    if (!options?.onceKey) {
+      // Strict global calm cooldown so back-to-back events never spam the learner
+      const minGap = options?.cooldownMs ?? 30_000;
+      if (now - lastCompanionEventAt < minGap) return;
+      if (lastCompanionEventAction === action && now - lastCompanionEventAt < 60_000) return;
+    } else {
+      // Fast pre-check avoids unnecessary event dispatch if already shown this session
       const storageKey = `veyskill_buddy_once_${options.onceKey}`;
       try {
         if (window.sessionStorage.getItem(storageKey) === "1") return;
-        window.sessionStorage.setItem(storageKey, "1");
       } catch {
         // Ignore sessionStorage restrictions
       }
     }
-
-    // Strict global calm cooldown so back-to-back events never spam the learner
-    const minGap = options?.cooldownMs ?? 30_000;
-    if (now - lastCompanionEventAt < minGap) return;
-    if (lastCompanionEventAction === action && now - lastCompanionEventAt < 60_000) return;
   }
 
   lastCompanionEventAt = now;
@@ -227,6 +228,7 @@ export function triggerCompanionEvent(
         action,
         message: messageOverride,
         genderOverride: options?.genderOverride,
+        onceKey: options?.onceKey,
       },
     })
   );

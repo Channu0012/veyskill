@@ -27,28 +27,28 @@ const SESSION_WELCOME_KEY = "veyskill_buddy_welcomed_session";
 
 // Playful, warm, heartwarming working check-ins (5-minute mark)
 const GIRL_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "coffee", msg: "Still working… totally not smiling at you." },
-  { action: "create", msg: "Just me, my laptop & my favorite student." },
-  { action: "focus", msg: "Hey you—focus looks weirdly cute on you." },
+  { action: "coffee", msg: "Still working hard, totally not smiling at you right now." },
+  { action: "create", msg: "Just me, my laptop, and my favorite student." },
+  { action: "focus", msg: "Hey you, deep focus looks genuinely adorable on you." },
 ];
 
 const BOY_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "reading", msg: "Hard at work—okay, mostly cheering for you." },
-  { action: "create", msg: "Still coding, still impressed by you." },
-  { action: "focus", msg: "Hey superstar—you make studying look effortless." },
+  { action: "reading", msg: "Hard at work on notes, okay mostly cheering for you." },
+  { action: "create", msg: "Still building, still impressed by how focused you are." },
+  { action: "focus", msg: "Hey superstar, you make studying look effortless." },
 ];
 
-// Recurring 15-minute lovely check-ins
+// Recurring 15-minute lovely flirting check-ins
 const GIRL_15M_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "kiss", msg: "15 min already? You're keeping me smiling." },
-  { action: "celebrate", msg: "Little spark break—you're seriously glowing!" },
-  { action: "thumbsup", msg: "Still rooting for my favorite mind." },
+  { action: "kiss", msg: "15 minutes already? You are seriously keeping me smiling." },
+  { action: "celebrate", msg: "Little spark break! I love learning right beside you." },
+  { action: "thumbsup", msg: "Still right here, still rooting for my favorite mind." },
 ];
 
 const BOY_15M_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "heart-hands", msg: "15 min already? You're keeping me smiling." },
-  { action: "cheer", msg: "Little spark break—you're crushing this!" },
-  { action: "celebrate", msg: "Sending good vibes (and maybe a tiny wink)." },
+  { action: "heart-hands", msg: "15 minutes already? You are seriously keeping me smiling." },
+  { action: "cheer", msg: "Sending a warm smile—you are crushing every minute." },
+  { action: "celebrate", msg: "Quick check-in: you make studying way more fun." },
 ];
 
 /**
@@ -94,7 +94,7 @@ export function AutonomousCompanionHost() {
       setExiting(false);
       setOverrideGender(null);
       isActiveRef.current = false;
-    }, 520);
+    }, 340);
   }, []);
 
   const showCompanion = useCallback(
@@ -102,16 +102,29 @@ export function AutonomousCompanionHost() {
       nextAction: CompanionAction,
       customMessage?: string,
       genderOverride?: "boy" | "girl",
-      allowReplace = false
+      allowReplace = false,
+      onceKey?: string
     ) => {
       const gender = getUserGenderProfile();
       if (!genderOverride && (gender === "unspecified" || !gender)) return;
+      if (!genderOverride && !getConsentSnapshot().decided) return;
       const target = genderOverride ?? resolveSameGenderCompanion(gender);
       if (target === "hidden") return;
       if (document.visibilityState === "hidden") return;
 
       // STRICT one-doll-one-time guard: never repeat or stack if already playing!
       if (isActiveRef.current && !allowReplace) return;
+
+      // Commit session onceKey ONLY once actually accepted & displayed
+      if (onceKey) {
+        const storageKey = `veyskill_buddy_once_${onceKey}`;
+        try {
+          if (window.sessionStorage.getItem(storageKey) === "1") return;
+          window.sessionStorage.setItem(storageKey, "1");
+        } catch {
+          // Ignore sessionStorage restrictions
+        }
+      }
 
       if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
       isActiveRef.current = true;
@@ -161,11 +174,18 @@ export function AutonomousCompanionHost() {
           action?: CompanionAction;
           message?: string;
           genderOverride?: "boy" | "girl";
+          onceKey?: string;
         }>
       ).detail;
       if (!detail?.action) return;
       // Only explicit Studio clip previews replace the active clip
-      showCompanion(detail.action, detail.message, detail.genderOverride, Boolean(detail.genderOverride));
+      showCompanion(
+        detail.action,
+        detail.message,
+        detail.genderOverride,
+        Boolean(detail.genderOverride),
+        detail.onceKey
+      );
     };
     window.addEventListener(COMPANION_EVENT_NAME, handler);
     return () => window.removeEventListener(COMPANION_EVENT_NAME, handler);
@@ -253,7 +273,11 @@ export function AutonomousCompanionHost() {
         setTimeout(() => {
           if (document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
           if (isActiveRef.current) return;
-          showCompanion("water", "7-min check: drink water, superstar");
+          const msg =
+            resolvedCompanion === "girl"
+              ? "7-minute check: take a sip of water for me, superstar."
+              : "7-minute check: grab a quick sip of water and stay glowing.";
+          showCompanion("water", msg);
         }, 7 * 60 * 1000)
       );
 

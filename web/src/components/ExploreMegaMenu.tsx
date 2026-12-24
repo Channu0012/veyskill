@@ -61,7 +61,7 @@ export function ExploreMegaMenu({ open, onClose }: ExploreMegaMenuProps) {
     <div
       role="region"
       aria-label="Explore Veyskill catalog menu"
-      className="hidden lg:block animate-menu-in absolute left-0 right-0 top-full bg-white/95 backdrop-blur-xl border-b border-slate-200/90 shadow-[0_28px_60px_-14px_rgba(11,18,32,0.14)] z-50"
+      className="hidden lg:block animate-menu-in absolute left-0 right-0 top-full bg-white border-b border-slate-200/90 shadow-[0_28px_60px_-14px_rgba(11,18,32,0.14)] z-50"
     >
       <div className="max-w-7xl mx-auto px-6 py-8">
         <div className="grid grid-cols-4 gap-8">
