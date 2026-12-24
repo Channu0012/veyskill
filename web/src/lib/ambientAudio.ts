@@ -190,3 +190,86 @@ class AmbientAudioEngine {
 }
 
 export const ambientAudio = new AmbientAudioEngine();
+
+/**
+ * Synthesizes a soft liquid water-droplet plink + crystal harmonic when the study buddy rises in.
+ * Zero external audio files, gently capped volume, safely ignored if autoplay is blocked.
+ */
+export function playWaterEnterSound(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+
+    // Droplet pitch bend ("bloop")
+    const drop = ctx.createOscillator();
+    const dropGain = ctx.createGain();
+    drop.type = "sine";
+    drop.frequency.setValueAtTime(340, now);
+    drop.frequency.exponentialRampToValueAtTime(790, now + 0.11);
+    drop.frequency.exponentialRampToValueAtTime(610, now + 0.24);
+    dropGain.gain.setValueAtTime(0.0001, now);
+    dropGain.gain.exponentialRampToValueAtTime(0.065, now + 0.025);
+    dropGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+    drop.connect(dropGain);
+    dropGain.connect(ctx.destination);
+    drop.start(now);
+    drop.stop(now + 0.32);
+
+    // Subtle shimmer harmonic
+    const chime = ctx.createOscillator();
+    const chimeGain = ctx.createGain();
+    chime.type = "triangle";
+    chime.frequency.setValueAtTime(1046.5, now + 0.06);
+    chimeGain.gain.setValueAtTime(0.0001, now + 0.06);
+    chimeGain.gain.exponentialRampToValueAtTime(0.022, now + 0.09);
+    chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    chime.connect(chimeGain);
+    chimeGain.connect(ctx.destination);
+    chime.start(now + 0.06);
+    chime.stop(now + 0.45);
+    setTimeout(() => void ctx.close().catch(() => {}), 650);
+  } catch {
+    // Ignore autoplay-blocked audio cleanly
+  }
+}
+
+/**
+ * Soft descending water-melt chime when the study buddy dissolves gracefully away.
+ */
+export function playWaterExitSound(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(590, now);
+    osc.frequency.exponentialRampToValueAtTime(290, now + 0.28);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.04, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.36);
+    setTimeout(() => void ctx.close().catch(() => {}), 550);
+  } catch {
+    // Ignore autoplay-blocked audio cleanly
+  }
+}

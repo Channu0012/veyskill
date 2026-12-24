@@ -12,16 +12,20 @@ import {
   LogOut,
   ShieldCheck,
   SlidersHorizontal,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   clearCompanionSnooze,
   getCompanionAutoEnabled,
   getCompanionCadence,
   getCompanionSnoozeUntilMs,
+  getCompanionSoundEnabled,
   getUserGenderProfile,
   resolveSameGenderCompanion,
   setCompanionAutoEnabled,
   setCompanionCadence,
+  setCompanionSoundEnabled,
   setUserGenderProfile,
   triggerCompanionEvent,
   type CompanionAction,
@@ -106,7 +110,8 @@ export function DashboardSettingsPanel() {
         gender: "unspecified" as UserGenderProfile,
         autoEnabled: true,
         snoozed: false,
-        cadence: "calm" as CompanionCadenceMode,
+        cadence: "charming" as CompanionCadenceMode,
+        soundEnabled: true,
       };
     }
     return {
@@ -114,6 +119,7 @@ export function DashboardSettingsPanel() {
       autoEnabled: getCompanionAutoEnabled(),
       snoozed: getCompanionSnoozeUntilMs() > 0,
       cadence: getCompanionCadence(),
+      soundEnabled: getCompanionSoundEnabled(),
     };
   }, [rev]);
 
@@ -478,12 +484,13 @@ export function DashboardSettingsPanel() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(
                   [
-                    { id: "milestones" as const, label: "Milestones", sub: "No auto pop-ins" },
-                    { id: "calm" as const, label: "Calm", sub: "20m / 45m" },
+                    { id: "charming" as const, label: "Lovely", sub: "5m · 7m · 15m" },
                     { id: "active" as const, label: "Active", sub: "10m / 25m" },
+                    { id: "calm" as const, label: "Calm", sub: "20m / 45m" },
+                    { id: "milestones" as const, label: "Milestones", sub: "No auto" },
                   ] as const
                 ).map((m) => (
                   <button
@@ -505,6 +512,37 @@ export function DashboardSettingsPanel() {
                     <span className="block text-[10px] text-slate-500 mt-0.5">{m.sub}</span>
                   </button>
                 ))}
+              </div>
+
+              <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#0B1220]">Water entrance sound</p>
+                  <p className="text-[11px] text-slate-500">Soft droplet chime on appear &amp; exit</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={studyBuddyState.soundEnabled}
+                  data-testid="buddy-sound-toggle"
+                  onClick={() => setCompanionSoundEnabled(!studyBuddyState.soundEnabled)}
+                  className={`btn-press h-8 px-3 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
+                    studyBuddyState.soundEnabled
+                      ? "bg-[#0B1220] border-[#0B1220] text-white"
+                      : "bg-white border-slate-200 text-slate-500 hover:border-slate-300"
+                  }`}
+                >
+                  {studyBuddyState.soundEnabled ? (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>On</span>
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Off</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           )}

@@ -147,9 +147,8 @@ export function ZenFocusRoomModal({
         <svg
           viewBox="0 0 1200 40"
           preserveAspectRatio="none"
-          className={`absolute -top-8 left-0 w-[200%] h-10 ${
-            running ? "animate-genie-wave-back-fast" : "animate-genie-wave-back"
-          }`}
+          className="absolute -top-8 left-0 w-[200%] h-10 animate-genie-wave-back-fast"
+          style={{ animationPlayState: running ? "running" : "paused" }}
         >
           <path
             d="M0,20 C150,0 300,40 450,20 C600,0 750,40 900,20 C1050,0 1125,30 1200,20 L1200,40 L0,40 Z"
@@ -160,9 +159,8 @@ export function ZenFocusRoomModal({
         <svg
           viewBox="0 0 1200 40"
           preserveAspectRatio="none"
-          className={`absolute -top-6 left-0 w-[200%] h-9 ${
-            running ? "animate-genie-wave-front-fast" : "animate-genie-wave-front"
-          }`}
+          className="absolute -top-6 left-0 w-[200%] h-9 animate-genie-wave-front-fast"
+          style={{ animationPlayState: running ? "running" : "paused" }}
         >
           <path
             d="M0,20 C120,40 240,0 360,20 C480,40 600,0 720,20 C840,40 960,0 1080,20 C1140,30 1170,24 1200,20 L1200,40 L0,40 Z"
@@ -254,11 +252,9 @@ export function ZenFocusRoomModal({
             className="jelly-btn px-8 py-4 rounded-[36px] bg-white/10 hover:bg-white/16 border border-white/25 backdrop-blur-md shadow-[inset_0_2px_3px_rgba(255,255,255,0.45),0_28px_72px_-20px_rgba(0,0,0,0.45)] cursor-pointer"
           >
             <div className="font-display font-extrabold text-[clamp(4.5rem,16vw,10.5rem)] leading-none tracking-[-0.045em] tabular-nums inline-flex items-baseline drop-shadow-[0_6px_28px_rgba(7,35,61,0.55)]">
-              <span>{mm}</span>
-              <span className={`font-semibold mx-1 ${running ? "animate-pulse" : "opacity-75"}`}>:</span>
-              <span key={ss} className={running ? "animate-jelly-tick" : ""}>
-                {ss}
-              </span>
+              <span className="inline-block min-w-[2ch] text-right">{mm}</span>
+              <span className={`font-semibold mx-1 ${running ? "animate-clock-colon" : "opacity-75"}`}>:</span>
+              <span className="inline-block min-w-[2ch] text-left">{ss}</span>
             </div>
           </button>
 

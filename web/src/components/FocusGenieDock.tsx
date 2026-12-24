@@ -181,11 +181,17 @@ export function FocusGenieDock() {
     }
   }, [hydrated, ambient, timer.running, zenOpen]);
 
+  // Boundary-aligned wall-clock tick scheduler (zero skipped seconds, zero drift)
   useEffect(() => {
     if (!hydrated || !timer.running || !timer.endAtMs) return;
+    let tickTimeout: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
 
-    const interval = setInterval(() => {
-      const left = Math.max(0, Math.ceil((timer.endAtMs! - Date.now()) / 1000));
+    const tick = () => {
+      if (cancelled) return;
+      const nowMs = Date.now();
+      const remainMs = timer.endAtMs! - nowMs;
+      const left = Math.max(0, Math.ceil(remainMs / 1000));
       if (left <= 0) {
         if (timer.chimeEnabled) playSoftBellChime();
         setSloshKey((k) => k + 1);
@@ -210,14 +216,22 @@ export function FocusGenieDock() {
             remainingSeconds: prev.focusMinutes * 60,
           }));
         }
-      } else {
-        setTimer((prev) =>
-          prev.remainingSeconds === left ? prev : { ...prev, remainingSeconds: left }
-        );
+        return;
       }
-    }, 500);
 
-    return () => clearInterval(interval);
+      setTimer((prev) =>
+        prev.remainingSeconds === left ? prev : { ...prev, remainingSeconds: left }
+      );
+      // Schedule next wake precisely right after the next whole-second boundary
+      const msToNextSecond = remainMs % 1000 || 1000;
+      tickTimeout = setTimeout(tick, Math.max(120, msToNextSecond + 16));
+    };
+
+    tick();
+    return () => {
+      cancelled = true;
+      if (tickTimeout) clearTimeout(tickTimeout);
+    };
   }, [hydrated, timer.running, timer.endAtMs, timer.mode, timer.chimeEnabled, timer.focusMinutes]);
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
@@ -653,13 +667,11 @@ export function FocusGenieDock() {
                       clockPopKey > 0 ? "animate-jelly-clock-pop" : ""
                     }`}
                   >
-                    <span>{clock.mm}</span>
-                    <span className={`mx-0.5 ${timer.running ? "animate-pulse" : "opacity-85"}`}>
+                    <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
+                    <span className={`mx-0.5 ${timer.running ? "animate-clock-colon" : "opacity-80"}`}>
                       :
                     </span>
-                    <span key={clock.ss} className={timer.running ? "animate-jelly-tick" : ""}>
-                      {clock.ss}
-                    </span>
+                    <span className="inline-block min-w-[2ch] text-left">{clock.ss}</span>
                   </span>
                 </button>
               </div>
@@ -888,13 +900,11 @@ export function FocusGenieDock() {
             />
           </span>
 
-          {/* Crisp Animated Clock Readout */}
-          <span className="relative z-20 font-mono-code inline-flex items-baseline">
-            <span>{clock.mm}</span>
-            <span className={timer.running ? "animate-pulse" : ""}>:</span>
-            <span key={clock.ss} className={timer.running ? "animate-jelly-tick" : ""}>
-              {clock.ss}
-            </span>
+          {/* Crisp Stable Clock Readout (zero blink or width jitter) */}
+          <span className="relative z-20 font-mono-code inline-flex items-baseline tabular-nums">
+            <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
+            <span className={timer.running ? "animate-clock-colon" : "opacity-75"}>:</span>
+            <span className="inline-block min-w-[2ch] text-left">{clock.ss}</span>
           </span>
           {timer.running && (
             <span

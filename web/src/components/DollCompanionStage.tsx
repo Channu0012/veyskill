@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellOff, X } from "lucide-react";
+import { BellOff, Volume2, VolumeX, X } from "lucide-react";
 import {
   getCachedCompanionUrl,
   warmCompanionUrl,
   withCompanionVersion,
 } from "@/lib/companionPreload";
+import { playWaterEnterSound, playWaterExitSound } from "@/lib/ambientAudio";
 import type { CompanionAction } from "@/lib/activity";
 import type { CompanionPreference } from "@/lib/types";
 
@@ -177,14 +178,16 @@ interface DollCompanionStageProps {
   exiting?: boolean;
   align?: "left" | "right";
   compact?: boolean;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
   onPlaybackComplete: () => void;
   onDismiss: () => void;
   onSnooze?: () => void;
 }
 
 /**
- * Transparent 3D study buddy stage perched cleanly on top of the Focus Timer.
- * Plays real 3D videos full length strictly once (`loop={false}`), then gently fades away.
+ * Transparent 3D study buddy stage rising gracefully out of a water ripple on the bottom-LEFT.
+ * Plays real 3D videos full length strictly once (`loop={false}`), then melts cleanly back down.
  */
 export function DollCompanionStage({
   gender,
@@ -195,6 +198,8 @@ export function DollCompanionStage({
   exiting = false,
   align = "right",
   compact = false,
+  soundEnabled = true,
+  onToggleSound,
   onPlaybackComplete,
   onDismiss,
   onSnooze,
@@ -223,10 +228,29 @@ export function DollCompanionStage({
     [gender, action]
   );
   const mediaInstanceKey = action ? `${gender}-${action}-${reactionKey}` : "";
+  const soundPlayedKeyRef = useRef<string | null>(null);
+  const exitSoundKeyRef = useRef<string | null>(null);
   const videoFailed = Boolean(mediaInstanceKey && failedKey === mediaInstanceKey);
   const resolvedWebmSrc = media ? getCachedCompanionUrl(media.webm) : "";
   const resolvedWebpSrc = media ? getCachedCompanionUrl(media.awebp) : "";
   const isVideoReady = Boolean(mediaInstanceKey && videoReadyKey === mediaInstanceKey);
+
+  // Soft water-droplet plink on rise-in & ripple melt chime on exit (strictly once per clip)
+  useEffect(() => {
+    if (!visible || !mediaInstanceKey || !soundEnabled || reducedMotion) return;
+    if (soundPlayedKeyRef.current !== mediaInstanceKey) {
+      soundPlayedKeyRef.current = mediaInstanceKey;
+      playWaterEnterSound();
+    }
+  }, [visible, mediaInstanceKey, soundEnabled, reducedMotion]);
+
+  useEffect(() => {
+    if (!exiting || !mediaInstanceKey || !soundEnabled || reducedMotion) return;
+    if (exitSoundKeyRef.current !== mediaInstanceKey) {
+      exitSoundKeyRef.current = mediaInstanceKey;
+      playWaterExitSound();
+    }
+  }, [exiting, mediaInstanceKey, soundEnabled, reducedMotion]);
 
   useEffect(() => {
     if (!media || reducedMotion) return;
@@ -318,27 +342,44 @@ export function DollCompanionStage({
       data-companion-action={action}
       data-companion-loop="false"
       data-companion-exiting={exiting ? "true" : "false"}
+      data-companion-water-fx="true"
       aria-live="polite"
-      className={`pointer-events-none flex flex-col ${alignCol} gap-1 select-none transition-[opacity,transform] duration-300 ease-(--ease-out) ${
-        exiting ? "opacity-0 translate-y-2 scale-[0.96]" : "animate-companion-pop opacity-100"
+      className={`pointer-events-none flex flex-col ${alignCol} gap-1 select-none ${
+        exiting ? "animate-water-melt-out" : "animate-water-rise-in"
       }`}
     >
       {/* Crisp opaque whisper pill — zero bleed, zero overflow */}
-      <div className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-slate-200/90 companion-bubble-shadow text-xs font-semibold text-[#0B1220] max-w-60 sm:max-w-72 overflow-hidden">
+      <div className="pointer-events-auto flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-sky-200/80 companion-bubble-shadow text-xs font-semibold text-[#0B1220] max-w-64 sm:max-w-78 overflow-hidden">
         <span
           className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-            isHeartBeat ? "bg-rose-400" : "bg-orange-500"
+            isHeartBeat ? "bg-rose-400" : "bg-sky-500"
           }`}
           aria-hidden="true"
         />
-        <span className="min-w-0 truncate">{message || ACTION_COPY[action]}</span>
+        <span className="min-w-0 truncate pr-0.5">{message || ACTION_COPY[action]}</span>
+        {onToggleSound && (
+          <button
+            type="button"
+            onClick={onToggleSound}
+            data-testid="buddy-pill-sound-toggle"
+            title={soundEnabled ? "Mute buddy sound" : "Enable buddy sound"}
+            aria-label={soundEnabled ? "Mute study buddy sound" : "Enable study buddy sound"}
+            className="h-5 w-5 rounded-full text-slate-400 hover:text-sky-600 hover:bg-sky-50 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+          >
+            {soundEnabled ? (
+              <Volume2 className="w-3 h-3" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-3 h-3" aria-hidden="true" />
+            )}
+          </button>
+        )}
         {onSnooze && (
           <button
             type="button"
             onClick={onSnooze}
-            title="Snooze automatic check-ins for 30 minutes"
-            aria-label="Snooze study buddy for 30 minutes"
-            className="ml-0.5 h-5 w-5 rounded-full text-slate-400 hover:text-orange-600 hover:bg-orange-50 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+            title="Snooze automatic check-ins for 60 minutes"
+            aria-label="Snooze study buddy for 60 minutes"
+            className="h-5 w-5 rounded-full text-slate-400 hover:text-orange-600 hover:bg-orange-50 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             <BellOff className="w-3 h-3" aria-hidden="true" />
           </button>
@@ -353,10 +394,43 @@ export function DollCompanionStage({
         </button>
       </div>
 
-      {/* Spatial 3D stage with soft grounded contact shadow & feathered ambient halo */}
+      {/* Spatial 3D stage with liquid water ripples, splash droplets & contact shadow */}
       <div
         className={`relative ${stageHeight} w-auto max-w-[calc(100vw-2rem)] flex items-end ${stageJustify}`}
       >
+        {/* Expanding concentric liquid water ripple rings on entrance & exit */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-1/2 w-[78%] h-5 rounded-full border-2 border-sky-400/75 animate-water-ripple-ring -z-10"
+        />
+        <span
+          aria-hidden="true"
+          style={{ animationDelay: "180ms" }}
+          className="pointer-events-none absolute bottom-0 left-1/2 w-[92%] h-6 rounded-full border border-cyan-300/65 animate-water-ripple-ring -z-10"
+        />
+        {/* Tiny water droplet splash arcs */}
+        <span
+          aria-hidden="true"
+          style={
+            {
+              "--drop-x": "-20px",
+              "--drop-x2": "-34px",
+              animationDelay: "60ms",
+            } as React.CSSProperties
+          }
+          className="pointer-events-none absolute bottom-3 left-[38%] w-2 h-2 rounded-full bg-sky-300/90 animate-water-droplet -z-10"
+        />
+        <span
+          aria-hidden="true"
+          style={
+            {
+              "--drop-x": "22px",
+              "--drop-x2": "36px",
+              animationDelay: "120ms",
+            } as React.CSSProperties
+          }
+          className="pointer-events-none absolute bottom-3 right-[34%] w-1.5 h-1.5 rounded-full bg-cyan-300/90 animate-water-droplet -z-10"
+        />
         {/* Subtle ambient 3D light cushion separating character smoothly from busy page text */}
         <span
           aria-hidden="true"
@@ -365,7 +439,7 @@ export function DollCompanionStage({
         {/* Grounded elliptical 3D contact shadow disc beneath sneakers / laptop */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[62%] h-3 rounded-full bg-radial from-slate-900/22 via-slate-900/10 to-transparent blur-[3px] -z-10"
+          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[62%] h-3 rounded-full bg-radial from-sky-900/24 via-slate-900/12 to-transparent blur-[3px] -z-10"
         />
 
         <div className="relative h-full w-auto flex items-end companion-shadow">

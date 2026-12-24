@@ -96,21 +96,23 @@ export function WatermarkTimerLayer({
 
           {/* Rising Dual-Layer Animated Liquid Water INSIDE the giant digits (exact 460px period) */}
           <g clipPath={`url(#${clipId})`}>
-            {/* Back translucent wave */}
+            {/* Back translucent wave — smoothly pauses instead of snapping */}
             <g transform={`translate(0, ${waterY - 8})`}>
               <path
                 d="M-920,16 C-690,-10 -690,42 -460,16 C-230,-10 -230,42 0,16 C230,-10 230,42 460,16 C690,-10 690,42 920,16 C1150,-10 1150,42 1380,16 C1610,-10 1610,42 1840,16 L1840,340 L-920,340 Z"
                 fill={isBreak ? "rgba(45,212,191,0.62)" : "rgba(56,189,248,0.62)"}
-                className={running ? "animate-watermark-wave-back" : ""}
+                className="animate-watermark-wave-back"
+                style={{ animationPlayState: running ? "running" : "paused" }}
               />
             </g>
 
-            {/* Front luminous wave */}
+            {/* Front luminous wave — smoothly pauses instead of snapping */}
             <g transform={`translate(0, ${waterY})`}>
               <path
                 d="M-920,14 C-690,44 -690,-16 -460,14 C-230,44 -230,-16 0,14 C230,44 230,-16 460,14 C690,44 690,-16 920,14 C1150,44 1150,-16 1380,14 C1610,44 1610,-16 1840,14 L1840,340 L-920,340 Z"
                 fill={`url(#${gradId})`}
-                className={running ? "animate-watermark-wave-front" : ""}
+                className="animate-watermark-wave-front"
+                style={{ animationPlayState: running ? "running" : "paused" }}
               />
             </g>
           </g>

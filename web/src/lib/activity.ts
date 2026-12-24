@@ -108,22 +108,37 @@ export function hasSelectedUserGender(): boolean {
 let lastCompanionEventAt = 0;
 let lastCompanionEventAction: CompanionAction | null = null;
 
-export type CompanionCadenceMode = "milestones" | "calm" | "active";
+export type CompanionCadenceMode = "milestones" | "charming" | "calm" | "active";
 export type AmbientSoundId = "silent" | "rain" | "ocean" | "brown";
 
 const COMPANION_CADENCE_KEY = "veyskill_companion_cadence_v1";
+const COMPANION_SOUND_KEY = "veyskill_companion_sound_v1";
 const TIMER_AMBIENT_KEY = "veyskill_timer_ambient_v1";
 
 export function getCompanionCadence(): CompanionCadenceMode {
-  if (!safeWin()) return "calm";
+  if (!safeWin()) return "charming";
   const raw = window.localStorage.getItem(COMPANION_CADENCE_KEY);
-  if (raw === "milestones" || raw === "calm" || raw === "active") return raw;
-  return "calm";
+  if (raw === "milestones" || raw === "charming" || raw === "calm" || raw === "active") {
+    return raw;
+  }
+  return "charming";
 }
 
 export function setCompanionCadence(mode: CompanionCadenceMode): void {
   if (!safeWin()) return;
   window.localStorage.setItem(COMPANION_CADENCE_KEY, mode);
+  emitStorageChange();
+}
+
+export function getCompanionSoundEnabled(): boolean {
+  if (!safeWin()) return true;
+  const raw = window.localStorage.getItem(COMPANION_SOUND_KEY);
+  return raw !== "0";
+}
+
+export function setCompanionSoundEnabled(enabled: boolean): void {
+  if (!safeWin()) return;
+  window.localStorage.setItem(COMPANION_SOUND_KEY, enabled ? "1" : "0");
   emitStorageChange();
 }
 
