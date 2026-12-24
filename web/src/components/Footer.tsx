@@ -37,6 +37,7 @@ const FOOTER_COLUMNS = [
   {
     heading: "Teams & Creators",
     links: [
+      { label: "About Veyskill", href: "/about" },
       { label: "Veyskill for Teams", href: "/business" },
       { label: "Creator Partner Portal", href: "/creators" },
       { label: "Credential Verification", href: "/certificates" },

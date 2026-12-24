@@ -17,39 +17,63 @@ export default function OpenGraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          padding: "72px",
+          padding: "68px 72px",
           background:
-            "radial-gradient(circle at 12% 10%, rgba(79,70,229,0.12), transparent 45%), radial-gradient(circle at 90% 85%, rgba(13,148,136,0.12), transparent 45%), #fcfdff",
+            "radial-gradient(circle at 12% 10%, rgba(79,70,229,0.12), transparent 46%), radial-gradient(circle at 88% 84%, rgba(13,148,136,0.13), transparent 46%), #fcfdff",
           color: "#0b1220",
-          fontFamily: "system-ui, sans-serif",
+          fontFamily: "system-ui, -apple-system, sans-serif",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
+        {/* Exact unified Veyskill crossed-ribbon V-mark + two-tone wordmark */}
+        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
           <div
             style={{
-              width: "56px",
-              height: "56px",
-              borderRadius: "16px",
-              background: "linear-gradient(135deg, #4f46e5, #0d9488)",
+              width: "64px",
+              height: "64px",
+              borderRadius: "18px",
+              background: "#ffffff",
+              border: "1px solid rgba(15,23,42,0.08)",
+              boxShadow: "0 10px 26px -10px rgba(79,70,229,0.22)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#ffffff",
-              fontSize: "30px",
-              fontWeight: 800,
             }}
           >
-            V
+            <svg width="44" height="44" viewBox="0 0 64 64" fill="none">
+              <defs>
+                <linearGradient id="og-left" x1="14" y1="10" x2="34" y2="54" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#6366F1" />
+                  <stop offset="100%" stopColor="#4338CA" />
+                </linearGradient>
+                <linearGradient id="og-right" x1="50" y1="10" x2="30" y2="54" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#2DD4BF" />
+                  <stop offset="100%" stopColor="#0D9488" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M17.5 14.5L30.5 48.5"
+                stroke="url(#og-left)"
+                strokeWidth="9.5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M46.5 14.5L33.5 48.5"
+                stroke="url(#og-right)"
+                strokeWidth="9.5"
+                strokeLinecap="round"
+              />
+            </svg>
           </div>
-          <div style={{ fontSize: "36px", fontWeight: 800, letterSpacing: "-0.03em" }}>
-            Veyskill
+          <div style={{ display: "flex", fontSize: "40px", fontWeight: 800, letterSpacing: "-0.03em" }}>
+            <span style={{ color: "#0b1220" }}>Vey</span>
+            <span style={{ color: "#0ea597" }}>skill</span>
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "960px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "18px", maxWidth: "980px" }}>
           <div
             style={{
-              fontSize: "64px",
+              fontSize: "62px",
               fontWeight: 800,
               lineHeight: 1.06,
               letterSpacing: "-0.035em",
@@ -57,9 +81,9 @@ export default function OpenGraphImage() {
           >
             Structured Courses From Public YouTube Lectures.
           </div>
-          <div style={{ fontSize: "28px", color: "#526071", lineHeight: 1.35 }}>
-            Playlist splitter · Timestamped AI Q&amp;A · Graded module checks · QR-verified
-            certificates · Full YouTube creator credit
+          <div style={{ fontSize: "26px", color: "#526071", lineHeight: 1.38 }}>
+            Auto-fetched playlists &amp; chapters · Timestamped AI Q&amp;A · Graded module checks ·
+            QR-verified certificates
           </div>
         </div>
 
@@ -69,14 +93,14 @@ export default function OpenGraphImage() {
             justifyContent: "space-between",
             alignItems: "center",
             borderTop: "2px solid rgba(15,23,42,0.08)",
-            paddingTop: "24px",
-            fontSize: "22px",
-            color: "#4f46e5",
+            paddingTop: "22px",
+            fontSize: "21px",
             fontWeight: 700,
           }}
         >
-          <div>veyskill.in</div>
-          <div style={{ color: "#0d9488" }}>Official YouTube Embeds Only</div>
+          <div style={{ color: "#4f46e5" }}>veyskill.in</div>
+          <div style={{ color: "#526071" }}>Founded by Channu Patil · Bengaluru, India</div>
+          <div style={{ color: "#0d9488" }}>Official YouTube Embeds</div>
         </div>
       </div>
     ),

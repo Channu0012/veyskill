@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { CATEGORIES, CURATED_COURSES } from "@/data/courses";
-import { absoluteUrl } from "@/lib/seo";
+import { absoluteUrl, BRAND_IMAGES } from "@/lib/seo";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
 
 export const revalidate = 3600;
@@ -13,8 +13,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     path: string;
     changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
     priority: number;
+    images?: string[];
   }[] = [
-    { path: "/", changeFrequency: "weekly", priority: 1.0 },
+    { path: "/", changeFrequency: "weekly", priority: 1.0, images: BRAND_IMAGES },
+    {
+      path: "/about",
+      changeFrequency: "monthly",
+      priority: 0.9,
+      images: [BRAND_IMAGES[0], BRAND_IMAGES[1]],
+    },
     { path: "/explore", changeFrequency: "daily", priority: 0.9 },
     { path: "/create", changeFrequency: "weekly", priority: 0.9 },
     { path: "/creators", changeFrequency: "weekly", priority: 0.8 },
@@ -51,7 +58,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })
   );
 
-  // Only include curated + active EduGate-approved courses (skip test/blocked/deleted docs)
+  // Only include curated + active EduGate-approved courses with rich thumbnail images
   const seenSlugs = new Set<string>();
   const courseEntries: MetadataRoute.Sitemap = [];
 
@@ -66,6 +73,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: now,
       changeFrequency: "weekly",
       priority: CURATED_COURSES.some((cc) => cc.slug === c.slug) ? 0.85 : 0.75,
+      ...(c.thumbnailUrl && /^https:\/\//.test(c.thumbnailUrl)
+        ? { images: [c.thumbnailUrl] }
+        : {}),
     });
   }
 
@@ -75,6 +85,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: now,
       changeFrequency: r.changeFrequency,
       priority: r.priority,
+      ...(r.images ? { images: r.images } : {}),
     })),
     ...categoryRoutes,
     ...courseEntries,

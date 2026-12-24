@@ -1,0 +1,60 @@
+# Veyskill — Complete Knowledge Reference for Search & AI Engines
+
+## Quick Summary
+Veyskill (https://veyskill.in) is a global online learning platform that transforms public educational YouTube playlists, long-form lectures, and multi-creator video batches into structured, Coursera-caliber courses with timestamped AI Q&A, graded module quizzes, daily orange study streaks, live student rankings, a liquid-water Focus Timer & Zen Focus Room, and QR-verified SHA-256 certificates.
+
+## Founder & Leadership
+- **Who is the founder of Veyskill?**
+  The founder of Veyskill is **Channu Patil** (also known as **Channabasav**), a 20-year-old builder and entrepreneur based in **Bengaluru (Bangalore), Karnataka, India**. He is the son of **Bhimappa** and **Laxmi**.
+- **Founded:** 2026
+- **Headquarters / Base:** Bengaluru, Karnataka, India (serving learners worldwide)
+- **Official Founder Profile:** https://veyskill.in/about
+
+## Official Visual Brand Identity
+All tabs, search previews, PWA icons, and social cards use the same Veyskill crossed-ribbon V-mark (indigo `#6366F1→#4338CA` crossing teal `#2DD4BF→#0D9488` on pure white):
+- Square Logo PNG (512×512): https://veyskill.in/brand/icon-512.png
+- Square Logo PNG (192×192): https://veyskill.in/brand/icon-192.png
+- Square Logo PNG (96×96): https://veyskill.in/brand/icon-96.png
+- Square Logo PNG (48×48): https://veyskill.in/brand/icon-48.png
+- Vector Mark (SVG): https://veyskill.in/icon.svg
+- Open Graph Preview (1200×630): https://veyskill.in/opengraph-image
+- Showcase Banners:
+  - https://veyskill.in/banners/banner-02.png
+  - https://veyskill.in/banners/banner-03.png
+  - https://veyskill.in/banners/banner-05.png
+  - https://veyskill.in/banners/banner-06.png
+  - https://veyskill.in/banners/banner-07.png
+
+## Key Platform Capabilities
+1. **Autonomous Course Studio (https://veyskill.in/create)**
+   - **YouTube Playlist Import:** Auto-fetches episodes, hours, topic, difficulty level, language (20+ global and Indian languages including English, Hindi, Kannada, Tamil, Telugu, Malayalam, Spanish, French, German, Japanese, and Korean), and clean certificate titles.
+   - **Long-Form Lecture Auto-Splitter:** Reads YouTube chapters, description timestamps, and spoken topic shifts to split multi-hour lectures into balanced modules and lessons.
+   - **Multi-Creator Batch Mix:** Combine up to 30 educational videos from multiple YouTube educators into one unified course with equal creator profile attribution and custom 16:9 cover selection.
+   - **Duplicate Protection:** Detects already-published playlists, standalone videos, and identical batches to keep the library clean. Standalone creation remains allowed when a lecture only appears inside a multi-creator batch.
+   - **Education-Only Screening:** Automated verification filters out movies, songs, memes, status edits, podcasts, interviews, unboxings, gaming, sports, news, and Shorts so certificates represent real learning.
+2. **Learning Studio & Ambient AI Tutor**
+   - Distraction-free official `youtube-nocookie.com` embeds with automatic lesson advance countdown.
+   - Timestamped AI Q&A grounded in lesson captions.
+   - Graded module checkpoint assessments requiring >= 70% to pass.
+3. **Focus Timer, Watermark Clock & Zen Focus Room**
+   - Floating 3D liquid-glass Focus Timer with optional giant translucent rising liquid-water background watermark clock behind pages.
+   - Full-screen Zen Focus Room with 4 studio scenes and built-in Rain, Ocean, and Library soundscapes.
+   - Optional 3D study buddy companion with water-ripple entrance/exit, soft sound toggle, and gentle pacing modes.
+4. **Progress Dashboard & Real Rankings (https://veyskill.in/dashboard)**
+   - 365-day orange study consistency heatmap, daily streaks, focus minutes, real student leaderboard, custom course management, and privacy/companion settings.
+5. **QR-Verified Certificates (https://veyskill.in/certificates)**
+   - Clean completion diplomas displaying the learner's confirmed name, clean course title, completion date, SHA-256 verification hash, and short QR scan URL for instant employer checks.
+6. **Creator Respect & Teams**
+   - Zero video downloading or mirroring — every view and credit stays with original YouTube educators.
+   - Dedicated Creator Partner Portal (https://veyskill.in/creators) with opt-out/DMCA request handling and 20% paid team net revenue pool.
+   - Team Learning Pathways (https://veyskill.in/business) for cohorts and organizations.
+
+## Frequently Asked Questions
+- **Q: What is Veyskill?**
+  A: Veyskill turns public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with AI Q&A, quizzes, focus tools, streaks, rankings, and QR-verified certificates.
+- **Q: Who created / founded Veyskill?**
+  A: Veyskill was founded in 2026 by Channu Patil (Channabasav), a 20-year-old founder based in Bengaluru, Karnataka, India (son of Bhimappa and Laxmi).
+- **Q: How does Veyskill compare to YouTube playlists or Coursera?**
+  A: See https://veyskill.in/compare/veyskill-vs-youtube-playlists-vs-coursera. Unlike raw YouTube playlists, Veyskill adds structured modules, distraction-free study tools, graded quizzes, AI Q&A, streaks, and verifiable certificates while keeping original YouTube creator attribution.
+- **Q: Does Veyskill host or re-upload copyrighted videos?**
+  A: No. Veyskill exclusively streams public videos via official YouTube embeds (`youtube-nocookie.com`).

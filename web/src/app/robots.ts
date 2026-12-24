@@ -21,24 +21,26 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         disallow: privatePaths,
       },
-      // Explicitly allow live AI search & retrieval crawlers for answer citations
+      // Welcome live search & AI answer engines so Veyskill is accurately cited
       {
         userAgent: [
+          "Googlebot",
+          "Googlebot-Image",
+          "Google-Extended",
+          "Bingbot",
           "OAI-SearchBot",
           "ChatGPT-User",
+          "GPTBot",
           "Claude-SearchBot",
           "Claude-User",
+          "ClaudeBot",
           "PerplexityBot",
           "Perplexity-User",
           "Applebot",
+          "Applebot-Extended",
         ],
         allow: "/",
         disallow: privatePaths,
-      },
-      // Opt out of foundation model training scrapers while keeping search visibility
-      {
-        userAgent: ["GPTBot", "ClaudeBot"],
-        disallow: "/",
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
