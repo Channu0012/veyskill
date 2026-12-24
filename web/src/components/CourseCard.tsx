@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { CheckCircle2, Clock } from "lucide-react";
+import { CheckCircle2, Clock, Globe } from "lucide-react";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { resolveCourseCreators } from "@/data/creators";
+import { formatTotalMinutesExact } from "@/lib/youtubeLongSplitter";
 import type { Course } from "@/lib/types";
 
 interface CourseCardProps {
@@ -59,10 +60,18 @@ export function CourseCard({ course, progressPercent }: CourseCardProps) {
               </span>
             </div>
 
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F6FA] border border-slate-200/70 text-[11.5px] font-semibold tabular-nums text-slate-600 shrink-0">
-              <Clock className="w-3 h-3 text-slate-400" aria-hidden="true" />
-              {course.durationHours}h
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {course.language && course.language !== "English" && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50/80 border border-sky-200/70 text-[11px] font-semibold text-sky-800 shrink-0">
+                  <Globe className="w-2.5 h-2.5 text-sky-500" aria-hidden="true" />
+                  {course.language}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F6FA] border border-slate-200/70 text-[11.5px] font-semibold tabular-nums text-slate-600 shrink-0">
+                <Clock className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                {formatTotalMinutesExact(course.totalMinutes, course.durationHours)}
+              </span>
+            </div>
           </div>
 
           {hasProgress && (

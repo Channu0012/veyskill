@@ -10,6 +10,7 @@ import {
 import {
   getCloudRanking,
   getCloudUserState,
+  listCloudCourses,
   listCloudRankings,
   saveCloudRanking,
   saveCloudUserState,
@@ -79,9 +80,26 @@ export async function POST(request: NextRequest) {
 
     const nextProgressMap: Record<string, CourseProgress> =
       body.progressMap && typeof body.progressMap === "object" ? body.progressMap : {};
-    const nextCourses = Array.isArray(body.customCourses)
+    const incomingCourses = Array.isArray(body.customCourses)
       ? body.customCourses.slice(0, 40)
       : [];
+    // Never resurrect soft-deleted or blocked courses from stale tabs
+    let activeSlugs: Set<string> | null = null;
+    if (incomingCourses.length > 0) {
+      const cloudActive = await listCloudCourses();
+      if (cloudActive.length > 0) {
+        activeSlugs = new Set(cloudActive.map((c) => c.slug));
+      }
+    }
+    const nextCourses = incomingCourses.filter((c) => {
+      if (!c?.slug || c.status === "deleted" || c.eduGate?.verdict === "blocked") {
+        return false;
+      }
+      if (activeSlugs && c.isCustomImported && c.ownerUid && !activeSlugs.has(c.slug)) {
+        return false;
+      }
+      return true;
+    });
 
     const prevCertCount = prevRank?.certificatesCount ?? 0;
     const incomingCertCount =

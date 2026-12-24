@@ -71,6 +71,8 @@ export interface CreatorBadge {
 export interface CourseEduGateSummary {
   verdict: "approved" | "blocked";
   score: number;
+  certificateFitScore?: number;
+  matchedKeywords?: string[];
   contentType:
     | "course"
     | "tutorial"
@@ -96,9 +98,24 @@ export interface CourseEduGateSummary {
   checkedAt: string;
 }
 
+export interface CourseAutoDetectedMeta {
+  topicConfidence: number;
+  languageSource: string;
+  levelSource: string;
+  durationSource:
+    | "youtube-api"
+    | "playlist-json"
+    | "player-json"
+    | "watch-html"
+    | "cache"
+    | "estimated";
+  skippedNonEduCount?: number;
+}
+
 export interface Course {
   slug: string;
   title: string;
+  certificateTitle?: string;
   subtitle: string;
   category: CategoryId;
   categoryLabel: string;
@@ -111,6 +128,13 @@ export interface Course {
   level: DifficultyLevel;
   format: CourseFormat;
   durationHours: number;
+  totalMinutes?: number;
+  language?: string;
+  languageCode?: string;
+  sourceKey?: string;
+  sourceType?: "playlist" | "long-video" | "single-video" | "multi-creator";
+  includedVideoIds?: string[];
+  autoDetected?: CourseAutoDetectedMeta;
   thumbnailUrl: string;
   coverThumbnailUrl?: string;
   primaryYoutubeId: string;

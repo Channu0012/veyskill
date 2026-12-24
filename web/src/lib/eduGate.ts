@@ -22,6 +22,8 @@ export interface EduGateResult {
   score: number;
   pedagogyScore: number;
   subjectScore: number;
+  certificateFitScore: number;
+  matchedKeywords: string[];
   contentType: CourseEduGateSummary["contentType"];
   source: CourseEduGateSummary["source"];
   reason: string;
@@ -162,7 +164,7 @@ const DOCUMENTARY_NEWS_REVIEW_PATTERNS =
   /\b(documentary|mini\s*-?doc|docuseries|true\s+crime|conspiracy\s+theory|unsolved\s+mystery|the\s+rise\s+and\s+fall\s+of|how\s+\w+\s+scammed|scam\s+exposed|unboxing|camera\s+test|battery\s+test|speed\s+test|drop\s+test|teardown|first\s+impressions|worth\s+buying|before\s+you\s+buy|hands-on\s+review|full\s+review|honest\s+review|\b(?:iphone|samsung|pixel|oneplus|macbook|laptop|smartphone|phone|earbuds|headphone|camera|gpu|car|bike|movie|film|game|book|restaurant|hotel)\s+review\b|best\s+(?:phones?|laptops?|smartphones?|earbuds?|headphones?|cameras?|tvs?|gadgets?|cars?|bikes?|watches?|tablets?)|tier\s+list|ranking\s+every|top\s+\d+\s+(?:things|facts|reasons|mistakes|secrets|habits|richest|scary|best|worst|places|cars|gadgets|movies|songs|apps|websites)|facts\s+about|breaking\s+news|news\s+update|live\s+news|geopolitics|political\s+analysis|election\s+results?|budget\s+highlights|parliament\s+speech|watch\s+party)\b/i;
 
 const ENTERTAINMENT_TITLE_PATTERNS =
-  /\b(prank|roast|stand-?up\s+comedy|comedy\s+video|funny\s+video|funny\s+moments|try\s+not\s+to\s+laugh|meme\s+compilation|dank\s+memes?|tiktok|instagram\s+reels?|#shorts?\b|daily\s+vlog|mini\s+vlog|lifestyle\s+vlog|travel\s+vlog|family\s+vlog|couple\s+vlog|morning\s+routine|night\s+routine|room\s+tour|house\s+tour|home\s+tour|desk\s+setup|setup\s+tour|shopping\s+haul|clothing\s+haul|mukbang|asmr|gossip|controversy|exposed\s+video|reaction\s+video|reacts\s+to|reacting\s+to|q&a\s+with\s+gf|bf\s+prank|gold\s+digger|diss\b|beef\b|bigg\s+boss|big\s+boss|roadies|splitsvilla|khatron\s+ke\s+khiladi|indian\s+idol|dance\s+india\s+dance|gameplay\s+walkthrough|let'?s\s+play|gta\s*5|bgmi|pubg|valorant\s+montage|minecraft\s+survival|ff\s+gameplay|freefire|cricket\s+highlights|match\s+highlights|full\s+match|live\s+score|ipl\s+\d{4}|wrestling\s+match|horoscope|rashifal|astrology\s+prediction|zodiac\s+signs?|tarot\s+reading|celebrity\s+news|red\s+carpet|paparazzi|hydraulic\s+press|slime|satisfying\s+video|caught\s+on\s+camera|challenge\s+video|24\s+hours\s+challenge)\b/i;
+  /\b(prank|roast|stand-?up\s+comedy|comedy\s+video|funny\s+video|funny\s+moments|funny\s+clips?|try\s+not\s+to\s+laugh|meme\s+compilation|meme\s+review|dank\s+memes?|tiktok|instagram\s+reels?|reel\s+compilation|#shorts?\b|whatsapp\s+status|attitude\s+status|status\s+video|sigma\s+edit|fan\s+edit|edit\s+audio|\bamv\b|\btroll\b|daily\s+vlog|mini\s+vlog|lifestyle\s+vlog|travel\s+vlog|family\s+vlog|couple\s+vlog|morning\s+routine|night\s+routine|room\s+tour|house\s+tour|home\s+tour|desk\s+setup|setup\s+tour|shopping\s+haul|clothing\s+haul|mukbang|asmr|gossip|controversy|exposed\s+video|reaction\s+video|reacts\s+to|reacting\s+to|q&a\s+with\s+gf|bf\s+prank|gold\s+digger|diss\b|beef\b|bigg\s+boss|big\s+boss|roadies|splitsvilla|khatron\s+ke\s+khiladi|indian\s+idol|dance\s+india\s+dance|gameplay\s+walkthrough|let'?s\s+play|gta\s*5|bgmi|pubg|valorant\s+montage|minecraft\s+survival|ff\s+gameplay|freefire|cricket\s+highlights|match\s+highlights|highlights\s+clip|full\s+match|live\s+score|ipl\s+\d{4}|wrestling\s+match|horoscope|rashifal|astrology\s+prediction|zodiac\s+signs?|tarot\s+reading|celebrity\s+news|red\s+carpet|paparazzi|hydraulic\s+press|slime|satisfying\s+video|caught\s+on\s+camera|challenge\s+video|24\s+hours\s+challenge)\b/i;
 
 // Description-level spoofing guards (music/movie credits OR podcast distribution links)
 const MUSIC_MOVIE_DESC_PATTERNS =
@@ -180,7 +182,7 @@ const STRICT_TEACHING_OVERRIDE_PATTERNS =
 
 // AXIS 1: PEDAGOGY / COURSE-FORMAT INTENT (MUST genuinely TEACH — bare topic nouns never count!)
 const PEDAGOGY_FORMAT_KEYWORDS =
-  /\b(full\s+course|complete\s+course|crash\s+course|course\s+for\s+beginners|university\s+course|online\s+course|\bcourse\b|complete\s+tutorial|beginner\s+tutorial|full\s+tutorial|\btutorial\b|\blecture\b|\blesson\b|\bmodule\b|\bchapter\b|part\s+\d+|complete\s+beginner|\bbootcamp\b|\bmasterclass\b|for\s+beginners|beginner\s+to\s+advanced|from\s+scratch|zero\s+to\s+hero|in\s+code|spelled\s+out|step\s+by\s+step|explained|fundamentals|introduction\s+to|intro\s+to|\bsyllabus\b|\bcurriculum\b|certification|exam\s+prep|interview\s+prep|interview\s+questions|mock\s+interview|coding\s+interview|system\s+design\s+interview|\broadmap\b|complete\s+guide|practical\s+guide|study\s+guide|\bhandbook\b|\bworkshop\b|\bseminar\b|\btraining\b|class\s+\d+|one\s+shot|marathon|revision|problem\s+solving|solved\s+examples|theory\s+and\s+practice|hands-?on|project-?based|how\s+to\s+(?:build|code|create|design|use|learn|solve|implement|deploy|write|make|analyze|configure|program)|let'?s\s+(?:build|code|implement|create|write)|learn\s+[a-z][a-z0-9+#.\-]{1,20}|what\s+is\s+(?:a|an)\s+[a-z])\b|पूर्ण\s*कोर्स|ट्यूटोरियल|व्याख्यान|कक्षा|सीखें|कोर्स|ಕೋರ್ಸ್|ಪಾಠ|பாடம்|కోర్సు/i;
+  /\b(full\s+course|complete\s+course|crash\s+course|certificate\s+course|certification\s+(?:course|prep|training)|course\s+for\s+beginners|university\s+course|online\s+course|\bcourse\b|complete\s+tutorial|beginner\s+tutorial|full\s+tutorial|\btutorial\b|\blecture\b|lecture\s+#?\d+|\blesson\b|\bmodule\b|module\s+#?\d+|\bchapter\b|unit\s+#?\d+|part\s+\d+|sem(?:ester)?\s*\d+|complete\s+beginner|\bbootcamp\b|\bmasterclass\b|\bdiploma\b|for\s+beginners|beginner\s+to\s+advanced|from\s+scratch|zero\s+to\s+hero|in\s+code|spelled\s+out|step\s+by\s+step|explained|fundamentals|introduction\s+to|intro\s+to|\bsyllabus\b|\bcurriculum\b|certification|exam\s+prep|interview\s+prep|interview\s+questions|mock\s+interview|coding\s+interview|system\s+design\s+interview|placement\s+prep|dsa\s+sheet|lab\s+manual|\bpractical\b|\bviva\b|hands-?on\s+lab|capstone\s+project|aws\s+saa|saa-?c03|az-?900|gcp\s+ace|comptia|ccna|pmp|cfa|ckad|cka|ncert|cbse|icse|vtu|aktu|nptel|swayam|mit\s*ocw|\broadmap\b|complete\s+guide|practical\s+guide|study\s+guide|\bhandbook\b|\bworkshop\b|\bseminar\b|\btraining\b|class\s+\d+|one\s+shot|marathon|revision|problem\s+solving|solved\s+examples|theory\s+and\s+practice|hands-?on|project-?based|how\s+to\s+(?:build|code|create|design|use|learn|solve|implement|deploy|write|make|analyze|configure|program)|let'?s\s+(?:build|code|implement|create|write)|learn\s+[a-z][a-z0-9+#.\-]{1,20}|what\s+is\s+(?:a|an)\s+[a-z])\b|पूर्ण\s*कोर्स|ट्यूटोरियल|व्याख्यान|कक्षा|सीखें|कोर्स|ಕೋರ್ಸ್|ಪಾಠ|பாடம்|కోర్సు/i;
 
 // AXIS 2: SUBJECT / LEARNABLE DISCIPLINE KEYWORDS
 const SUBJECT_DOMAIN_KEYWORDS =
@@ -238,16 +240,23 @@ function makeResult(
   contentType: CourseEduGateSummary["contentType"],
   source: CourseEduGateSummary["source"],
   reason: string,
-  signals: string[]
+  signals: string[],
+  matchedKeywords: string[] = []
 ): EduGateResult {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const checkedAt = new Date().toISOString();
   const certEligible = allowed && clamped >= EDU_MIN_TOTAL_SCORE && pedagogyScore >= EDU_MIN_PEDAGOGY_SCORE;
+  const certFit = allowed
+    ? Math.min(100, Math.round(pedagogyScore * 0.58 + subjectScore * 0.42 + (clamped >= 80 ? 8 : 0)))
+    : Math.min(30, Math.round(clamped * 0.4));
+  const uniqueKw = Array.from(new Set(matchedKeywords.map((k) => k.trim()).filter(Boolean))).slice(0, 5);
   return {
     allowed,
     score: clamped,
     pedagogyScore: Math.max(0, Math.round(pedagogyScore)),
     subjectScore: Math.max(0, Math.round(subjectScore)),
+    certificateFitScore: Math.max(0, Math.min(100, certFit)),
+    matchedKeywords: uniqueKw,
     contentType,
     source,
     reason,
@@ -256,6 +265,8 @@ function makeResult(
     summary: {
       verdict: allowed ? "approved" : "blocked",
       score: clamped,
+      certificateFitScore: Math.max(0, Math.min(100, certFit)),
+      ...(uniqueKw.length > 0 ? { matchedKeywords: uniqueKw } : {}),
       contentType,
       source,
       reason,
@@ -802,6 +813,11 @@ export function evaluateEducationalHeuristics(input: EduGateVideoInput): EduGate
     );
   }
 
+  const collectedKeywords: string[] = [
+    ...titlePedHits.slice(0, 3),
+    ...titleSubHits.slice(0, 3),
+  ];
+
   if (totalScore >= EDU_MIN_TOTAL_SCORE) {
     return makeResult(
       true,
@@ -811,7 +827,8 @@ export function evaluateEducationalHeuristics(input: EduGateVideoInput): EduGate
       contentType,
       source,
       "Verified as structured, certificate-eligible educational content.",
-      signals
+      signals,
+      collectedKeywords
     );
   }
 
@@ -870,10 +887,124 @@ export async function evaluateEducationalContent(
         llm.contentType,
         "llm-verified",
         llm.reason,
-        [...heuristic.signals, "llm_approved"]
+        [...heuristic.signals, "llm_approved"],
+        heuristic.matchedKeywords
       );
     }
   }
 
   return heuristic;
+}
+
+/**
+ * Evaluate a playlist's entries with Edu-Gate V2:
+ * - Hard-blocks the whole playlist if >=30% of videos fail or 0 educational lessons remain.
+ * - Auto-strips stray non-educational promo/intro/song tracks (<30%) so legitimate courses stay certificate-eligible.
+ */
+export function filterPlaylistEntriesForEducation<
+  T extends {
+    videoId: string;
+    title: string;
+    authorName: string;
+    authorUrl?: string;
+    description?: string;
+    tags?: string[];
+    youtubeCategoryId?: string;
+    topicCategories?: string[];
+    durationSeconds?: number;
+  },
+>(
+  entries: T[],
+  playlistTitle: string
+): {
+  allowed: boolean;
+  keptEntries: T[];
+  skippedEntries: { videoId: string; title: string; reason: string; contentType: string }[];
+  blockingResult?: EduGateResult;
+  blockingTitle?: string;
+  avgScore: number;
+  matchedKeywords: string[];
+} {
+  if (entries.length === 0) {
+    return {
+      allowed: false,
+      keptEntries: [],
+      skippedEntries: [],
+      avgScore: 0,
+      matchedKeywords: [],
+    };
+  }
+
+  const keptEntries: T[] = [];
+  const skippedEntries: { videoId: string; title: string; reason: string; contentType: string }[] = [];
+  const kwSet = new Set<string>();
+  let scoreSum = 0;
+  let hardBlockResult: EduGateResult | undefined;
+  let hardBlockTitle: string | undefined;
+
+  const playlistCtxStrong = PEDAGOGY_FORMAT_KEYWORDS.test(playlistTitle);
+
+  for (const entry of entries) {
+    const res = evaluateEducationalHeuristics({
+      videoId: entry.videoId,
+      title: entry.title,
+      authorName: entry.authorName,
+      authorUrl: entry.authorUrl,
+      description: entry.description,
+      tags: entry.tags,
+      youtubeCategoryId: entry.youtubeCategoryId,
+      topicCategories: entry.topicCategories,
+      durationSeconds: entry.durationSeconds,
+      isPartOfPlaylist: true,
+    });
+
+    const isHardBlocked = !res.allowed && res.score <= 20;
+    if (isHardBlocked) {
+      skippedEntries.push({
+        videoId: entry.videoId,
+        title: entry.title,
+        reason: res.reason,
+        contentType: res.contentType,
+      });
+      if (!hardBlockResult) {
+        hardBlockResult = res;
+        hardBlockTitle = entry.title;
+      }
+      continue;
+    }
+
+    if (res.allowed || playlistCtxStrong) {
+      keptEntries.push(entry);
+      scoreSum += res.allowed ? res.score : Math.max(66, res.score + 20);
+      for (const kw of res.matchedKeywords) kwSet.add(kw);
+    } else {
+      skippedEntries.push({
+        videoId: entry.videoId,
+        title: entry.title,
+        reason: res.reason,
+        contentType: res.contentType,
+      });
+    }
+  }
+
+  const skippedRatio = skippedEntries.length / entries.length;
+  if (keptEntries.length === 0 || skippedRatio >= 0.3) {
+    return {
+      allowed: false,
+      keptEntries: [],
+      skippedEntries,
+      blockingResult: hardBlockResult,
+      blockingTitle: hardBlockTitle ?? skippedEntries[0]?.title ?? playlistTitle,
+      avgScore: 0,
+      matchedKeywords: [],
+    };
+  }
+
+  return {
+    allowed: true,
+    keptEntries,
+    skippedEntries,
+    avgScore: Math.round(scoreSum / keptEntries.length),
+    matchedKeywords: Array.from(kwSet).slice(0, 5),
+  };
 }

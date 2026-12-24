@@ -8,8 +8,10 @@ import {
   ChevronDown,
   Clock,
   ExternalLink,
+  Globe,
   Layers,
   Play,
+  ShieldCheck,
   Star,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -25,6 +27,7 @@ import {
   VeyskillPlayOrbIcon,
 } from "@/components/VeyskillIcons";
 import { resolveCourseCreators } from "@/data/creators";
+import { formatTotalMinutesExact } from "@/lib/youtubeLongSplitter";
 import {
   computeCourseCompletion,
   findCourseBySlug,
@@ -200,12 +203,24 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 )}
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-slate-500" aria-hidden="true" />
-                  {course.durationHours} hours
+                  {formatTotalMinutesExact(course.totalMinutes, course.durationHours)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-slate-500" aria-hidden="true" />
                   {course.level} · {completion.totalLessons} lessons
                 </span>
+                {course.language && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Globe className="w-4 h-4 text-slate-500" aria-hidden="true" />
+                    {course.language}
+                  </span>
+                )}
+                {course.eduGate?.verdict === "approved" && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-xs font-semibold text-[#0F766E]">
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Verified Edu
+                  </span>
+                )}
               </div>
 
               {/* Instructor Row (stacked profile photos for all creators) */}

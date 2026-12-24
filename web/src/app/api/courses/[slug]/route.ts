@@ -7,7 +7,10 @@ import {
   OWNER_KEY_COOKIE_NAME,
 } from "@/lib/authSession";
 import {
+  deleteSourceIndex,
   getCloudCourseRawStatus,
+  getSourceIndex,
+  publishCatalogPing,
   softDeleteCloudCourse,
 } from "@/lib/serverFirestoreRest";
 
@@ -90,6 +93,15 @@ export async function DELETE(
         { status: res.status >= 400 ? res.status : 500 }
       );
     }
+
+    // Clear canonical source_index so removed courses can be cleanly re-imported later
+    if (existing.sourceKey) {
+      const idxRec = await getSourceIndex(existing.sourceKey);
+      if (!idxRec || idxRec.slug === cleanSlug) {
+        await deleteSourceIndex(existing.sourceKey);
+      }
+    }
+    void publishCatalogPing("deleted", cleanSlug);
 
     return NextResponse.json({ ok: true, deletedSlug: cleanSlug });
   } catch {

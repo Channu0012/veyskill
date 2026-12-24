@@ -227,48 +227,79 @@ async function listFsCollection<T>(
   options?: {
     maskFields?: string[];
     pageSize?: number;
+    maxPages?: number;
     timeoutMs?: number;
     revalidateSeconds?: number;
   }
 ): Promise<T[]> {
   if (!PROJECT_ID) return [];
-  try {
-    const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      PROJECT_ID
-    )}/databases/(default)/documents/${colPath}`;
-    const params = new URLSearchParams();
-    if (API_KEY) params.set("key", API_KEY);
-    if (options?.pageSize) params.set("pageSize", String(options.pageSize));
-    if (options?.maskFields) {
-      for (const field of options.maskFields) {
-        params.append("mask.fieldPaths", field);
-      }
-    }
-    const qs = params.toString();
-    const url = qs ? `${base}?${qs}` : base;
+  const results: T[] = [];
+  let pageToken = "";
+  const maxPages = Math.max(1, options?.maxPages ?? 1);
 
+  try {
+    for (let page = 0; page < maxPages; page += 1) {
+      const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        PROJECT_ID
+      )}/databases/(default)/documents/${colPath}`;
+      const params = new URLSearchParams();
+      if (API_KEY) params.set("key", API_KEY);
+      if (options?.pageSize) params.set("pageSize", String(options.pageSize));
+      if (pageToken) params.set("pageToken", pageToken);
+      if (options?.maskFields) {
+        for (const field of options.maskFields) {
+          params.append("mask.fieldPaths", field);
+        }
+      }
+      const qs = params.toString();
+      const url = qs ? `${base}?${qs}` : base;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 2800);
+      const cacheInit: RequestInit =
+        typeof options?.revalidateSeconds === "number" && options.revalidateSeconds > 0
+          ? { next: { revalidate: options.revalidateSeconds } }
+          : { cache: "no-store" };
+      const res = await fetch(url, {
+        signal: controller.signal,
+        ...cacheInit,
+      });
+      clearTimeout(timer);
+      if (!res.ok) break;
+      const json = (await res.json()) as {
+        documents?: FirestoreDocResponse[];
+        nextPageToken?: string;
+      };
+      for (const doc of json.documents ?? []) {
+        const obj: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(doc.fields ?? {})) {
+          obj[k] = fromFsValue(v);
+        }
+        results.push(obj as T);
+      }
+      if (!json.nextPageToken) break;
+      pageToken = json.nextPageToken;
+    }
+    return results;
+  } catch {
+    return results;
+  }
+}
+
+async function deleteFsDoc(docPath: string): Promise<boolean> {
+  if (!PROJECT_ID) return false;
+  try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 2800);
-    const cacheInit: RequestInit =
-      typeof options?.revalidateSeconds === "number" && options.revalidateSeconds > 0
-        ? { next: { revalidate: options.revalidateSeconds } }
-        : { cache: "no-store" };
-    const res = await fetch(url, {
+    const timer = setTimeout(() => controller.abort(), 2800);
+    const res = await fetch(docUrl(docPath), {
+      method: "DELETE",
       signal: controller.signal,
-      ...cacheInit,
+      cache: "no-store",
     });
     clearTimeout(timer);
-    if (!res.ok) return [];
-    const json = (await res.json()) as { documents?: FirestoreDocResponse[] };
-    return (json.documents ?? []).map((doc) => {
-      const obj: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(doc.fields ?? {})) {
-        obj[k] = fromFsValue(v);
-      }
-      return obj as T;
-    });
+    return res.ok || res.status === 404;
   } catch {
-    return [];
+    return false;
   }
 }
 
@@ -348,11 +379,13 @@ export async function softDeleteCloudCourse(
 export async function listCloudCourses(options?: { fresh?: boolean }): Promise<Course[]> {
   const rows = await listFsCollection<Partial<Course>>("courses", {
     pageSize: 60,
-    timeoutMs: 4000,
+    maxPages: 3, // Scales smoothly up to 180 courses cleanly
+    timeoutMs: 4200,
     revalidateSeconds: options?.fresh ? undefined : 120,
     maskFields: [
       "slug",
       "title",
+      "certificateTitle",
       "subtitle",
       "category",
       "categoryLabel",
@@ -365,6 +398,13 @@ export async function listCloudCourses(options?: { fresh?: boolean }): Promise<C
       "level",
       "format",
       "durationHours",
+      "totalMinutes",
+      "language",
+      "languageCode",
+      "sourceKey",
+      "sourceType",
+      "includedVideoIds",
+      "autoDetected",
       "thumbnailUrl",
       "coverThumbnailUrl",
       "primaryYoutubeId",
@@ -393,6 +433,7 @@ export async function listCloudCourses(options?: { fresh?: boolean }): Promise<C
     .map((c) => ({
       slug: c.slug,
       title: c.title,
+      certificateTitle: c.certificateTitle,
       subtitle: c.subtitle ?? "",
       category: c.category ?? "software-dev",
       categoryLabel: c.categoryLabel ?? "Software Engineering",
@@ -412,6 +453,15 @@ export async function listCloudCourses(options?: { fresh?: boolean }): Promise<C
       level: c.level ?? "Beginner",
       format: c.format ?? "Full Course",
       durationHours: typeof c.durationHours === "number" && c.durationHours > 0 ? c.durationHours : 1,
+      totalMinutes: typeof c.totalMinutes === "number" && c.totalMinutes > 0 ? c.totalMinutes : undefined,
+      language: c.language,
+      languageCode: c.languageCode,
+      sourceKey: c.sourceKey,
+      sourceType: c.sourceType,
+      includedVideoIds: Array.isArray(c.includedVideoIds)
+        ? c.includedVideoIds.filter((v): v is string => typeof v === "string")
+        : undefined,
+      autoDetected: c.autoDetected,
       thumbnailUrl:
         c.coverThumbnailUrl ||
         c.thumbnailUrl ||
@@ -433,6 +483,58 @@ export async function listCloudCourses(options?: { fresh?: boolean }): Promise<C
       certEligible: c.certEligible ?? true,
       eduGate: c.eduGate,
     }));
+}
+
+export interface SourceIndexRecord {
+  sourceKey: string;
+  slug: string;
+  sourceType: "playlist" | "long-video" | "single-video" | "multi-creator";
+  title: string;
+  instructor: string;
+  thumbnailUrl: string;
+  durationHours: number;
+  totalMinutes?: number;
+  language?: string;
+  lessonCount: number;
+  updatedAt: string;
+}
+
+export async function getSourceIndex(sourceKey: string): Promise<SourceIndexRecord | null> {
+  if (!/^[a-zA-Z0-9_-]{6,80}$/.test(sourceKey)) return null;
+  return getFsDoc<SourceIndexRecord>(`source_index/${encodeURIComponent(sourceKey)}`);
+}
+
+export async function saveSourceIndex(record: SourceIndexRecord): Promise<boolean> {
+  if (!/^[a-zA-Z0-9_-]{6,80}$/.test(record.sourceKey)) return false;
+  return setFsDoc(
+    `source_index/${encodeURIComponent(record.sourceKey)}`,
+    record as unknown as Record<string, unknown>
+  );
+}
+
+export async function deleteSourceIndex(sourceKey: string): Promise<boolean> {
+  if (!/^[a-zA-Z0-9_-]{6,80}$/.test(sourceKey)) return false;
+  return deleteFsDoc(`source_index/${encodeURIComponent(sourceKey)}`);
+}
+
+export async function publishCatalogPing(
+  action: "created" | "deleted",
+  slug: string
+): Promise<void> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1600);
+    await fetch(`${RTDB_BASE}/catalog_live.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, slug, updatedAt: new Date().toISOString() }),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+  } catch {
+    // Non-blocking real-time signal
+  }
 }
 
 export async function saveCloudCourse(course: Course): Promise<boolean> {

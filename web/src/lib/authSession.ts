@@ -26,11 +26,14 @@ interface SignedSessionPayload {
 }
 
 function getSessionSecret(): string {
-  return (
-    process.env.AUTH_SESSION_SECRET ||
-    process.env.GOOGLE_CLIENT_SECRET ||
-    "veyskill_dev_fallback_secret_change_in_prod"
-  );
+  const configured =
+    process.env.AUTH_SESSION_SECRET?.trim() ||
+    process.env.GOOGLE_CLIENT_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing AUTH_SESSION_SECRET in production environment");
+  }
+  return "veyskill_local_dev_only_secret";
 }
 
 function signPayload(payloadB64: string): string {

@@ -38,11 +38,33 @@ function bumpLocalActivityCount(delta = 1): void {
 
 let storageRevision = 0;
 const listeners = new Set<() => void>();
+let catalogChannel: BroadcastChannel | null = null;
 
-export function emitStorageChange(): void {
+function getCatalogBroadcast(): BroadcastChannel | null {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+    return null;
+  }
+  if (!catalogChannel) {
+    catalogChannel = new BroadcastChannel("veyskill_catalog_sync");
+    catalogChannel.onmessage = () => {
+      storageRevision += 1;
+      for (const listener of listeners) listener();
+    };
+  }
+  return catalogChannel;
+}
+
+export function emitStorageChange(broadcastCatalog = false): void {
   storageRevision += 1;
   for (const listener of listeners) {
     listener();
+  }
+  if (broadcastCatalog) {
+    try {
+      getCatalogBroadcast()?.postMessage({ at: Date.now() });
+    } catch {
+      // Non-blocking cross-tab signal
+    }
   }
 }
 
@@ -53,6 +75,7 @@ export function getStorageRevision(): number {
 export function subscribeStorage(listener: () => void): () => void {
   listeners.add(listener);
   if (typeof window !== "undefined") {
+    getCatalogBroadcast();
     const onNativeStorage = () => {
       storageRevision += 1;
       listener();
@@ -114,12 +137,29 @@ export function getCustomCourses(): Course[] {
 
 export function saveCustomCourse(course: Course): void {
   const existing = getCustomCourses().filter((item) => item.slug !== course.slug);
-  writeJson(STORAGE_KEYS.customCourses, [course, ...existing]);
+  if (safeBrowserWindow()) {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.customCourses,
+        JSON.stringify([course, ...existing])
+      );
+      emitStorageChange(true);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
 }
 
 export function deleteCustomCourse(slug: string): void {
   const existing = getCustomCourses().filter((item) => item.slug !== slug);
-  writeJson(STORAGE_KEYS.customCourses, existing);
+  if (safeBrowserWindow()) {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.customCourses, JSON.stringify(existing));
+      emitStorageChange(true);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
 }
 
 export function getAllAvailableCourses(): Course[] {

@@ -38,6 +38,33 @@ export function formatDurationBadge(sec: number): string {
   return `${Math.max(1, mins)}m`;
 }
 
+export function formatTotalMinutesExact(totalMinutes?: number, fallbackHours = 1): string {
+  if (typeof totalMinutes === "number" && totalMinutes > 0) {
+    const hrs = Math.floor(totalMinutes / 60);
+    const mins = Math.round(totalMinutes % 60);
+    if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+    if (hrs > 0) return `${hrs}h`;
+    return `${Math.max(1, mins)}m`;
+  }
+  return `${Math.max(0.5, fallbackHours)}h`;
+}
+
+/**
+ * Balanced Coursera-style module grouping that never leaves a lonely 1-lesson trailing module.
+ */
+export function groupCountBalanced(totalItems: number, targetPerModule = 4): number[] {
+  if (totalItems <= 0) return [];
+  if (totalItems <= targetPerModule + 1) return [totalItems];
+  const moduleCount = Math.max(2, Math.round(totalItems / targetPerModule));
+  const base = Math.floor(totalItems / moduleCount);
+  const remainder = totalItems % moduleCount;
+  const sizes: number[] = [];
+  for (let i = 0; i < moduleCount; i += 1) {
+    sizes.push(base + (i < remainder ? 1 : 0));
+  }
+  return sizes;
+}
+
 export function parseTimeInputToSeconds(raw: string): number | null {
   const cleaned = raw.trim().replace(/^\[|\]$/g, "");
   if (!cleaned) return null;

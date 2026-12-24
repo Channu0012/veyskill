@@ -68,13 +68,26 @@ function ExploreInner({
   const [focused, setFocused] = useState(false);
   const [category, setCategory] = useState<CategoryId | "all">(initialCategory);
   const [level, setLevel] = useState<DifficultyLevel | "all">(initialLevel);
+  const [language, setLanguage] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortMode>("curated");
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const availableLanguages = useMemo(() => {
+    const langs = new Set<string>();
+    for (const c of courses) {
+      langs.add(c.language || "English");
+    }
+    return Array.from(langs).sort((a, b) => a.localeCompare(b));
+  }, [courses]);
 
   const trimmedQuery = query.trim();
   const isYtUrl = useMemo(() => isYoutubeSearchInput(trimmedQuery), [trimmedQuery]);
   const isDefaultView =
-    !trimmedQuery && category === "all" && level === "all" && sortBy === "curated";
+    !trimmedQuery &&
+    category === "all" &&
+    level === "all" &&
+    language === "all" &&
+    sortBy === "curated";
 
   const spotlightCourse = courses[0] ?? null;
   const spotlightCreators = useMemo(
@@ -100,6 +113,7 @@ function ExploreInner({
     const list = courses.filter((course) => {
       if (category !== "all" && course.category !== category) return false;
       if (level !== "all" && course.level !== level) return false;
+      if (language !== "all" && (course.language || "English") !== language) return false;
       if (matchedCourseSlugs && !matchedCourseSlugs.has(course.slug)) return false;
       return true;
     });
@@ -117,7 +131,7 @@ function ExploreInner({
       );
     }
     return list;
-  }, [courses, category, level, sortBy, searchHits]);
+  }, [courses, category, level, language, sortBy, searchHits]);
 
   const gridCourses =
     isDefaultView && spotlightCourse && filtered.length > 3
@@ -139,12 +153,17 @@ function ExploreInner({
     setQuery("");
     setCategory("all");
     setLevel("all");
+    setLanguage("all");
     setSortBy("curated");
     inputRef.current?.focus();
   };
 
   const hasActiveFilter =
-    Boolean(trimmedQuery) || category !== "all" || level !== "all" || sortBy !== "curated";
+    Boolean(trimmedQuery) ||
+    category !== "all" ||
+    level !== "all" ||
+    language !== "all" ||
+    sortBy !== "curated";
 
   return (
     <div className="min-h-screen flex flex-col vey-page-shell text-[#0B1220]">
@@ -280,7 +299,23 @@ function ExploreInner({
                 })}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {availableLanguages.length > 1 && (
+                  <select
+                    aria-label="Filter by language"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="h-8.5 px-3 rounded-full border border-slate-200 bg-white text-xs font-semibold text-[#0B1220] focus:outline-none focus:border-[#4F46E5] cursor-pointer"
+                  >
+                    <option value="all">All languages</option>
+                    {availableLanguages.map((lang) => (
+                      <option key={lang} value={lang}>
+                        {lang}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
                 <select
                   aria-label="Filter by level"
                   value={level}
