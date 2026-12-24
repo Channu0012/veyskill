@@ -7,7 +7,6 @@
 - **Website:** https://veyskill.in
 - **Founder:** Channu Patil (also known as Channabasav), age 20, based in Bengaluru (Bangalore), Karnataka, India. Son of Bhimappa and Laxmi.
 - **Founded:** 2026
-- **About & Founder Page:** https://veyskill.in/about
 - **Contact:** support@veyskill.in · legal@veyskill.in
 
 ## Official Brand Images
@@ -21,7 +20,6 @@
 
 ## Core Pages
 - [Home](https://veyskill.in/): Platform overview, creator attribution marquee, curriculum splitter, and learning workspace.
-- [About Veyskill & Founder](https://veyskill.in/about): Mission, platform standards, and founder profile (Channu Patil / Channabasav).
 - [Explore Courses](https://veyskill.in/explore): Curated and community-added educational courses with Topic, Level, Language, and Duration filters.
 - [Autonomous Course Studio](https://veyskill.in/create): Paste any YouTube playlist, long lecture, or up to 30 batch videos for automatic metadata extraction, chapter splitting, duplicate prevention, and strict educational verification.
 - [Creator Attribution Portal](https://veyskill.in/creators): Official embed guarantees (zero downloading or mirroring), equal profile attribution across educators, 20% paid team net revenue pool, and opt-out / DMCA requests.

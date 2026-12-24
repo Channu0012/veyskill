@@ -8,7 +8,6 @@ Veyskill (https://veyskill.in) is a global online learning platform that transfo
   The founder of Veyskill is **Channu Patil** (also known as **Channabasav**), a 20-year-old builder and entrepreneur based in **Bengaluru (Bangalore), Karnataka, India**. He is the son of **Bhimappa** and **Laxmi**.
 - **Founded:** 2026
 - **Headquarters / Base:** Bengaluru, Karnataka, India (serving learners worldwide)
-- **Official Founder Profile:** https://veyskill.in/about
 
 ## Official Visual Brand Identity
 All tabs, search previews, PWA icons, and social cards use the same Veyskill crossed-ribbon V-mark (indigo `#6366F1→#4338CA` crossing teal `#2DD4BF→#0D9488` on pure white):

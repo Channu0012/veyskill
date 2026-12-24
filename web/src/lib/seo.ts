@@ -43,7 +43,7 @@ export function buildFounderPersonJsonLd() {
     alternateName: FOUNDER_ALT_NAMES,
     jobTitle: "Founder",
     description: FOUNDER_BIO,
-    url: `${SITE_URL}/about`,
+    url: SITE_URL,
     worksFor: { "@id": `${SITE_URL}/#organization` },
     affiliation: { "@id": `${SITE_URL}/#organization` },
     homeLocation: {
@@ -107,7 +107,7 @@ export function buildOrganizationJsonLd() {
         "@type": "ContactPoint",
         contactType: "customer support",
         email: "support@veyskill.in",
-        url: `${SITE_URL}/about`,
+        url: SITE_URL,
         availableLanguage: ["English", "Hindi", "Kannada"],
       },
       {

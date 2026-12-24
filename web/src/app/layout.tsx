@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  authors: [{ name: `${FOUNDER_NAME} (Channabasav)`, url: `${SITE_URL}/about` }],
+  authors: [{ name: `${FOUNDER_NAME} (Channabasav)`, url: SITE_URL }],
   creator: `${FOUNDER_NAME} (Channabasav)`,
   publisher: SITE_NAME,
   category: "education",

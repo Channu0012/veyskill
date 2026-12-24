@@ -53,6 +53,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const cleanCertId = body.certId.trim().toUpperCase();
+    if (!/^VEY-20[2-9][0-9]-[A-Z0-9-]{4,36}$/.test(cleanCertId)) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid credential ID format." },
+        { status: 400 }
+      );
+    }
+
     const sessionUser = await getServerSessionUser();
     const cleanLearnerName = normalizeCertificateName(body.learnerName);
     if (isInvalidCertificateName(cleanLearnerName, sessionUser?.email)) {
@@ -96,7 +104,7 @@ export async function POST(request: NextRequest) {
     const shortCode =
       body.shortCode && /^[A-HJ-NP-Z2-9]{6,8}$/.test(body.shortCode.toUpperCase())
         ? body.shortCode.toUpperCase()
-        : generateShortCodeFromSeed(`${body.certId}|${body.sha256Hash}`);
+        : generateShortCodeFromSeed(`${cleanCertId}|${body.sha256Hash}`);
 
     const cleanCertTitle =
       body.certificateTitle?.trim() ||
@@ -109,7 +117,7 @@ export async function POST(request: NextRequest) {
     const issuedAt = body.issuedAt || new Date().toISOString();
 
     const cert: IssuedCertificate = {
-      certId: body.certId,
+      certId: cleanCertId,
       shortCode,
       sha256Hash: body.sha256Hash,
       courseSlug: body.courseSlug,
