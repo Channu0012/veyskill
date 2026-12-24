@@ -114,7 +114,7 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
     switch (action) {
       case "welcome":
         clipName = "welcome";
-        durationMs = 7850;
+        durationMs = 5250;
         break;
       case "focus":
       case "thumbsup":

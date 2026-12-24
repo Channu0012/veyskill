@@ -25,31 +25,57 @@ import { useStorageRevision } from "@/lib/useStorage";
 const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
 const SESSION_WELCOME_KEY = "veyskill_buddy_welcomed_session";
 
-// Playful, warm, heartwarming working check-ins (5-minute mark)
+// Sweet, playful, lovely flirting welcome hellos (matched 1:1 for Girl & Boy)
+const GIRL_WELCOME_LINES = [
+  (name?: string) =>
+    name
+      ? `Hey hi, ${name}! Honestly my favorite part of the day is when you open this tab.`
+      : "Hey hi, cutie! Honestly my favorite part of the day is studying beside you.",
+  (name?: string) =>
+    name
+      ? `Hi ${name}! I saved the best seat right beside me—ready to steal the spotlight today?`
+      : "Hi you! I saved the best seat right beside me—ready to shine together?",
+];
+
+const BOY_WELCOME_LINES = [
+  (name?: string) =>
+    name
+      ? `Hey hi, ${name}! Honestly my favorite part of the day is when you open this tab.`
+      : "Hey hi, gorgeous mind! Honestly my favorite part of the day is studying beside you.",
+  (name?: string) =>
+    name
+      ? `Hi ${name}! I saved the best seat right beside me—ready to make studying look effortless?`
+      : "Hi you! I saved the best seat right beside me—let us shine together.",
+];
+
+// Playful, warm, lovely flirting check-ins while studying (5-minute mark)
 const GIRL_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
   { action: "coffee", msg: "Still working hard, totally not smiling at you right now." },
   { action: "reading", msg: "Hard at work on notes, okay mostly smiling at you right now." },
-  { action: "create", msg: "Just me, my laptop, and my favorite student." },
+  { action: "create", msg: "Just me, my laptop, and my favorite human." },
   { action: "focus", msg: "Hey you, deep focus looks genuinely adorable on you." },
 ];
 
 const BOY_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
-  { action: "reading", msg: "Hard at work on notes, okay mostly cheering for you." },
-  { action: "create", msg: "Still building, still impressed by how focused you are." },
-  { action: "focus", msg: "Hey superstar, you make studying look effortless." },
+  { action: "reading", msg: "Hard at work on notes, okay mostly smiling at you right now." },
+  { action: "create", msg: "Just me, my laptop, and my favorite person to cheer for." },
+  { action: "focus", msg: "Hey you, that kind of focus looks genuinely irresistible." },
+  { action: "heart-hands", msg: "Not to distract you, I just really like watching you win." },
 ];
 
 // Recurring 15-minute lovely flirting check-ins
 const GIRL_15M_LINES: { action: CompanionAction; msg: string }[] = [
   { action: "kiss", msg: "15 minutes already? You are seriously keeping me smiling." },
-  { action: "celebrate", msg: "Little spark break! I love learning right beside you." },
-  { action: "thumbsup", msg: "Still right here, still rooting for my favorite mind." },
+  { action: "celebrate", msg: "Little spark break! I really love learning right beside you." },
+  { action: "thumbsup", msg: "Still right here, still crushing on how dedicated you are." },
+  { action: "thinking", msg: "Thinking about how unstoppable you are going to be after this." },
 ];
 
 const BOY_15M_LINES: { action: CompanionAction; msg: string }[] = [
   { action: "heart-hands", msg: "15 minutes already? You are seriously keeping me smiling." },
-  { action: "cheer", msg: "Sending a warm smile—you are crushing every minute." },
-  { action: "celebrate", msg: "Quick check-in: you make studying way more fun." },
+  { action: "cheer", msg: "Sending a warm smile—you are honestly captivating when you focus." },
+  { action: "celebrate", msg: "Quick check-in: you make studying way too charming to leave." },
+  { action: "thinking", msg: "Thinking about how proud of yourself you are about to be." },
 ];
 
 /**
@@ -225,10 +251,12 @@ export function AutonomousCompanionHost() {
         return;
       }
       const firstName = user?.displayName?.split(" ")[0];
-      const msg =
+      const cleanName =
         firstName && firstName.length >= 2 && !firstName.includes("@")
-          ? `Hey hi, ${firstName}! Missed you.`
-          : "Hey hi! Ready to shine today?";
+          ? firstName
+          : undefined;
+      const pool = resolvedCompanion === "girl" ? GIRL_WELCOME_LINES : BOY_WELCOME_LINES;
+      const msg = pool[Math.floor(Math.random() * pool.length)](cleanName);
       showCompanion("welcome", msg);
     }, 1100);
     return () => clearTimeout(t);

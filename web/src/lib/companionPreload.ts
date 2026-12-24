@@ -6,7 +6,7 @@ import type { CompanionPreference } from "@/lib/types";
  * Bump whenever companion video files are replaced so browsers & CDN edge
  * immediately fetch the fresh 1080p real clips instead of old immutable cache entries.
  */
-export const COMPANION_ASSET_VERSION = "v12";
+export const COMPANION_ASSET_VERSION = "v13";
 
 export function withCompanionVersion(path: string): string {
   return path.includes("?") ? path : `${path}?v=${COMPANION_ASSET_VERSION}`;
