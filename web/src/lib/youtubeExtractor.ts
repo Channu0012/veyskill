@@ -124,33 +124,30 @@ function extractChannelUrlFromNode(node: unknown): string | undefined {
 }
 
 /**
- * Pure parser for YouTube playlist `ytInitialData` JSON (returns up to 100 episodes with real lengthSeconds).
- * Exported cleanly for automated unit testing.
+ * Shared parser accepting BOTH YouTube's legacy `playlistVideoRenderer` AND modern 2025/2026
+ * `lockupViewModel` structures from either `playlist?list=...` HTML or `/youtubei/v1/browse` JSON.
  */
-export function parsePlaylistHtmlInitialData(
-  html: string,
-  listId: string
+export function parsePlaylistJsonObject(
+  data: Record<string, unknown>,
+  listId: string,
+  fallbackTitle?: string
 ): ExtractedPlaylist | null {
   try {
-    const match =
-      html.match(/var ytInitialData = (\{[\s\S]+?\});\s*<\/script>/) ??
-      html.match(/window\["ytInitialData"\] = (\{[\s\S]+?\});/);
-    if (!match) return null;
-
-    const data = JSON.parse(match[1]) as Record<string, unknown>;
     const meta = data.metadata as Record<string, unknown> | undefined;
     const plMeta = meta?.playlistMetadataRenderer as Record<string, unknown> | undefined;
     const header = data.header as Record<string, unknown> | undefined;
     const plHeader = header?.playlistHeaderRenderer as Record<string, unknown> | undefined;
+    const pageHeader = header?.pageHeaderRenderer as Record<string, unknown> | undefined;
 
     let playlistTitle =
       (typeof plMeta?.title === "string" && plMeta.title.trim()) ||
       extractTextField(plHeader?.title) ||
-      "";
-    if (!playlistTitle) {
-      const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
-      playlistTitle = ogTitle?.[1] ? decodeEntities(ogTitle[1].trim()) : `YouTube Playlist (${listId})`;
-    }
+      extractTextField(pageHeader?.pageTitle) ||
+      (typeof pageHeader?.pageTitle === "string" ? pageHeader.pageTitle.trim() : "") ||
+      fallbackTitle ||
+      `YouTube Playlist (${listId})`;
+
+    playlistTitle = playlistTitle.trim() || `YouTube Playlist (${listId})`;
 
     const channelName = extractTextField(plHeader?.ownerText).trim() || undefined;
     const channelUrl = extractChannelUrlFromNode(plHeader?.ownerText);
@@ -160,7 +157,7 @@ export function parsePlaylistHtmlInitialData(
     const stack: unknown[] = [data];
     let visited = 0;
 
-    while (stack.length > 0 && visited < 80000 && entries.length < 100) {
+    while (stack.length > 0 && visited < 100000 && entries.length < 100) {
       const curr = stack.pop();
       visited += 1;
       if (!curr || typeof curr !== "object") continue;
@@ -173,13 +170,14 @@ export function parsePlaylistHtmlInitialData(
       }
 
       const rec = curr as Record<string, unknown>;
+
+      // Legacy playlistVideoRenderer
       if (rec.playlistVideoRenderer && typeof rec.playlistVideoRenderer === "object") {
         const vr = rec.playlistVideoRenderer as Record<string, unknown>;
         const vid = typeof vr.videoId === "string" ? vr.videoId.trim() : "";
         if (vid && YOUTUBE_ID_REGEX.test(vid) && !seen.has(vid)) {
           seen.add(vid);
           const title = extractTextField(vr.title).trim();
-          // Skip deleted / private placeholders inside playlists
           if (title && !/^\[?(deleted|private)\s+video\]?$/i.test(title)) {
             const lenText = extractTextField(vr.lengthText).trim();
             const parsedSec =
@@ -198,8 +196,7 @@ export function parsePlaylistHtmlInitialData(
 
             const thumbsObj = vr.thumbnail as { thumbnails?: { url?: string; width?: number }[] } | undefined;
             const bestThumb = Array.isArray(thumbsObj?.thumbnails)
-              ? [...thumbsObj.thumbnails]
-                  .sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url
+              ? [...thumbsObj.thumbnails].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url
               : undefined;
 
             entries.push({
@@ -207,10 +204,86 @@ export function parsePlaylistHtmlInitialData(
               title,
               authorName,
               authorUrl,
-              thumbnailUrl:
-                bestThumb?.startsWith("https://")
-                  ? bestThumb
-                  : `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+              thumbnailUrl: bestThumb?.startsWith("https://")
+                ? bestThumb
+                : `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+              durationSeconds: parsedSec,
+              durationMinutes: parsedSec > 0 ? Math.max(1, Math.round(parsedSec / 60)) : 0,
+            });
+          }
+        }
+        continue;
+      }
+
+      // Modern 2025/2026 YouTube lockupViewModel
+      if (rec.lockupViewModel && typeof rec.lockupViewModel === "object") {
+        const lvm = rec.lockupViewModel as Record<string, unknown>;
+        const contentImg = lvm.contentImage as Record<string, unknown> | undefined;
+        const thumbVm = contentImg?.thumbnailViewModel as Record<string, unknown> | undefined;
+        const imgObj = thumbVm?.image as { sources?: { url?: string; width?: number }[] } | undefined;
+        const sources = Array.isArray(imgObj?.sources) ? imgObj!.sources : [];
+        const bestThumb = [...sources].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url;
+
+        // Extract videoId from contentId, overlay animationActivationTargetId, or thumbnail URL
+        let vid = typeof lvm.contentId === "string" ? lvm.contentId.trim() : "";
+        let lenText = "";
+        const overlays = Array.isArray(thumbVm?.overlays)
+          ? (thumbVm!.overlays as Record<string, unknown>[])
+          : [];
+        for (const ov of overlays) {
+          const btm = ov.thumbnailBottomOverlayViewModel as Record<string, unknown> | undefined;
+          const badges = Array.isArray(btm?.badges)
+            ? (btm!.badges as Record<string, unknown>[])
+            : [];
+          for (const b of badges) {
+            const tb = b.thumbnailBadgeViewModel as Record<string, unknown> | undefined;
+            if (!lenText && typeof tb?.text === "string") {
+              lenText = tb.text.trim();
+            }
+            if (!vid && typeof tb?.animationActivationTargetId === "string") {
+              vid = tb.animationActivationTargetId.trim();
+            }
+          }
+        }
+        if (!vid && bestThumb) {
+          const m = bestThumb.match(/\/vi\/([a-zA-Z0-9_-]{11})\//);
+          if (m?.[1]) vid = m[1];
+        }
+
+        if (vid && YOUTUBE_ID_REGEX.test(vid) && !seen.has(vid)) {
+          const md = lvm.metadata as Record<string, unknown> | undefined;
+          const lmd = md?.lockupMetadataViewModel as Record<string, unknown> | undefined;
+          const titleObj = lmd?.title as { content?: string } | undefined;
+          const title = typeof titleObj?.content === "string" ? titleObj.content.trim() : "";
+
+          if (title && !/^\[?(deleted|private)\s+video\]?$/i.test(title)) {
+            seen.add(vid);
+            const parsedSec = parseTimeInputToSeconds(lenText) ?? 0;
+
+            const decAv = (lmd?.image as Record<string, unknown> | undefined)
+              ?.decoratedAvatarViewModel as Record<string, unknown> | undefined;
+            const rawA11y = typeof decAv?.a11yLabel === "string" ? decAv.a11yLabel : "";
+            const authorFromA11y = rawA11y.replace(/^Go to channel\s+/i, "").trim();
+            const tapCmd = (
+              (decAv?.rendererContext as Record<string, unknown> | undefined)?.commandContext as
+                | Record<string, unknown>
+                | undefined
+            )?.onTap as Record<string, unknown> | undefined;
+            const innerCmd = tapCmd?.innertubeCommand as Record<string, unknown> | undefined;
+            const browseEp = innerCmd?.browseEndpoint as Record<string, unknown> | undefined;
+            const canonicalBase =
+              typeof browseEp?.canonicalBaseUrl === "string" ? browseEp.canonicalBaseUrl : "";
+
+            entries.push({
+              videoId: vid,
+              title,
+              authorName: authorFromA11y || channelName || "YouTube Educator",
+              authorUrl: canonicalBase.startsWith("/")
+                ? `https://www.youtube.com${canonicalBase}`
+                : channelUrl || `https://www.youtube.com/playlist?list=${listId}`,
+              thumbnailUrl: bestThumb?.startsWith("https://")
+                ? bestThumb
+                : `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
               durationSeconds: parsedSec,
               durationMinutes: parsedSec > 0 ? Math.max(1, Math.round(parsedSec / 60)) : 0,
             });
@@ -250,14 +323,69 @@ export function parsePlaylistHtmlInitialData(
     return {
       listId,
       playlistTitle,
-      channelName,
-      channelUrl,
+      channelName: channelName || entries[0]?.authorName,
+      channelUrl: channelUrl || entries[0]?.authorUrl,
       entries,
       durationSource: hasRealDurations ? "playlist-json" : "estimated",
       totalDurationSeconds: totalSec,
       totalMinutes: Math.max(1, Math.round(totalSec / 60)),
       isTruncated: entries.length >= 100,
     };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pure parser for YouTube playlist `ytInitialData` JSON (supports both legacy & 2026 lockupViewModel).
+ */
+export function parsePlaylistHtmlInitialData(
+  html: string,
+  listId: string
+): ExtractedPlaylist | null {
+  try {
+    const match =
+      html.match(/var ytInitialData = (\{[\s\S]+?\});\s*<\/script>/) ??
+      html.match(/window\["ytInitialData"\] = (\{[\s\S]+?\});/);
+    if (!match) return null;
+    const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
+    const fallbackTitle = ogTitle?.[1] ? decodeEntities(ogTitle[1].trim()) : undefined;
+    const data = JSON.parse(match[1]) as Record<string, unknown>;
+    return parsePlaylistJsonObject(data, listId, fallbackTitle);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPlaylistViaInnertubeBrowse(listId: string): Promise<ExtractedPlaylist | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      },
+      body: JSON.stringify({
+        browseId: `VL${listId}`,
+        context: {
+          client: {
+            clientName: "WEB",
+            clientVersion: "2.20250501.00.00",
+            hl: "en",
+            gl: "US",
+          },
+        },
+      }),
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as Record<string, unknown>;
+    return parsePlaylistJsonObject(data, listId);
   } catch {
     return null;
   }
@@ -546,8 +674,9 @@ async function fetchPlaylistViaRssFallback(listId: string): Promise<ExtractedPla
 /**
  * Tiered full playlist extraction (up to 100 episodes with real exact hours!).
  * Tier 1: YouTube Data API v3 (when YOUTUBE_API_KEY configured)
- * Tier 2: YouTube playlist HTML `ytInitialData` (zero key, up to 100 items + exact lengthSeconds)
- * Tier 3: RSS feed + bounded Innertube player probes
+ * Tier 2: Innertube `/youtubei/v1/browse` (`VL<listId>`) JSON — parses 2026 `lockupViewModel` & legacy renderers
+ * Tier 3: YouTube playlist HTML `ytInitialData`
+ * Tier 4: RSS feed + bounded Innertube player probes
  */
 export async function extractPlaylistFull(listId: string): Promise<ExtractedPlaylist | null> {
   const cached = playlistCache.get(listId);
@@ -559,6 +688,12 @@ export async function extractPlaylistFull(listId: string): Promise<ExtractedPlay
     return apiResult;
   }
 
+  const browseResult = await fetchPlaylistViaInnertubeBrowse(listId);
+  if (browseResult && browseResult.entries.length > 0) {
+    playlistCache.set(listId, browseResult);
+    return browseResult;
+  }
+
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
@@ -568,7 +703,7 @@ export async function extractPlaylistFull(listId: string): Promise<ExtractedPlay
         signal: controller.signal,
         headers: {
           "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
           "Accept-Language": "en-US,en;q=0.9",
           Cookie: "SOCS=CAI",
         },
@@ -596,88 +731,112 @@ export async function extractPlaylistFull(listId: string): Promise<ExtractedPlay
 }
 
 /**
- * Lightweight Innertube JSON `/youtubei/v1/player` lookup.
- * Returns exact duration, description, keywords, caption language code, and audio language code
- * even when HTML watch-page parsing is throttled on serverless hosting.
+ * Dual-client Innertube JSON `/youtubei/v1/player` lookup (`WEB/2.20250501` + `ANDROID/20.10.38`).
+ * Returns exact duration, category ("Education"/"Music"), description, keywords, and caption language tracks.
  */
 async function fetchInnertubePlayerDetails(
   videoId: string
 ): Promise<VideoDetailsMultiTier | null> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "com.google.android.youtube/19.29.37 (Linux; U; Android 11) gzip",
-      },
-      body: JSON.stringify({
-        videoId,
-        context: {
-          client: {
-            clientName: "ANDROID",
-            clientVersion: "19.29.37",
-            androidSdkVersion: 30,
-            hl: "en",
-            gl: "US",
-          },
-        },
-      }),
-      cache: "no-store",
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
+  const callClient = async (
+    ua: string,
+    client: Record<string, unknown>
+  ): Promise<VideoDetailsMultiTier | null> => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json", "User-Agent": ua },
+        body: JSON.stringify({ videoId, context: { client } }),
+        cache: "no-store",
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
 
-    const json = (await res.json()) as {
-      videoDetails?: {
-        title?: string;
-        author?: string;
-        channelId?: string;
-        lengthSeconds?: string;
-        shortDescription?: string;
-        keywords?: string[];
-        isLiveContent?: boolean;
-      };
-      microformat?: {
-        playerMicroformatRenderer?: {
-          category?: string;
+      const json = (await res.json()) as {
+        videoDetails?: {
+          title?: string;
+          author?: string;
+          channelId?: string;
+          lengthSeconds?: string;
+          shortDescription?: string;
+          keywords?: string[];
+          isLiveContent?: boolean;
+        };
+        microformat?: {
+          playerMicroformatRenderer?: {
+            category?: string;
+          };
+        };
+        captions?: {
+          playerCaptionsTracklistRenderer?: {
+            captionTracks?: { languageCode?: string; kind?: string }[];
+          };
         };
       };
-      captions?: {
-        playerCaptionsTracklistRenderer?: {
-          captionTracks?: { languageCode?: string; kind?: string }[];
-          audioTracks?: { defaultCaptionTrackIndex?: number }[];
-        };
+
+      const vd = json.videoDetails;
+      const len = Number.parseInt(vd?.lengthSeconds ?? "0", 10) || 0;
+      if (len <= 0 && !vd?.shortDescription) return null;
+
+      const tracks = json.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+      const manualTrack = tracks.find((t) => t.kind !== "asr" && t.languageCode);
+      const captionLang = manualTrack?.languageCode || tracks[0]?.languageCode;
+
+      return {
+        lengthSeconds: len,
+        title: vd?.title,
+        authorName: vd?.author,
+        authorUrl: vd?.channelId ? `https://www.youtube.com/channel/${vd.channelId}` : undefined,
+        description: vd?.shortDescription ?? "",
+        watchHtml: "",
+        tags: Array.isArray(vd?.keywords) ? vd.keywords.slice(0, 25) : undefined,
+        youtubeCategoryLabel: json.microformat?.playerMicroformatRenderer?.category,
+        captionLanguageCode: captionLang,
+        audioLanguageCode: manualTrack?.languageCode,
+        isLiveContent: Boolean(vd?.isLiveContent),
+        durationSource: len > 0 ? "player-json" : "estimated",
       };
-    };
+    } catch {
+      return null;
+    }
+  };
 
-    const vd = json.videoDetails;
-    const len = Number.parseInt(vd?.lengthSeconds ?? "0", 10) || 0;
-    if (len <= 0 && !vd?.shortDescription) return null;
+  const [web, android] = await Promise.all([
+    callClient(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      { clientName: "WEB", clientVersion: "2.20250501.00.00", hl: "en", gl: "US" }
+    ),
+    callClient("com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip", {
+      clientName: "ANDROID",
+      clientVersion: "20.10.38",
+      androidSdkVersion: 34,
+      hl: "en",
+      gl: "US",
+    }),
+  ]);
 
-    const tracks = json.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-    const manualTrack = tracks.find((t) => t.kind !== "asr" && t.languageCode);
-    const captionLang = manualTrack?.languageCode || tracks[0]?.languageCode;
-
-    return {
-      lengthSeconds: len,
-      title: vd?.title,
-      authorName: vd?.author,
-      authorUrl: vd?.channelId ? `https://www.youtube.com/channel/${vd.channelId}` : undefined,
-      description: vd?.shortDescription ?? "",
-      watchHtml: "",
-      tags: Array.isArray(vd?.keywords) ? vd.keywords.slice(0, 25) : undefined,
-      youtubeCategoryLabel: json.microformat?.playerMicroformatRenderer?.category,
-      captionLanguageCode: captionLang,
-      audioLanguageCode: manualTrack?.languageCode,
-      isLiveContent: Boolean(vd?.isLiveContent),
-      durationSource: len > 0 ? "player-json" : "estimated",
-    };
-  } catch {
-    return null;
-  }
+  if (!web && !android) return null;
+  const primary = web ?? android!;
+  return {
+    lengthSeconds: primary.lengthSeconds || android?.lengthSeconds || 0,
+    title: primary.title || android?.title,
+    authorName: primary.authorName || android?.authorName,
+    authorUrl: primary.authorUrl || android?.authorUrl,
+    description:
+      (primary.description.length >= (android?.description.length ?? 0)
+        ? primary.description
+        : android?.description) ?? "",
+    watchHtml: "",
+    tags: primary.tags ?? android?.tags,
+    youtubeCategoryLabel: primary.youtubeCategoryLabel || android?.youtubeCategoryLabel,
+    audioLanguageCode: android?.audioLanguageCode || primary.audioLanguageCode,
+    captionLanguageCode: android?.captionLanguageCode || primary.captionLanguageCode,
+    isLiveContent: Boolean(primary.isLiveContent || android?.isLiveContent),
+    durationSource:
+      (primary.lengthSeconds || android?.lengthSeconds || 0) > 0 ? "player-json" : "estimated",
+  };
 }
 
 export async function fetchVideoDetailsMultiTier(
