@@ -30,7 +30,7 @@ export function buildOrganizationJsonLd() {
       {
         "@type": "ContactPoint",
         contactType: "legal and creator rights",
-        email: "legal@veyskill.org",
+        email: "legal@veyskill.in",
         url: `${SITE_URL}/creators`,
       },
     ],

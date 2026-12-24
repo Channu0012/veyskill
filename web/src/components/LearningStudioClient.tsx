@@ -537,7 +537,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                                 : "bg-emerald-50/80 border-emerald-200 text-emerald-900 hover:border-emerald-400"
                               : darkMode
                               ? "bg-indigo-950/40 border-indigo-500/40 text-indigo-100 hover:border-indigo-400"
-                              : "bg-gradient-to-r from-indigo-50 to-teal-50/60 border-indigo-200 text-[#3730A3] hover:border-[#4F46E5]"
+                              : "bg-linear-to-r from-indigo-50 to-teal-50/60 border-indigo-200 text-[#3730A3] hover:border-[#4F46E5]"
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">

@@ -156,7 +156,7 @@ export function CertificateClaimStage({
               disabled={claiming || nameIsInvalid}
               data-testid="issue-certificate-btn"
               onClick={onClaimCertificate}
-              className="h-11 px-6 rounded-xl bg-gradient-to-b from-[#10B981] to-[#059669] disabled:opacity-50 text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(5,150,105,0.65)] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-[0.97]"
+              className="h-11 px-6 rounded-xl bg-linear-to-b from-[#10B981] to-[#059669] disabled:opacity-50 text-white text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(5,150,105,0.65)] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-[0.97]"
             >
               <GraduationCap className="w-4 h-4" />
               <span>{claiming ? "Issuing Certificate..." : "Issue Official Certificate"}</span>

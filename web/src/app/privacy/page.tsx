@@ -2,10 +2,11 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { CheckCircle2, Database, ShieldCheck, Trash2 } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
-import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
+import { CheckCircle2, Database, Trash2 } from "lucide-react";
+import {
+  LegalDocumentShell,
+  type LegalTocItem,
+} from "@/components/LegalDocumentShell";
 import {
   eraseAllLocalVeyskillData,
   getConsentSnapshot,
@@ -14,31 +15,40 @@ import {
   subscribeConsent,
 } from "@/lib/consent";
 
-const DATA_PRINCIPLES = [
+const TOC: LegalTocItem[] = [
+  { id: "overview", label: "1. Overview" },
+  { id: "data-we-handle", label: "2. What data we handle" },
+  { id: "how-we-use", label: "3. How data is used" },
+  { id: "third-parties", label: "4. External services" },
+  { id: "rights", label: "5. Your privacy rights" },
+  { id: "controls", label: "6. Live controls & erasure" },
+  { id: "contact", label: "7. Retention & contact" },
+];
+
+const DATA_MATRIX = [
   {
-    title: "Local-First Study Architecture",
-    detail:
-      "Course progress, quiz attempt scores, personal notes, and custom imported playlists are stored locally inside your own browser storage rather than sold or profiled across ad networks.",
+    context: "Guest browsing (signed out)",
+    data: "Lesson progress, quiz scores, notes, focus timer state, companion choice, cookie consent",
+    storage: "Your browser only (localStorage + first-party cookies)",
+    retention: "Until you clear browser data or click Erase",
   },
   {
-    title: "Minimal First-Party Cookies Only",
-    detail:
-      "Veyskill uses zero third-party behavioral ad cookies or cross-site pixels. First-party cookies record only your privacy preference stamp and optional studio display preferences.",
+    context: "Signed-in account",
+    data: "Name, email, profile photo (Google), hashed password (email accounts), synced progress, streaks & rank XP",
+    storage: "HttpOnly session cookie + Google Cloud Firestore & Firebase Realtime Database",
+    retention: "While account remains active or until deletion request",
   },
   {
-    title: "Official YouTube IFrame Player Boundaries",
-    detail:
-      "When you click Play on a lecture, the embedded frame communicates directly with YouTube (Google LLC) subject to Google's privacy and embed policies. Veyskill does not inject tracking scripts inside video streams.",
+    context: "Issued certificates",
+    data: "Confirmed learner name, course title, score average, issuance timestamp, SHA-256 hash",
+    storage: "Public verification record in Cloud Firestore (no password or private email exposed)",
+    retention: "Retained so employers can verify issued links",
   },
   {
-    title: "Contextual AI Tutor Handling",
-    detail:
-      "Questions submitted in Ask AI Tutor include only the active lesson outline and your immediate prompt so responses remain accurate. Prompts are never sold to third-party data brokers.",
-  },
-  {
-    title: "2027 Global Rights (GDPR, CCPA/CPRA & DPDP Compliant)",
-    detail:
-      "You have the immediate right to inspect, export (via certificate PDF/verification links), restrict optional cookies, or permanently erase all local study data on this device.",
+    context: "AI tutor prompts",
+    data: "Your typed question plus active lesson title and syllabus context",
+    storage: "Processed transiently to generate the study answer",
+    retention: "Not sold or used for behavioral ad profiling",
   },
 ];
 
@@ -55,78 +65,182 @@ export default function PrivacyPolicyPage() {
   } | null>(null);
 
   const handleEraseAll = () => {
-    const result = eraseAllLocalVeyskillData();
-    setEraseReport(result);
+    setEraseReport(eraseAllLocalVeyskillData());
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
-      <Navbar />
-
-      <main className="relative flex-1 overflow-hidden">
-        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-72" />
-        <div className="relative max-w-4xl mx-auto w-full px-4 sm:px-6 py-12 space-y-8">
-        <header className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-7 sm:p-9 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-xs font-bold text-[#0D9488]">
-              <VeyskillCredentialCrestIcon className="w-4 h-4" />
-              Privacy Governance · 2027
-            </span>
-            <span className="text-xs font-mono-code font-semibold text-slate-500">
-              Updated: January 2027
-            </span>
-          </div>
-
-          <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#0B1220] tracking-tight">
-            Privacy Policy
-          </h1>
-          <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
-            How Veyskill handles learner progress, first-party cookies, creator embeds, and your
-            immediate data-erasure rights under 2027 global privacy standards.
+    <LegalDocumentShell
+      title="Privacy Policy"
+      summary="A clear, accurate breakdown of what stays on your device, what syncs when you sign in, how external services like YouTube and Google Sign-In behave, and how to control or erase your data."
+      meta={[
+        { label: "Effective date", value: "January 1, 2027" },
+        { label: "Version", value: "2.0" },
+        { label: "Frameworks", value: "DPDP 2023 · GDPR · CCPA" },
+        { label: "Contact", value: "privacy@veyskill.in" },
+      ]}
+      toc={TOC}
+    >
+      <section id="overview" className="scroll-mt-24 space-y-3 border-b border-slate-100 pb-8">
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">1. Overview</h2>
+        <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
+          <p>
+            Veyskill is designed around data minimization. We do not sell personal information, we
+            do not run third-party advertising trackers, and you can explore courses without
+            creating an account.
           </p>
-        </header>
+          <p>
+            When you do choose to sign in, create courses, join a team cohort, or issue a public
+            verification certificate, this policy explains exactly what is stored in your browser
+            versus on our cloud infrastructure.
+          </p>
+        </div>
+      </section>
 
-        {/* Live Data Control & Right-to-Erasure Panel */}
-        <section
-          aria-label="Live privacy controls and data erasure"
-          className="rounded-3xl bg-white border border-indigo-200/80 shadow-xs p-6 sm:p-7 space-y-4"
-        >
+      <section
+        id="data-we-handle"
+        className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8"
+      >
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          2. What data we handle (local vs. cloud)
+        </h2>
+        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[620px]">
+            <thead>
+              <tr className="bg-[#F8FAFD] border-b border-slate-200 text-slate-600">
+                <th className="py-3 px-4 font-semibold">Context</th>
+                <th className="py-3 px-4 font-semibold">Data processed</th>
+                <th className="py-3 px-4 font-semibold">Where it lives</th>
+                <th className="py-3 px-4 font-semibold">Retention</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {DATA_MATRIX.map((row) => (
+                <tr key={row.context} className="align-top">
+                  <td className="py-3.5 px-4 font-semibold text-[#0B1220] whitespace-nowrap">
+                    {row.context}
+                  </td>
+                  <td className="py-3.5 px-4 text-[#526071] leading-relaxed">{row.data}</td>
+                  <td className="py-3.5 px-4 text-[#526071] leading-relaxed">{row.storage}</td>
+                  <td className="py-3.5 px-4 text-[#526071] leading-relaxed">{row.retention}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="how-we-use" className="scroll-mt-24 space-y-3 border-b border-slate-100 pb-8">
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          3. How we use information
+        </h2>
+        <div className="vey-legal-prose space-y-2.5 text-sm sm:text-[15px]">
+          <ul className="list-disc pl-5 space-y-1.5">
+            <li>Authenticate your session securely using an HttpOnly signed cookie (<code>veyskill_session</code>).</li>
+            <li>Sync course progress, notes, streaks, and optional leaderboard rankings across devices.</li>
+            <li>Screen submitted URLs with EduGate so courses remain educational and safe for certificates.</li>
+            <li>Issue publicly verifiable certificates only after all module checks pass at 70% or higher.</li>
+            <li>Process team workspace invites, creator attribution requests, and compliance notices.</li>
+          </ul>
+          <p>
+            Passwords for email accounts are stored exclusively as salted <strong>scrypt</strong>{" "}
+            hashes and are never stored or logged in plain text.
+          </p>
+        </div>
+      </section>
+
+      <section
+        id="third-parties"
+        className="scroll-mt-24 space-y-3 border-b border-slate-100 pb-8"
+      >
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          4. External services we rely on
+        </h2>
+        <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
+          <p>
+            <strong>YouTube (Google LLC):</strong> Video lessons load inside privacy-enhanced
+            official embeds (<code>youtube-nocookie.com</code>). When you play a video, YouTube
+            may process standard technical connection data under Google&apos;s Privacy Policy and
+            YouTube Terms of Service.
+          </p>
+          <p>
+            <strong>Google Cloud OAuth &amp; Firebase:</strong> Sign-in verification, cloud progress
+            sync, team records, certificates, and real-time streak/ranking counters run on Google
+            Cloud / Firebase services configured with strict access rules.
+          </p>
+          <p>
+            <strong>Hosting:</strong> Web delivery and serverless API endpoints run on Vercel.
+            Standard server request logs are used solely for reliability, abuse prevention, and
+            security monitoring.
+          </p>
+        </div>
+      </section>
+
+      <section id="rights" className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8">
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          5. Your privacy rights
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
+          <div className="rounded-2xl border border-slate-200 bg-[#FAFBFD] p-5 space-y-2">
+            <p className="font-display font-bold text-[#0B1220]">India (DPDP Act 2023)</p>
+            <p className="text-[#526071] leading-relaxed">
+              Right to access, correct, and erase personal data, withdraw optional consent, and
+              raise grievances via <strong>privacy@veyskill.in</strong>.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-[#FAFBFD] p-5 space-y-2">
+            <p className="font-display font-bold text-[#0B1220]">EU / UK (GDPR)</p>
+            <p className="text-[#526071] leading-relaxed">
+              Rights of access, rectification, erasure, restriction, data portability, and objection
+              to processing, plus adjusting cookie preferences anytime.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-[#FAFBFD] p-5 space-y-2">
+            <p className="font-display font-bold text-[#0B1220]">California (CCPA / CPRA)</p>
+            <p className="text-[#526071] leading-relaxed">
+              Right to know, delete, and correct personal information. Veyskill does not sell or
+              share personal data for cross-context behavioral advertising.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="controls" className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8">
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          6. Live browser privacy controls &amp; local erasure
+        </h2>
+        <div className="rounded-3xl bg-[#FAFBFD] border border-slate-200 p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-bold uppercase tracking-wider text-[#4F46E5] inline-flex items-center gap-1.5">
                 <Database className="w-3.5 h-3.5" aria-hidden="true" />
-                Live Browser Privacy Controls
+                This browser
               </p>
-              <h2 className="font-display font-bold text-lg text-[#0B1220]">
-                Exercise Right to Restrict or Erase Local Data
-              </h2>
-              <p className="text-xs sm:text-sm text-[#526071]">
-                Current Cookie Consent:{" "}
-                <strong className="text-[#0B1220]">
+              <p className="text-sm text-[#0B1220]">
+                Consent status:{" "}
+                <strong>
                   {consent.decided
-                    ? `Active (Progress: ${consent.learningProgress ? "On" : "Off"}, Personalization: ${
+                    ? `Saved (Progress: ${consent.learningProgress ? "On" : "Off"}, Personalization: ${
                         consent.personalization ? "On" : "Off"
                       })`
-                    : "Pending Decision"}
+                    : "Not chosen yet"}
                 </strong>
               </p>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={openCookieSettingsModal}
-                className="btn-press h-10 px-4 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0B1220] cursor-pointer"
+                className="btn-press h-9 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0B1220] cursor-pointer"
               >
-                Cookie Settings
+                Cookie settings
               </button>
               <button
                 type="button"
                 onClick={handleEraseAll}
-                className="btn-press h-10 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="btn-press h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Erase My Local Data</span>
+                <span>Erase local data</span>
               </button>
             </div>
           </div>
@@ -134,49 +248,36 @@ export default function PrivacyPolicyPage() {
           {eraseReport && (
             <div
               role="status"
-              className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-2.5 text-xs sm:text-sm text-emerald-900"
+              className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-2 text-xs sm:text-sm text-emerald-900"
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
               <span>
-                Completed local erasure: removed{" "}
-                <strong>{eraseReport.clearedStorageKeys}</strong> browser storage records and expired{" "}
-                <strong>{eraseReport.clearedCookies}</strong> Veyskill cookies.
+                Cleared <strong>{eraseReport.clearedStorageKeys}</strong> local storage records and{" "}
+                <strong>{eraseReport.clearedCookies}</strong> Veyskill cookies on this browser.
               </span>
             </div>
           )}
-        </section>
-
-        {/* Detailed Policy Sections */}
-        <section className="rounded-3xl bg-white border border-slate-200/90 divide-y divide-slate-100">
-          {DATA_PRINCIPLES.map((item) => (
-            <article key={item.title} className="p-6 sm:p-8 space-y-2.5">
-              <h2 className="font-display font-bold text-lg text-[#0B1220] flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#0D9488] shrink-0" aria-hidden="true" />
-                <span>{item.title}</span>
-              </h2>
-              <p className="text-sm text-[#526071] leading-relaxed">{item.detail}</p>
-            </article>
-          ))}
-
-          <article className="p-6 sm:p-8 space-y-2.5">
-            <h2 className="font-display font-bold text-lg text-[#0B1220]">
-              Data Protection &amp; Regulatory Contact (2027)
-            </h2>
-            <p className="text-sm text-[#526071] leading-relaxed">
-              For enterprise DPA documentation, regulatory audit inquiries, or formal data
-              requests, contact Veyskill&apos;s Data Protection Office at{" "}
-              <strong className="text-[#0B1220]">privacy@veyskill.org</strong> or review our{" "}
-              <Link href="/cookies" className="text-[#4F46E5] font-semibold hover:underline">
-                live Cookie Governance table
-              </Link>
-              .
-            </p>
-          </article>
-        </section>
         </div>
-      </main>
+      </section>
 
-      <Footer />
-    </div>
+      <section id="contact" className="scroll-mt-24 space-y-3">
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          7. Account deletion requests and contact
+        </h2>
+        <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
+          <p>
+            You can hide your name from public rankings anytime inside{" "}
+            <Link href="/account">Account Settings</Link> using anonymous ranking mode. To request
+            export or full deletion of a cloud-synced account record, email{" "}
+            <strong>privacy@veyskill.in</strong> from your registered address. We respond to
+            verified privacy requests within 30 days.
+          </p>
+          <p>
+            See our <Link href="/cookies">Cookie Policy</Link> for the exact list of HTTP cookies
+            and browser storage keys used by Veyskill.
+          </p>
+        </div>
+      </section>
+    </LegalDocumentShell>
   );
 }

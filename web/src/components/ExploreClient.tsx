@@ -130,7 +130,7 @@ function ExploreInner({
             <form
               onSubmit={handleSubmit}
               role="search"
-              className={`flex items-center h-13 rounded-full border pl-4 pr-2 transition-[background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+              className={`flex items-center h-13 rounded-full border pl-4 pr-2 transition-[background-color,border-color,box-shadow] duration-150 ease-(--ease-out) ${
                 focused
                   ? "bg-white border-[#4F46E5]/55 shadow-[0_0_0_4px_rgba(79,70,229,0.09),0_12px_28px_-14px_rgba(11,18,32,0.16)]"
                   : "bg-white hover:border-slate-300 border-slate-200/90 shadow-[0_2px_10px_-4px_rgba(11,18,32,0.06)]"
@@ -177,7 +177,7 @@ function ExploreInner({
                 type="submit"
                 className={`h-9 px-4 rounded-full text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.96] ${
                   isYtUrl
-                    ? "bg-gradient-to-b from-[#6366F1] to-[#4338CA]"
+                    ? "bg-linear-to-b from-[#6366F1] to-[#4338CA]"
                     : "bg-[#0B1220] hover:bg-[#4F46E5]"
                 }`}
               >

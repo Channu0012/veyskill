@@ -298,7 +298,7 @@ export default function BusinessMonetizationPage() {
 
               <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-[1.06] tracking-tight text-[#0B1220]">
                 Open For Learners.{" "}
-                <span className="block bg-gradient-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent mt-1">
+                <span className="block bg-linear-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent mt-1">
                   Accountable Mastery For Teams.
                 </span>
               </h1>

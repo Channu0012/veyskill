@@ -290,7 +290,7 @@ export function HeroBannerCarousel() {
                         <span
                           key={`${s.id}-${effectivePaused ? "paused" : "auto"}`}
                           aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-r from-[#067647] via-[#0D9488] to-[#4F46E5] rounded-full origin-left"
+                          className="absolute inset-0 bg-linear-to-r from-[#067647] via-[#0D9488] to-[#4F46E5] rounded-full origin-left"
                           style={{
                             animation: effectivePaused
                               ? "none"

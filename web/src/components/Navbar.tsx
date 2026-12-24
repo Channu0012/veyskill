@@ -385,7 +385,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
   return (
     <header
       onMouseLeave={scheduleCloseExploreMenu}
-      className={`no-print sticky top-0 z-40 w-full backdrop-blur-xl border-b transition-[background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+      className={`no-print sticky top-0 z-40 w-full backdrop-blur-xl border-b transition-[background-color,border-color,box-shadow] duration-200 ease-(--ease-out) ${
         scrolled
           ? "bg-white/90 border-slate-200/85 shadow-[0_1px_16px_-6px_rgba(11,18,32,0.08)]"
           : "bg-white/82 border-slate-200/55"
@@ -404,7 +404,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
               <VeyskillLogo size="md" />
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-6 pl-2">
+            <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-5 pl-2">
               <div onMouseEnter={openExploreMenu}>
                 <button
                   type="button"
@@ -417,7 +417,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                     }
                     setExploreOpen((prev) => !prev);
                   }}
-                  className={`inline-flex items-center gap-1 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 py-1.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     exploreOpen || pathname === "/explore"
                       ? "text-[#4F46E5]"
                       : "text-slate-600 hover:text-[#0B1220]"
@@ -439,7 +439,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   setExploreOpen(false);
                   triggerCompanionEvent("create", "Build a structured course!");
                 }}
-                className={`relative py-1.5 text-sm font-medium transition-colors ${
+                className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   pathname === "/create"
                     ? "text-[#4F46E5] font-semibold"
                     : "text-slate-600 hover:text-[#0B1220]"
@@ -453,16 +453,38 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   />
                 )}
               </Link>
+
+              <Link
+                href="/dashboard"
+                data-testid="nav-dashboard-link"
+                onClick={() => {
+                  setExploreOpen(false);
+                  dispatchNavigationStart();
+                }}
+                className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                  pathname === "/dashboard"
+                    ? "text-[#4F46E5] font-semibold"
+                    : "text-slate-600 hover:text-[#0B1220]"
+                }`}
+              >
+                <span>Dashboard</span>
+                {pathname === "/dashboard" && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-[#4F46E5]"
+                  />
+                )}
+              </Link>
             </nav>
           </div>
 
           {/* Right/Center: Precision Smart Spotlight Search + Account + Mobile Toggle */}
           <div className="flex-1 flex items-center justify-end gap-3 min-w-0">
-            <div ref={searchBoxRef} className="hidden md:block w-full max-w-[520px] relative">
+            <div ref={searchBoxRef} className="hidden md:block w-full max-w-[460px] relative">
               <form
                 onSubmit={handleSearchSubmit}
                 role="search"
-                className={`group flex items-center h-10 rounded-full border transition-[background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                className={`group flex items-center h-10 rounded-full border transition-[background-color,border-color,box-shadow] duration-150 ease-(--ease-out) ${
                   searchFocused
                     ? "bg-white border-[#4F46E5]/55 shadow-[0_0_0_4px_rgba(79,70,229,0.09),0_8px_22px_-12px_rgba(11,18,32,0.18)]"
                     : "bg-[#F5F7FB] hover:bg-[#EFF2F8] border-slate-200/90 hover:border-slate-300/90"
@@ -540,9 +562,9 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                     type="submit"
                     disabled={searchingNav}
                     aria-label={isYtUrl ? "Import YouTube URL" : "Search entire site"}
-                    className={`h-7 px-2.5 rounded-full inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] cursor-pointer ${
+                    className={`h-7 px-2.5 rounded-full inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-white transition-[background-color,transform] duration-150 ease-(--ease-out) active:scale-[0.95] cursor-pointer ${
                       isYtUrl || searchFocused || trimmedQuery
-                        ? "bg-gradient-to-b from-[#6366F1] to-[#4338CA] hover:from-[#5B52F0] hover:to-[#3730A3] shadow-[0_4px_12px_-4px_rgba(67,56,202,0.55)]"
+                        ? "bg-linear-to-b from-[#6366F1] to-[#4338CA] hover:from-[#5B52F0] hover:to-[#3730A3] shadow-[0_4px_12px_-4px_rgba(67,56,202,0.55)]"
                         : "bg-[#0B1220] hover:bg-[#4F46E5]"
                     }`}
                   >
@@ -1218,6 +1240,19 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 className="px-3.5 py-2.5 rounded-lg text-[#4F46E5] hover:bg-indigo-50"
               >
                 Create Course (Playlist / Video)
+              </Link>
+              <Link
+                href="/dashboard"
+                data-testid="mobile-dashboard-link"
+                onClick={() => setMobileOpen(false)}
+                className={`px-3.5 py-2.5 rounded-lg flex items-center justify-between ${
+                  pathname === "/dashboard"
+                    ? "bg-orange-50 text-orange-700"
+                    : "text-[#0B1220] hover:bg-slate-100"
+                }`}
+              >
+                <span>Dashboard &amp; Streak Tracker</span>
+                <Flame className="w-4 h-4 text-orange-500" aria-hidden="true" />
               </Link>
               {user ? (
                 <Link

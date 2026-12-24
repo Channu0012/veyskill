@@ -92,7 +92,7 @@ export function CreatorsPortalClient({
 
             <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-[1.08] tracking-tight text-[#0B1220]">
               You Do the Teaching.{" "}
-              <span className="block bg-gradient-to-r from-[#4F46E5] via-[#0D9488] to-orange-500 bg-clip-text text-transparent mt-1">
+              <span className="block bg-linear-to-r from-[#4F46E5] via-[#0D9488] to-orange-500 bg-clip-text text-transparent mt-1">
                 We Build Your Classroom.
               </span>
             </h1>

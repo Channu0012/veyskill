@@ -479,7 +479,7 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
 
             <h2 className="font-display font-extrabold text-3xl sm:text-4xl leading-[1.1] tracking-tight text-[#0B1220]">
               Your learning progress,{" "}
-              <span className="bg-gradient-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent">
+              <span className="bg-linear-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent">
                 synced and verified.
               </span>
             </h2>

@@ -23,6 +23,11 @@ export function Footer() {
               </Link>
             </li>
             <li>
+              <Link href="/dashboard" className="hover:text-[#4F46E5] transition-colors">
+                Activity Dashboard
+              </Link>
+            </li>
+            <li>
               <Link href="/categories/ai-ml" className="hover:text-[#4F46E5] transition-colors">
                 AI &amp; Deep Learning
               </Link>
@@ -139,7 +144,7 @@ export function Footer() {
 
       <div className="border-t border-slate-200 py-5 px-4 sm:px-6 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p>© 2027 Veyskill Inc. All rights reserved. Official YouTube embeds keep creators credited.</p>
+          <p>© 2027 Veyskill. All rights reserved. Official YouTube embeds keep creators credited.</p>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/terms" className="hover:text-[#4F46E5] transition-colors">
               Terms

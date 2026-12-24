@@ -3,9 +3,10 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { CheckCircle2, RotateCcw } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
-import { VeyskillCredentialCrestIcon, VeyskillFlowLensIcon } from "@/components/VeyskillIcons";
+import {
+  LegalDocumentShell,
+  type LegalTocItem,
+} from "@/components/LegalDocumentShell";
 import {
   acceptAllCookies,
   getConsentSnapshot,
@@ -18,41 +19,87 @@ import {
   subscribeConsent,
 } from "@/lib/consent";
 
-const COOKIE_INVENTORY = [
+const TOC: LegalTocItem[] = [
+  { id: "summary", label: "1. How we use cookies" },
+  { id: "manage", label: "2. Manage preferences" },
+  { id: "http-cookies", label: "3. HTTP cookies table" },
+  { id: "local-storage", label: "4. Local storage keys" },
+  { id: "browser-controls", label: "5. Browser controls" },
+];
+
+const HTTP_COOKIES = [
+  {
+    name: "veyskill_session",
+    category: "Strictly essential",
+    attributes: "HttpOnly · SameSite=Lax · Secure (HTTPS)",
+    duration: "14 days",
+    purpose: "Maintains your signed-in Google or email session securely on the server.",
+  },
+  {
+    name: "veyskill_oauth_state",
+    category: "Strictly essential",
+    attributes: "HttpOnly · SameSite=Lax · Secure (HTTPS)",
+    duration: "10 minutes (transient)",
+    purpose: "Protects Google Sign-In callbacks against cross-site request forgery (CSRF).",
+  },
+  {
+    name: "veyskill_owner_key",
+    category: "Strictly essential",
+    attributes: "HttpOnly · SameSite=Lax · Secure (HTTPS)",
+    duration: "1 year",
+    purpose: "Lets course creators delete or manage custom courses they created without exposing private identifiers.",
+  },
   {
     name: "veyskill_consent",
-    type: "First-Party Cookie (HTTP Path /)",
-    category: "Strictly Essential",
-    retention: "365 days",
-    purpose: "Stores your exact 2027 cookie preference selection (Essential, Progress, Personalization) with SameSite=Lax.",
+    category: "Strictly essential",
+    attributes: "First-party · SameSite=Lax · Secure (HTTPS)",
+    duration: "365 days",
+    purpose: "Remembers your exact cookie preference decision so you are not asked on every page load.",
   },
   {
     name: "veyskill_prefs",
-    type: "First-Party Cookie (HTTP Path /)",
-    category: "Personalization (Optional)",
-    retention: "365 days (deleted if Essential Only)",
-    purpose: "Remembers studio UI layout and continuous auto-advance preference across visits.",
+    category: "Personalization (optional)",
+    attributes: "First-party · SameSite=Lax · Secure (HTTPS)",
+    duration: "365 days (removed when declined)",
+    purpose: "Stores studio layout and auto-advance preferences only when personalization is enabled.",
   },
+];
+
+const LOCAL_STORAGE_KEYS = [
   {
     name: "veyskill_progress_v1",
-    type: "Browser LocalStorage",
-    category: "Learning Progress (User Initiated)",
-    retention: "Until cleared by learner",
-    purpose: "Persists module completion states, timestamps, quiz scores, and private study notes.",
+    category: "Learning progress",
+    purpose: "Completed lessons, module quiz scores, and private lesson notes.",
   },
   {
     name: "veyskill_certificates_v1",
-    type: "Browser LocalStorage",
-    category: "Learning Progress (User Initiated)",
-    retention: "Until cleared by learner",
-    purpose: "Maintains minted SHA-256 credentials earned inside the browser assessment vault.",
+    category: "Learning progress",
+    purpose: "Local cache of earned certificate records and verification links.",
   },
   {
     name: "veyskill_custom_courses_v1",
-    type: "Browser LocalStorage",
-    category: "Learning Progress (User Initiated)",
-    retention: "Until cleared by learner",
-    purpose: "Stores structured playlists and segmented long-form courses you created via Create Course.",
+    category: "Learning progress",
+    purpose: "Structured playlists, long-video splits, and batches created in Course Studio.",
+  },
+  {
+    name: "veyskill_focus_timer_v1",
+    category: "Study utility",
+    purpose: "Active Focus/Break timer minutes, chime toggle, and daily session count.",
+  },
+  {
+    name: "veyskill_timer_theme_v1",
+    category: "Personalization",
+    purpose: "Your selected Focus Timer background scene (e.g., Porcelain Studio or Kyoto Rain).",
+  },
+  {
+    name: "veyskill_user_gender_v1 & veyskill_companion_auto_v1",
+    category: "Personalization",
+    purpose: "Your chosen study buddy (Boy, Girl, or Off) and automatic greeting preference.",
+  },
+  {
+    name: "veyskill_activity_v1",
+    category: "Learning progress",
+    purpose: "Daily study counts and focus minutes that power the orange 365-day heatmap.",
   },
 ];
 
@@ -80,158 +127,148 @@ export default function CookiesGovernancePage() {
     saveCookiePreferences({ learningProgress, personalization });
     setDraftLearningProgress(null);
     setDraftPersonalization(null);
-    setSavedNotice("Preferences updated and written cleanly to browser cookies.");
+    setSavedNotice("Your cookie preferences have been updated on this browser.");
   };
 
   const handleAcceptAll = () => {
     acceptAllCookies();
     setDraftLearningProgress(null);
     setDraftPersonalization(null);
-    setSavedNotice("All first-party preference categories enabled.");
+    setSavedNotice("All first-party cookie categories enabled.");
   };
 
   const handleEssentialOnly = () => {
     rejectOptionalCookies();
     setDraftLearningProgress(null);
     setDraftPersonalization(null);
-    setSavedNotice("Optional cookies disabled and expired cleanly (Essential Only active).");
+    setSavedNotice("Optional cookies disabled. Essential cookies remain active.");
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
-      <Navbar />
-
-      <main className="relative flex-1 overflow-hidden">
-        <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-x-0 top-0 h-72" />
-        <div className="relative max-w-4xl mx-auto w-full px-4 sm:px-6 py-12 space-y-8">
-        <header className="prism-ring-border rounded-[2rem] apple-glass border border-slate-200/90 p-7 sm:p-9 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-xs font-bold text-[#4F46E5]">
-              <VeyskillFlowLensIcon className="w-4 h-4" />
-              Cookie &amp; Storage Policy · 2027
-            </span>
-            <span className="text-xs font-mono-code font-semibold text-slate-500">
-              Effective: January 2027
-            </span>
-          </div>
-
-          <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#0B1220] tracking-tight">
-            Cookie Governance &amp; Live Controls
-          </h1>
-          <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
-            Inspect every browser cookie and storage record used by Veyskill in 2027 and modify your
-            active preferences in real time below.
+    <LegalDocumentShell
+      title="Cookie Policy"
+      summary="A complete inventory of every HTTP cookie and local browser storage key used on Veyskill, with live controls you can change at any time."
+      meta={[
+        { label: "Effective date", value: "January 1, 2027" },
+        { label: "Version", value: "2.0" },
+        { label: "Ad trackers", value: "None (0)" },
+        { label: "Contact", value: "privacy@veyskill.in" },
+      ]}
+      toc={TOC}
+    >
+      <section id="summary" className="scroll-mt-24 space-y-3 border-b border-slate-100 pb-8">
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          1. How Veyskill uses cookies
+        </h2>
+        <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
+          <p>
+            Cookies are small text files saved by your browser to keep websites functioning reliably.
+            Veyskill uses only <strong>first-party cookies</strong> required for sign-in security,
+            consent tracking, and optional workspace preferences.
           </p>
-        </header>
+          <p>
+            We do not place third-party advertising pixels, retargeting tags, or cross-site
+            analytics cookies. Note that embedded YouTube lessons load via{" "}
+            <code>youtube-nocookie.com</code> and are governed by Google&apos;s cookie terms once you
+            start playback.
+          </p>
+        </div>
+      </section>
 
-        {/* Live Preference Control Card */}
-        <section
-          aria-label="Live cookie consent controls"
-          className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 space-y-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="font-display font-bold text-lg text-[#0B1220]">
-                Active Browser Consent State
-              </h2>
-              <p className="text-xs text-[#526071] mt-0.5">
-                Status:{" "}
-                <strong className="text-[#0B1220]">
-                  {consent.decided
-                    ? "Consent Recorded (2027 Policy Active)"
-                    : "Awaiting Initial Choice"}
-                </strong>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={openCookieSettingsModal}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] hover:underline cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Open Modal Preferences</span>
-            </button>
-          </div>
+      <section id="manage" className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display font-bold text-xl text-[#0B1220]">
+            2. Manage preferences on this browser
+          </h2>
+          <button
+            type="button"
+            onClick={openCookieSettingsModal}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Open quick dialog</span>
+          </button>
+        </div>
 
-          <div className="space-y-3">
-            <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200 p-4 flex items-center justify-between gap-4">
+        <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+          <p className="text-xs sm:text-sm text-[#526071]">
+            Status:{" "}
+            <strong className="text-[#0B1220]">
+              {consent.decided ? "Preference saved" : "Waiting for your first choice"}
+            </strong>
+          </p>
+
+          <div className="space-y-2.5">
+            <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/80 p-4 flex items-center justify-between gap-4">
               <div>
                 <p className="font-display font-bold text-sm text-[#0B1220]">
-                  Strictly Essential Cookies
+                  Strictly essential cookies
                 </p>
                 <p className="text-xs text-[#526071]">
-                  Required for storing your consent choice (
-                  <code className="font-mono-code text-[#0B1220] bg-slate-100 px-1.5 py-0.5 rounded">
-                    veyskill_consent
-                  </code>
-                  ) and site navigation.
+                  Sign-in session security, CSRF protection, and saving this preference choice.
                 </p>
               </div>
               <span className="px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-[#0D9488] text-xs font-bold shrink-0">
-                Always Active
+                Always on
               </span>
             </div>
 
-            <label className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center justify-between gap-4 cursor-pointer hover:border-[#4F46E5]/50">
+            <label className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center justify-between gap-4 cursor-pointer hover:border-[#4F46E5]/50 transition-colors">
               <div>
                 <p className="font-display font-bold text-sm text-[#0B1220]">
-                  Learning Progress &amp; Credential Storage
+                  Learning progress &amp; study storage
                 </p>
                 <p className="text-xs text-[#526071]">
-                  Keeps completed lectures, graded quizzes, notes, and minted certificates synced.
+                  Stores lesson completion, quiz attempts, study notes, and heatmap activity.
                 </p>
               </div>
               <input
                 type="checkbox"
                 checked={learningProgress}
                 onChange={(e) => setDraftLearningProgress(e.target.checked)}
-                className="h-4 w-4 accent-[#4F46E5]"
+                className="h-4 w-4 accent-[#4F46E5] cursor-pointer shrink-0"
               />
             </label>
 
-            <label className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center justify-between gap-4 cursor-pointer hover:border-[#4F46E5]/50">
+            <label className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center justify-between gap-4 cursor-pointer hover:border-[#4F46E5]/50 transition-colors">
               <div>
                 <p className="font-display font-bold text-sm text-[#0B1220]">
-                  Workspace Personalization Cookie
+                  Workspace personalization
                 </p>
                 <p className="text-xs text-[#526071]">
-                  Maintains{" "}
-                  <code className="font-mono-code text-[#0B1220] bg-slate-100 px-1.5 py-0.5 rounded">
-                    veyskill_prefs
-                  </code>{" "}
-                  for seamless studio layout and auto-advance preferences.
+                  Writes <code>veyskill_prefs</code> to remember layout and auto-advance choices.
                 </p>
               </div>
               <input
                 type="checkbox"
                 checked={personalization}
                 onChange={(e) => setDraftPersonalization(e.target.checked)}
-                className="h-4 w-4 accent-[#4F46E5]"
+                className="h-4 w-4 accent-[#4F46E5] cursor-pointer shrink-0"
               />
             </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleEssentialOnly}
+              className="btn-press h-9 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-[#0B1220] text-xs font-semibold cursor-pointer"
+            >
+              Essential only
+            </button>
             <button
               type="button"
               onClick={handleSave}
-              className="btn-press h-10 px-5 rounded-full bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+              className="btn-press h-9 px-4 rounded-full bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold cursor-pointer"
             >
-              Save Cookie Preferences
+              Save choices
             </button>
             <button
               type="button"
               onClick={handleAcceptAll}
-              className="btn-press h-10 px-5 rounded-full bg-[#0B1220] hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+              className="btn-press h-9 px-4 rounded-full bg-[#0B1220] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
             >
-              Accept All
-            </button>
-            <button
-              type="button"
-              onClick={handleEssentialOnly}
-              className="btn-press h-10 px-5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold cursor-pointer"
-            >
-              Essential Only
+              Accept all
             </button>
           </div>
 
@@ -245,62 +282,102 @@ export default function CookiesGovernancePage() {
             </p>
           )}
 
-          <div className="rounded-2xl bg-[#F9FAFB] border border-slate-200 p-4 space-y-1">
+          <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200 p-4 space-y-1">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Live Document Cookie Snapshot
+              Readable client cookies right now
             </p>
             <p className="text-xs font-mono-code text-[#0B1220] break-all">{liveCookieString}</p>
+            <p className="text-[11px] text-slate-500 pt-1">
+              Note: <code>HttpOnly</code> security cookies (such as <code>veyskill_session</code>)
+              are intentionally hidden from browser scripts for your protection.
+            </p>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Full Audit Table */}
-        <section className="rounded-3xl bg-white border border-slate-200/90 overflow-hidden">
-          <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-            <h2 className="font-display font-bold text-lg text-[#0B1220]">
-              2027 Complete Cookie &amp; Storage Audit Table
-            </h2>
-            <VeyskillCredentialCrestIcon className="w-5 h-5" />
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-[#F9FAFB] border-b border-slate-200 text-slate-600">
-                  <th className="py-3 px-5 font-semibold">Key / Name</th>
-                  <th className="py-3 px-5 font-semibold">Category</th>
-                  <th className="py-3 px-5 font-semibold">Retention</th>
-                  <th className="py-3 px-5 font-semibold">Purpose</th>
+      <section
+        id="http-cookies"
+        className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8"
+      >
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">3. HTTP cookies inventory</h2>
+        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[660px]">
+            <thead>
+              <tr className="bg-[#F8FAFD] border-b border-slate-200 text-slate-600">
+                <th className="py-3 px-4 font-semibold">Cookie name</th>
+                <th className="py-3 px-4 font-semibold">Category</th>
+                <th className="py-3 px-4 font-semibold">Duration</th>
+                <th className="py-3 px-4 font-semibold">Purpose</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {HTTP_COOKIES.map((row) => (
+                <tr key={row.name} className="align-top">
+                  <td className="py-3.5 px-4 font-mono-code font-bold text-[#0B1220] whitespace-nowrap">
+                    {row.name}
+                    <span className="block font-sans font-normal text-[11px] text-slate-500 mt-0.5">
+                      {row.attributes}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-[#4F46E5] font-medium whitespace-nowrap">
+                    {row.category}
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">{row.duration}</td>
+                  <td className="py-3.5 px-4 text-[#526071] leading-relaxed">{row.purpose}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {COOKIE_INVENTORY.map((row) => (
-                  <tr key={row.name} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 px-5 font-mono-code font-bold text-[#0B1220]">
-                      {row.name}
-                      <span className="block text-[11px] font-sans font-normal text-slate-500">
-                        {row.type}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-5 font-semibold text-[#4F46E5]">{row.category}</td>
-                    <td className="py-3.5 px-5 text-slate-600 whitespace-nowrap">{row.retention}</td>
-                    <td className="py-3.5 px-5 text-[#526071] leading-relaxed">{row.purpose}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <div className="text-xs text-slate-500 text-center">
-          Need full data erasure on this browser? Visit our{" "}
-          <Link href="/privacy" className="text-[#4F46E5] font-semibold hover:underline">
-            Privacy Policy Controls
-          </Link>
-          .
+              ))}
+            </tbody>
+          </table>
         </div>
-        </div>
-      </main>
+      </section>
 
-      <Footer />
-    </div>
+      <section
+        id="local-storage"
+        className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8"
+      >
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          4. Browser local storage keys
+        </h2>
+        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[540px]">
+            <thead>
+              <tr className="bg-[#F8FAFD] border-b border-slate-200 text-slate-600">
+                <th className="py-3 px-4 font-semibold">Storage key</th>
+                <th className="py-3 px-4 font-semibold">Category</th>
+                <th className="py-3 px-4 font-semibold">Purpose</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {LOCAL_STORAGE_KEYS.map((row) => (
+                <tr key={row.name} className="align-top">
+                  <td className="py-3.5 px-4 font-mono-code font-semibold text-[#0B1220]">
+                    {row.name}
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">{row.category}</td>
+                  <td className="py-3.5 px-4 text-[#526071] leading-relaxed">{row.purpose}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="browser-controls" className="scroll-mt-24 space-y-3">
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          5. Clearing cookies in your browser
+        </h2>
+        <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
+          <p>
+            You can clear or block cookies anytime inside Chrome, Safari, Edge, or Firefox privacy
+            settings. Blocking strictly essential cookies may prevent Google or email sign-in from
+            persisting across page reloads.
+          </p>
+          <p>
+            To remove all Veyskill local storage and preference cookies in one step, use the{" "}
+            <Link href="/privacy#controls">Erase local data control</Link> on our Privacy Policy.
+          </p>
+        </div>
+      </section>
+    </LegalDocumentShell>
   );
 }

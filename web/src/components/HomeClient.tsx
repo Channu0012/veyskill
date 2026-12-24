@@ -233,11 +233,11 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                 >
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-white to-transparent z-10"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-linear-to-r from-white to-transparent z-10"
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-white to-transparent z-10"
+                    className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-white to-transparent z-10"
                   />
                   <div className="marquee-track flex items-center gap-3">
                     {marqueeCreators.map((creator, idx) => (
@@ -324,7 +324,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
               <ScrollReveal className="lg:col-span-7" delayMs={0}>
                 <SpotlightTiltCard
                   maxTiltDeg={2.8}
-                  className="h-full rounded-3xl bg-gradient-to-br from-[#F9FAFB] via-white to-[#F3F6FF] border border-slate-200/90 p-7 sm:p-8 hover:border-[#4F46E5]/40 hover:shadow-[0_24px_54px_-18px_rgba(79,70,229,0.16)]"
+                  className="h-full rounded-3xl bg-linear-to-br from-[#F9FAFB] via-white to-[#F3F6FF] border border-slate-200/90 p-7 sm:p-8 hover:border-[#4F46E5]/40 hover:shadow-[0_24px_54px_-18px_rgba(79,70,229,0.16)]"
                 >
                   <div className="flex flex-col justify-between h-full gap-6">
                     <div className="space-y-3">
@@ -402,7 +402,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                 <ScrollReveal delayMs={150}>
                   <SpotlightTiltCard
                     maxTiltDeg={3.5}
-                    className="rounded-3xl bg-gradient-to-br from-white to-indigo-50/40 border border-slate-200/90 p-6 space-y-4 hover:border-[#4F46E5]/45 hover:shadow-[0_20px_44px_-16px_rgba(79,70,229,0.16)]"
+                    className="rounded-3xl bg-linear-to-br from-white to-indigo-50/40 border border-slate-200/90 p-6 space-y-4 hover:border-[#4F46E5]/45 hover:shadow-[0_20px_44px_-16px_rgba(79,70,229,0.16)]"
                   >
                     <div className="flex items-center justify-between">
                       <span className="h-11 w-11 rounded-2xl bg-[#F9FAFB] border border-slate-200/80 inline-flex items-center justify-center">
@@ -643,7 +643,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                     </div>
 
                     <div className="lg:col-span-7">
-                      <div className="relative aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-[#0B1220] via-[#131C31] to-[#1E1B4B] border border-slate-200 shadow-lg text-white">
+                      <div className="relative aspect-video rounded-2xl overflow-hidden bg-linear-to-br from-[#0B1220] via-[#131C31] to-[#1E1B4B] border border-slate-200 shadow-lg text-white">
                         <div
                           className={`h-full w-full p-5 sm:p-7 flex flex-col justify-between transition-all duration-500 ${
                             flowPhase === "blur-countdown" ? "blur-md scale-105 brightness-75" : ""
@@ -674,7 +674,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                           <div className="space-y-2">
                             <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
                               <div
-                                className={`h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0EA597] transition-all duration-500 ${
+                                className={`h-full rounded-full bg-linear-to-r from-[#4F46E5] to-[#0EA597] transition-all duration-500 ${
                                   flowPhase === "switched" ? "w-1/6" : "w-full"
                                 }`}
                               />
@@ -843,7 +843,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
             </div>
 
             <ScrollReveal delayMs={80}>
-              <div className="vey-card rounded-3xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-[#FFF7ED]/70 via-white to-[#F5F7FF]">
+              <div className="vey-card rounded-3xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-linear-to-r from-[#FFF7ED]/70 via-white to-[#F5F7FF]">
                 <div className="space-y-1">
                   <p className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
                     Teaching on YouTube? Give your playlist a calmer classroom link.

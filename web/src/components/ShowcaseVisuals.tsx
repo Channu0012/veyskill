@@ -54,7 +54,7 @@ export function WorkspaceStudioVisual() {
 
         {/* Mini Player & Synced AI Note */}
         <div className="col-span-12 sm:col-span-8 space-y-2.5">
-          <div className="relative rounded-xl bg-gradient-to-br from-[#0B1220] via-[#172136] to-[#1E1B4B] p-3.5 text-white space-y-4">
+          <div className="relative rounded-xl bg-linear-to-br from-[#0B1220] via-[#172136] to-[#1E1B4B] p-3.5 text-white space-y-4">
             <div className="flex items-center justify-between">
               <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-teal-300">
                 Official YouTube Embed
@@ -75,7 +75,7 @@ export function WorkspaceStudioVisual() {
               </div>
             </div>
             <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
-              <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0EA597]" />
+              <div className="h-full w-1/2 rounded-full bg-linear-to-r from-[#4F46E5] to-[#0EA597]" />
             </div>
           </div>
 
@@ -146,7 +146,7 @@ export function SplitterPipelineVisual() {
 export function CalmAutoFlowVisual() {
   return (
     <div className="rounded-2xl bg-white border border-slate-200/90 shadow-xs p-4 space-y-3 text-left">
-      <div className="relative rounded-xl overflow-hidden bg-gradient-to-br from-slate-900 via-[#0B1220] to-[#1E1B4B] p-5 text-white text-center space-y-3">
+      <div className="relative rounded-xl overflow-hidden bg-linear-to-br from-slate-900 via-[#0B1220] to-[#1E1B4B] p-5 text-white text-center space-y-3">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-semibold text-teal-300">
           <Clock className="w-3 h-3" aria-hidden="true" />
           <span>Smooth Transition State</span>

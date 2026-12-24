@@ -116,7 +116,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
           <div className="flex justify-center gap-3">
             <Link
               href="/explore"
-              className="btn-press px-4 py-2 rounded-lg bg-[#0056D2] text-white text-sm font-semibold"
+              className="btn-press px-5 py-2.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold"
             >
               Browse Catalog
             </Link>
@@ -157,18 +157,18 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
 
       <main className="flex-1">
         {/* Luminous Apple/Linear Course Hero */}
-        <section className="relative overflow-hidden bg-gradient-to-br from-[#F3F6FF] via-white to-[#F9FAFB] border-b border-slate-200/80">
+        <section className="relative overflow-hidden bg-linear-to-br from-[#F3F6FF] via-white to-[#F9FAFB] border-b border-slate-200/80">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-8 space-y-5">
               {/* Breadcrumbs */}
               <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-600">
-                <Link href="/explore" className="hover:text-[#0056D2] font-medium">
+                <Link href="/explore" className="hover:text-[#4F46E5] font-medium">
                   Explore
                 </Link>
                 <span>/</span>
                 <Link
                   href={`/categories/${course.category}`}
-                  className="font-semibold text-[#0056D2] hover:underline"
+                  className="font-semibold text-[#4F46E5] hover:underline"
                 >
                   {course.categoryLabel}
                 </Link>
@@ -271,7 +271,7 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                   unoptimized
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent flex items-end p-4">
+                <div className="absolute inset-0 bg-linear-to-t from-slate-950/75 via-slate-950/20 to-transparent flex items-end p-4">
                   <Link
                     href={`/learn/${course.slug}`}
                     className="btn-press w-full h-10 rounded-lg bg-white/95 hover:bg-white text-slate-900 text-xs font-bold inline-flex items-center justify-center gap-2"

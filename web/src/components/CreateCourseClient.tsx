@@ -805,7 +805,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                             disabled={inspectingLong || !longUrl.trim()}
                             data-testid="analyze-long-btn"
                             onClick={() => void handleInspectLongVideo()}
-                            className="h-11 px-5 rounded-xl bg-gradient-to-b from-[#14B8A6] to-[#0D9488] hover:from-[#0D9488] hover:to-[#0F766E] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:border disabled:border-slate-200 text-white text-xs font-semibold shadow-[0_6px_16px_-6px_rgba(13,148,136,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-2 shrink-0 transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                            className="h-11 px-5 rounded-xl bg-linear-to-b from-[#14B8A6] to-[#0D9488] hover:from-[#0D9488] hover:to-[#0F766E] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:border disabled:border-slate-200 text-white text-xs font-semibold shadow-[0_6px_16px_-6px_rgba(13,148,136,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-2 shrink-0 transition-[background-color,box-shadow,transform] duration-150 ease-(--ease-out) active:scale-[0.97] cursor-pointer"
                           >
                             {inspectingLong ? (
                               <>
@@ -921,7 +921,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                             batchVideos.length >= MAX_BATCH_VIDEOS
                           }
                           onClick={() => void handleAddBatchVideo()}
-                          className="h-11 px-5 rounded-xl bg-gradient-to-b from-[#6366F1] to-[#4F46E5] hover:from-[#4F46E5] hover:to-[#4338CA] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:border disabled:border-slate-200 text-white text-xs font-semibold shadow-[0_6px_16px_-6px_rgba(79,70,229,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-1.5 shrink-0 transition-[box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer"
+                          className="h-11 px-5 rounded-xl bg-linear-to-b from-[#6366F1] to-[#4F46E5] hover:from-[#4F46E5] hover:to-[#4338CA] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:border disabled:border-slate-200 text-white text-xs font-semibold shadow-[0_6px_16px_-6px_rgba(79,70,229,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] inline-flex items-center justify-center gap-1.5 shrink-0 transition-[box-shadow,transform] duration-150 ease-(--ease-out) active:scale-[0.97] cursor-pointer"
                         >
                           {inspectingBatch ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1181,7 +1181,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                           ? "build-long-video-btn"
                           : "build-playlist-btn"
                       }
-                      className="h-11 px-6 rounded-xl bg-gradient-to-b from-[#6366F1] to-[#4338CA] hover:from-[#5B52F0] hover:to-[#3730A3] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:shadow-none text-white text-xs sm:text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(67,56,202,0.7),inset_0_1px_0_rgba(255,255,255,0.22)] inline-flex items-center gap-2 transition-[box-shadow,transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:cursor-not-allowed"
+                      className="h-11 px-6 rounded-xl bg-linear-to-b from-[#6366F1] to-[#4338CA] hover:from-[#5B52F0] hover:to-[#3730A3] disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:shadow-none text-white text-xs sm:text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(67,56,202,0.7),inset_0_1px_0_rgba(255,255,255,0.22)] inline-flex items-center gap-2 transition-[box-shadow,transform,background-color] duration-150 ease-(--ease-out) active:scale-[0.97] cursor-pointer disabled:cursor-not-allowed"
                     >
                       {loading ? (
                         <>
@@ -1221,7 +1221,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-[#4F46E5] to-[#0D9488] transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                        className="h-full bg-linear-to-r from-[#4F46E5] to-[#0D9488] transition-[width] duration-500 ease-(--ease-out)"
                         style={{ width: `${Math.round(((buildStepIdx + 1) / 3) * 100)}%` }}
                       />
                     </div>

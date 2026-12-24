@@ -54,7 +54,7 @@ export function SpotlightTiltCard({
       ref={cardRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className={`relative transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 ${className}`}
+      className={`relative transition-[transform,border-color,box-shadow] duration-200 ease-(--ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 ${className}`}
     >
       <div
         ref={glowRef}
@@ -73,7 +73,7 @@ interface ScrollRevealProps {
 }
 
 /**
- * Scroll-choreographed blur-to-sharp entrance powered by IntersectionObserver.
+ * Scroll-choreographed GPU-only opacity + lift entrance powered by IntersectionObserver.
  */
 export function ScrollReveal({ children, className = "", delayMs = 0 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -120,6 +120,51 @@ export function ScrollReveal({ children, className = "", delayMs = 0 }: ScrollRe
   );
 }
 
+/**
+ * Subtle hairline reading progress bar pinned just below the sticky header.
+ * Driven purely by GPU `transform: scaleX()` on passive scroll events.
+ */
+export function ReadingProgressRail() {
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+    const update = () => {
+      rafId = 0;
+      const doc = document.documentElement;
+      const scrollable = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, Math.max(0, window.scrollY / scrollable));
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  return (
+    <div
+      aria-hidden="true"
+      className="no-print fixed top-16 inset-x-0 h-0.5 z-30 pointer-events-none bg-transparent"
+    >
+      <div
+        ref={barRef}
+        style={{ transform: "scaleX(0)" }}
+        className="h-full w-full origin-left bg-linear-to-r from-[#4F46E5] via-[#0D9488] to-sky-500 will-change-transform"
+      />
+    </div>
+  );
+}
+
 interface AnimatedMetricCounterProps {
   target: number;
   suffix?: string;
@@ -155,10 +200,8 @@ export function AnimatedMetricCounter({
 
       const tick = (now: number) => {
         const progress = Math.min(1, (now - startTime) / durationMs);
-        // Strong cubic ease-out
         const eased = 1 - Math.pow(1 - progress, 3);
-        const val = target * eased;
-        setDisplayValue(val);
+        setDisplayValue(target * eased);
         if (progress < 1) {
           rafId = requestAnimationFrame(tick);
         } else {

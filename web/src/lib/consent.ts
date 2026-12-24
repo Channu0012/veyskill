@@ -48,14 +48,21 @@ function readRawCookie(name: string): string | null {
   return null;
 }
 
+function getCookieSecuritySuffix(): string {
+  if (typeof window !== "undefined" && window.location.protocol === "https:") {
+    return "; Secure";
+  }
+  return "";
+}
+
 function writeCookie(name: string, value: string, maxAgeSeconds: number): void {
   if (typeof document === "undefined") return;
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
+  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${getCookieSecuritySuffix()}`;
 }
 
 function expireCookie(name: string): void {
   if (typeof document === "undefined") return;
-  document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
+  document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax${getCookieSecuritySuffix()}`;
 }
 
 function parseConsentCookieValue(raw: string | null): CookieConsentState {

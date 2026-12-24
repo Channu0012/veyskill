@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
+import { ReadingProgressRail } from "@/components/MotionPrimitives";
 import {
   absoluteUrl,
   buildArticleJsonLd,
@@ -97,6 +98,7 @@ export default function ComparePlatformsPage() {
       />
 
       <Navbar />
+      <ReadingProgressRail />
 
       <main className="flex-1">
         <article className="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-10">
