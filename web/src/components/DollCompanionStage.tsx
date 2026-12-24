@@ -65,11 +65,20 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
         durationMs = 7700;
         break;
       case "create":
-      case "thinking":
-      case "search":
-      case "reading":
         clipName = "create";
         durationMs = 6050;
+        break;
+      case "search":
+        clipName = "search";
+        durationMs = 4050;
+        break;
+      case "reading":
+        clipName = "reading";
+        durationMs = 4050;
+        break;
+      case "thinking":
+        clipName = "thinking";
+        durationMs = 4050;
         break;
       case "water":
         clipName = "water";
@@ -123,9 +132,12 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
       case "celebrate":
       case "heart":
       case "kiss":
-      case "certificate":
         clipName = "celebrate";
         durationMs = 3250;
+        break;
+      case "certificate":
+        clipName = "certificate";
+        durationMs = 4050;
         break;
       case "heart-hands":
         clipName = "heart-hands";

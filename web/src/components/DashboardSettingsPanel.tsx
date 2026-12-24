@@ -50,6 +50,7 @@ const BOY_CLIPS: { id: CompanionAction; label: string }[] = [
   { id: "heart-hands", label: "Heart Hands" },
   { id: "cheer", label: "Clap Wave" },
   { id: "water", label: "Water Reminder" },
+  { id: "certificate", label: "Gold Diploma" },
   { id: "checkin", label: "Smartwatch" },
 ];
 
@@ -57,6 +58,9 @@ const GIRL_CLIPS: { id: CompanionAction; label: string }[] = [
   { id: "welcome", label: "Wave" },
   { id: "focus", label: "Laptop & Wave" },
   { id: "create", label: "Laptop Thinking" },
+  { id: "search", label: "Magnifying Glass" },
+  { id: "reading", label: "Headphones Notes" },
+  { id: "thinking", label: "Idea Lightbulb" },
   { id: "thumbsup", label: "Thumbs-up Wink" },
   { id: "certificate", label: "Gold Diploma" },
   { id: "coffee", label: "Coffee Sip" },

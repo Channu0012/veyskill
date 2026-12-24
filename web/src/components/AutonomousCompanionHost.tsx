@@ -28,6 +28,7 @@ const SESSION_WELCOME_KEY = "veyskill_buddy_welcomed_session";
 // Playful, warm, heartwarming working check-ins (5-minute mark)
 const GIRL_WORK_FLIRT_LINES: { action: CompanionAction; msg: string }[] = [
   { action: "coffee", msg: "Still working hard, totally not smiling at you right now." },
+  { action: "reading", msg: "Hard at work on notes, okay mostly smiling at you right now." },
   { action: "create", msg: "Just me, my laptop, and my favorite student." },
   { action: "focus", msg: "Hey you, deep focus looks genuinely adorable on you." },
 ];
