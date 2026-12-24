@@ -26,7 +26,6 @@ import { VeyskillSearchLensIcon } from "@/components/VeyskillIcons";
 import { SearchHighlight } from "@/components/SearchHighlight";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
-import { triggerCompanionEvent } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { CURATED_COURSES } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
@@ -313,21 +312,17 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     e.preventDefault();
     if (activeIndex >= 0 && navItems[activeIndex]) {
       const target = navItems[activeIndex];
-      triggerCompanionEvent(target.href.startsWith("/create") ? "create" : "search");
       navigateTo(target.href, target.saveTerm);
       return;
     }
     const q = searchTerm.trim();
     if (isYoutubeSearchInput(q)) {
-      triggerCompanionEvent("create", "Turning that into a course!");
       navigateTo(`/create?url=${encodeURIComponent(q)}`);
       return;
     }
     if (q) {
-      triggerCompanionEvent("search", `Searching "${q.slice(0, 18)}"`);
       navigateTo(`/explore?q=${encodeURIComponent(q)}`, q);
     } else {
-      triggerCompanionEvent("search", "Let's explore courses!");
       navigateTo("/explore");
     }
   };
@@ -437,7 +432,6 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 href="/create"
                 onClick={() => {
                   setExploreOpen(false);
-                  triggerCompanionEvent("create", "Build a structured course!");
                 }}
                 className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   pathname === "/create"
@@ -1061,7 +1055,6 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                     data-testid="nav-streak-badge"
                     onClick={() => {
                       dispatchNavigationStart();
-                      triggerCompanionEvent("thumbsup", "Nice streak momentum!");
                     }}
                     title={`Open activity dashboard · ${streakState?.currentDays ?? 0}-day streak`}
                     aria-label={`${streakState?.currentDays ?? 0}-day live study streak — open dashboard`}

@@ -16,7 +16,7 @@ const ACTION_COPY: Record<CompanionAction, string> = {
   welcome: "Hey hi! Ready to learn?",
   focus: "Locked in — nice focus!",
   checkin: "Hey hi! Still going strong?",
-  water: "5-min check: drink water",
+  water: "Hydration check: drink water",
   celebrate: "Sending you good vibes!",
   heart: "Love that energy!",
   "heart-hands": "Sending a warm smile your way!",
@@ -353,10 +353,22 @@ export function DollCompanionStage({
         </button>
       </div>
 
-      {/* Natural-width right-anchored stage so wide clips (e.g. heart shower) stay full height */}
+      {/* Spatial 3D stage with soft grounded contact shadow & feathered ambient halo */}
       <div
-        className={`relative ${stageHeight} w-auto max-w-[calc(100vw-2rem)] flex items-end ${stageJustify} companion-shadow`}
+        className={`relative ${stageHeight} w-auto max-w-[calc(100vw-2rem)] flex items-end ${stageJustify}`}
       >
+        {/* Subtle ambient 3D light cushion separating character smoothly from busy page text */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[82%] rounded-full bg-radial from-white/75 via-white/35 to-transparent blur-md -z-10"
+        />
+        {/* Grounded elliptical 3D contact shadow disc beneath sneakers / laptop */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[62%] h-3 rounded-full bg-radial from-slate-900/22 via-slate-900/10 to-transparent blur-[3px] -z-10"
+        />
+
+        <div className="relative h-full w-auto flex items-end companion-shadow">
         {reducedMotion ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -417,6 +429,7 @@ export function DollCompanionStage({
             className="h-full w-auto max-w-full object-contain object-bottom"
           />
         )}
+        </div>
       </div>
     </div>
   );

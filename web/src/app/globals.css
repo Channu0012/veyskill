@@ -798,6 +798,34 @@ h4,
   }
 }
 
+@keyframes watermarkWaveFront {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-460px, 0, 0);
+  }
+}
+
+@keyframes watermarkWaveBack {
+  0% {
+    transform: translate3d(-460px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-watermark-wave-front {
+  animation: watermarkWaveFront 5.4s linear infinite;
+  will-change: transform;
+}
+
+.animate-watermark-wave-back {
+  animation: watermarkWaveBack 8.2s linear infinite;
+  will-change: transform;
+}
+
 @keyframes companionFloat {
   0%,
   100% {

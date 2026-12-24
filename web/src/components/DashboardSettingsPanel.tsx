@@ -16,13 +16,16 @@ import {
 import {
   clearCompanionSnooze,
   getCompanionAutoEnabled,
+  getCompanionCadence,
   getCompanionSnoozeUntilMs,
   getUserGenderProfile,
   resolveSameGenderCompanion,
   setCompanionAutoEnabled,
+  setCompanionCadence,
   setUserGenderProfile,
   triggerCompanionEvent,
   type CompanionAction,
+  type CompanionCadenceMode,
   type UserGenderProfile,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
@@ -103,12 +106,14 @@ export function DashboardSettingsPanel() {
         gender: "unspecified" as UserGenderProfile,
         autoEnabled: true,
         snoozed: false,
+        cadence: "calm" as CompanionCadenceMode,
       };
     }
     return {
       gender: (getUserGenderProfile() ?? "unspecified") as UserGenderProfile,
       autoEnabled: getCompanionAutoEnabled(),
       snoozed: getCompanionSnoozeUntilMs() > 0,
+      cadence: getCompanionCadence(),
     };
   }, [rev]);
 
@@ -457,31 +462,50 @@ export function DashboardSettingsPanel() {
           </div>
 
           {resolveSameGenderCompanion(studyBuddyState.gender) !== "hidden" && (
-            <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/80 px-4 py-3 flex items-center justify-between gap-3 text-xs">
-              <div className="space-y-0.5">
-                <p className="font-semibold text-[#0B1220]">Automatic check-ins</p>
-                <p className="text-[11px] text-slate-500">
-                  2m greeting · 3.5m smile break · 5m water reminder
-                </p>
+            <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/80 p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold text-[#0B1220]">Appearance timing</p>
+                {studyBuddyState.snoozed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCompanionSnooze();
+                      setCompanionAutoEnabled(true);
+                    }}
+                    className="text-[11px] font-bold text-orange-600 hover:underline cursor-pointer"
+                  >
+                    Resume from snooze
+                  </button>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  clearCompanionSnooze();
-                  setCompanionAutoEnabled(!studyBuddyState.autoEnabled);
-                }}
-                className={`btn-press px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer shrink-0 border ${
-                  studyBuddyState.autoEnabled && !studyBuddyState.snoozed
-                    ? "bg-orange-50 border-orange-200 text-orange-700"
-                    : "bg-white border-slate-200 text-slate-500"
-                }`}
-              >
-                {studyBuddyState.snoozed
-                  ? "Resume"
-                  : studyBuddyState.autoEnabled
-                  ? "On"
-                  : "Paused"}
-              </button>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: "milestones" as const, label: "Milestones", sub: "No auto pop-ins" },
+                    { id: "calm" as const, label: "Calm", sub: "20m / 45m" },
+                    { id: "active" as const, label: "Active", sub: "10m / 25m" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    data-testid={`buddy-cadence-${m.id}`}
+                    onClick={() => {
+                      clearCompanionSnooze();
+                      setCompanionAutoEnabled(true);
+                      setCompanionCadence(m.id);
+                    }}
+                    className={`btn-press px-2 py-2 rounded-xl border text-center cursor-pointer transition-colors ${
+                      studyBuddyState.cadence === m.id
+                        ? "bg-white border-[#4F46E5] text-[#0B1220] shadow-xs"
+                        : "bg-transparent border-slate-200 text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="block font-bold text-[11px]">{m.label}</span>
+                    <span className="block text-[10px] text-slate-500 mt-0.5">{m.sub}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

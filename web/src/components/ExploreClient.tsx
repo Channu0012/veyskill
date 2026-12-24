@@ -23,7 +23,6 @@ import { SearchHighlight } from "@/components/SearchHighlight";
 import { VeyskillSearchLensIcon, VeyskillSparkIcon } from "@/components/VeyskillIcons";
 import { CATEGORIES, CURATED_COURSES } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
-import { triggerCompanionEvent } from "@/lib/activity";
 import {
   computeCourseCompletion,
   getAllAvailableCourses,
@@ -129,11 +128,9 @@ function ExploreInner({
     e.preventDefault();
     if (!trimmedQuery) return;
     if (isYtUrl) {
-      triggerCompanionEvent("create", "Opening Course Studio!");
       router.push(`/create?url=${encodeURIComponent(trimmedQuery)}`);
       return;
     }
-    triggerCompanionEvent("search", "Found matches for you!");
     saveRecentSearch(trimmedQuery);
     inputRef.current?.blur();
   };
@@ -270,10 +267,6 @@ function ExploreInner({
                       type="button"
                       onClick={() => {
                         setCategory(cat.id);
-                        triggerCompanionEvent(
-                          "search",
-                          cat.id === "all" ? "Showing all courses!" : `Exploring ${cat.shortLabel}!`
-                        );
                       }}
                       className={`btn-press px-3.5 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
                         active

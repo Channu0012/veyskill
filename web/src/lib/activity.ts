@@ -108,21 +108,102 @@ export function hasSelectedUserGender(): boolean {
 let lastCompanionEventAt = 0;
 let lastCompanionEventAction: CompanionAction | null = null;
 
+export type CompanionCadenceMode = "milestones" | "calm" | "active";
+export type AmbientSoundId = "silent" | "rain" | "ocean" | "brown";
+
+const COMPANION_CADENCE_KEY = "veyskill_companion_cadence_v1";
+const TIMER_AMBIENT_KEY = "veyskill_timer_ambient_v1";
+
+export function getCompanionCadence(): CompanionCadenceMode {
+  if (!safeWin()) return "calm";
+  const raw = window.localStorage.getItem(COMPANION_CADENCE_KEY);
+  if (raw === "milestones" || raw === "calm" || raw === "active") return raw;
+  return "calm";
+}
+
+export function setCompanionCadence(mode: CompanionCadenceMode): void {
+  if (!safeWin()) return;
+  window.localStorage.setItem(COMPANION_CADENCE_KEY, mode);
+  emitStorageChange();
+}
+
+export interface TimerAmbientSettings {
+  watermarkEnabled: boolean;
+  soundId: AmbientSoundId;
+  volume: number;
+}
+
+export function getTimerAmbientSettings(): TimerAmbientSettings {
+  const defaults: TimerAmbientSettings = {
+    watermarkEnabled: true,
+    soundId: "silent",
+    volume: 0.35,
+  };
+  if (!safeWin()) return defaults;
+  try {
+    const raw = window.localStorage.getItem(TIMER_AMBIENT_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<TimerAmbientSettings>;
+    return {
+      watermarkEnabled:
+        typeof parsed.watermarkEnabled === "boolean" ? parsed.watermarkEnabled : true,
+      soundId:
+        parsed.soundId === "rain" ||
+        parsed.soundId === "ocean" ||
+        parsed.soundId === "brown" ||
+        parsed.soundId === "silent"
+          ? parsed.soundId
+          : "silent",
+      volume:
+        typeof parsed.volume === "number"
+          ? Math.max(0, Math.min(1, parsed.volume))
+          : 0.35,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveTimerAmbientSettings(next: TimerAmbientSettings): void {
+  if (!safeWin()) return;
+  try {
+    window.localStorage.setItem(TIMER_AMBIENT_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function triggerCompanionEvent(
   action: CompanionAction,
   messageOverride?: string,
-  options?: { force?: boolean; genderOverride?: "boy" | "girl" }
+  options?: {
+    force?: boolean;
+    genderOverride?: "boy" | "girl";
+    onceKey?: string;
+    cooldownMs?: number;
+  }
 ): void {
   if (typeof window === "undefined") return;
   const now = Date.now();
-  // Prevent duplicate double-fire stutter while allowing instant swaps to new features
-  if (
-    !options?.force &&
-    lastCompanionEventAction === action &&
-    now - lastCompanionEventAt < 650
-  ) {
-    return;
+
+  if (!options?.force) {
+    // Strict session-scoped once-only deduplication for welcomes & start milestones
+    if (options?.onceKey) {
+      const storageKey = `veyskill_buddy_once_${options.onceKey}`;
+      try {
+        if (window.sessionStorage.getItem(storageKey) === "1") return;
+        window.sessionStorage.setItem(storageKey, "1");
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+    }
+
+    // Strict global calm cooldown so back-to-back events never spam the learner
+    const minGap = options?.cooldownMs ?? 30_000;
+    if (now - lastCompanionEventAt < minGap) return;
+    if (lastCompanionEventAction === action && now - lastCompanionEventAt < 60_000) return;
   }
+
   lastCompanionEventAt = now;
   lastCompanionEventAction = action;
   window.dispatchEvent(
