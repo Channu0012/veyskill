@@ -767,7 +767,12 @@ async function fetchInnertubePlayerDetails(
         microformat?: {
           playerMicroformatRenderer?: {
             category?: string;
+            lengthSeconds?: string;
           };
+        };
+        streamingData?: {
+          formats?: { approxDurationMs?: string }[];
+          adaptiveFormats?: { approxDurationMs?: string }[];
         };
         captions?: {
           playerCaptionsTracklistRenderer?: {
@@ -777,7 +782,20 @@ async function fetchInnertubePlayerDetails(
       };
 
       const vd = json.videoDetails;
-      const len = Number.parseInt(vd?.lengthSeconds ?? "0", 10) || 0;
+      const mfLen = Number.parseInt(
+        json.microformat?.playerMicroformatRenderer?.lengthSeconds ?? "0",
+        10
+      );
+      const approxMs = Number.parseInt(
+        json.streamingData?.formats?.[0]?.approxDurationMs ??
+          json.streamingData?.adaptiveFormats?.[0]?.approxDurationMs ??
+          "0",
+        10
+      );
+      const len =
+        Number.parseInt(vd?.lengthSeconds ?? "0", 10) ||
+        (Number.isFinite(mfLen) && mfLen > 0 ? mfLen : 0) ||
+        (Number.isFinite(approxMs) && approxMs > 0 ? Math.round(approxMs / 1000) : 0);
       if (len <= 0 && !vd?.shortDescription) return null;
 
       const tracks = json.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
@@ -887,8 +905,36 @@ export async function fetchVideoDetailsMultiTier(
         clearTimeout(timer);
         if (!res.ok) return null;
         const html = await res.text();
-        const match = html.match(/var ytInitialPlayerResponse = (\{.+?\});/);
-        if (!match) return { lengthSeconds: 0, description: "", watchHtml: html, durationSource: "estimated" };
+        const fallbackHtmlDuration = (): number => {
+          const metaIso = html.match(/itemprop=["']duration["'][^>]*content=["'](PT[^"']+)["']/i);
+          if (metaIso?.[1]) {
+            const s = parseIso8601Duration(metaIso[1]);
+            if (s > 0) return s;
+          }
+          const lenMatch = html.match(/"lengthSeconds"\s*:\s*"(\d+)"/);
+          if (lenMatch?.[1]) {
+            const s = Number.parseInt(lenMatch[1], 10);
+            if (Number.isFinite(s) && s > 0) return s;
+          }
+          const approxMatch = html.match(/"approxDurationMs"\s*:\s*"(\d+)"/);
+          if (approxMatch?.[1]) {
+            const ms = Number.parseInt(approxMatch[1], 10);
+            if (Number.isFinite(ms) && ms > 0) return Math.round(ms / 1000);
+          }
+          return 0;
+        };
+        const match =
+          html.match(/var ytInitialPlayerResponse = (\{.+?\});/) ??
+          html.match(/window\["ytInitialPlayerResponse"\] = (\{.+?\});/);
+        if (!match) {
+          const fbLen = fallbackHtmlDuration();
+          return {
+            lengthSeconds: fbLen,
+            description: "",
+            watchHtml: html,
+            durationSource: fbLen > 0 ? "watch-html" : "estimated",
+          };
+        }
         const player = JSON.parse(match[1]) as {
           videoDetails?: {
             title?: string;
@@ -902,6 +948,7 @@ export async function fetchVideoDetailsMultiTier(
           microformat?: {
             playerMicroformatRenderer?: {
               category?: string;
+              lengthSeconds?: string;
             };
           };
           captions?: {
@@ -910,7 +957,10 @@ export async function fetchVideoDetailsMultiTier(
             };
           };
         };
-        const len = Number.parseInt(player.videoDetails?.lengthSeconds ?? "0", 10) || 0;
+        const len =
+          Number.parseInt(player.videoDetails?.lengthSeconds ?? "0", 10) ||
+          Number.parseInt(player.microformat?.playerMicroformatRenderer?.lengthSeconds ?? "0", 10) ||
+          fallbackHtmlDuration();
         const tracks = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
         const manualTrack = tracks.find((t) => t.kind !== "asr" && t.languageCode);
         return {

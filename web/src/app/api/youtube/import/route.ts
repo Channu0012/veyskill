@@ -124,6 +124,26 @@ function slugifyTitle(title: string, suffix: string): string {
   return `${base || "youtube-course"}-${suffix.toLowerCase().slice(0, 12)}`;
 }
 
+function buildSmartBatchTitle(
+  metas: { title: string; classified?: { categoryLabel?: string } }[]
+): string {
+  const leadRaw = metas[0]?.title ?? "";
+  const cleanedLead = leadRaw
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .replace(/^(part|episode|ep|lecture|lesson|day|module)\s*#?\d+[\s:.-]*/i, "")
+    .split(/\s*[|—–]\s*|\s+-\s+/)[0]
+    .replace(/\s+/g, " ")
+    .trim();
+  const catLabel = metas[0]?.classified?.categoryLabel;
+  if (cleanedLead.length >= 6 && cleanedLead.length <= 58) {
+    return `${cleanedLead} — Curated Track`;
+  }
+  if (catLabel) {
+    return `${catLabel}: Multi-Creator Track`;
+  }
+  return `Structured Learning Track (${metas.length} Videos)`;
+}
+
 function buildLessonQuiz(
   lessonIdPrefix: string,
   lessonTitle: string,
@@ -1336,9 +1356,7 @@ export async function POST(req: Request) {
         }
       }
       const creatorProfiles = Array.from(creatorProfilesMap.values());
-      const courseTitle =
-        body.customTitle?.trim() ||
-        `${metas[0].title.split(/[-|:]/)[0].trim()} — Mixed Course`;
+      const courseTitle = body.customTitle?.trim() || buildSmartBatchTitle(metas);
 
       const dominantLang = body.languageCode
         ? {
