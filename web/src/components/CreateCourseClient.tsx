@@ -11,7 +11,6 @@ import {
   type FormEvent,
 } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowDown,
@@ -23,11 +22,9 @@ import {
   Clock,
   Globe,
   ImagePlus,
-  Layers,
   Link2,
   ListVideo,
   Loader2,
-  Play,
   Plus,
   Scissors,
   ShieldAlert,
@@ -46,26 +43,34 @@ import {
   type PipelineStepItem,
 } from "@/components/AutonomousBuildPipeline";
 import { AutoDetectedMetaStrip } from "@/components/AutoDetectedMetaStrip";
+import { CreatedCourseSmallCard } from "@/components/CreatedCourseSmallCard";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import {
   BatchOverlapInfoBanner,
   DuplicateCourseCard,
 } from "@/components/DuplicateCourseCard";
+import { EditCourseModal } from "@/components/EditCourseModal";
 import {
   LongVideoSplitter,
   type InspectedLongVideo,
 } from "@/components/LongVideoSplitter";
-import { getAllLessonsCount } from "@/data/courses";
-import { resolveCourseCreators } from "@/data/creators";
 import { triggerCompanionEvent } from "@/lib/activity";
+import { subscribeCatalogLive } from "@/lib/cloudClient";
 import {
   extractYoutubeIdentifiers,
   extractYoutubeIdsFromBulkText,
   type DuplicateCourseSummary,
 } from "@/lib/courseDedupe";
 import { SUPPORTED_COURSE_LANGUAGES } from "@/lib/languageDetect";
-import { deleteCustomCourse, getCustomCourses, saveCustomCourse } from "@/lib/storage";
+import {
+  deleteCustomCourse,
+  getCustomCourses,
+  mergeCloudCreatedCourses,
+  saveCustomCourse,
+  updateCustomCourse,
+} from "@/lib/storage";
+import { getAllLessonsCount } from "@/data/courses";
 import { useStorageRevision } from "@/lib/useStorage";
 import {
   buildPartsFromMarkers,
@@ -143,7 +148,7 @@ interface EnrichedLongVideo extends InspectedLongVideo {
 }
 
 const MAX_BATCH_VIDEOS = 30;
-const AUTO_OPEN_DELAY_SEC = 2;
+const KISS_NAV_DELAY_MS = 850;
 
 const INITIAL_PIPELINE_STEPS = (modeLabel: string): PipelineStepItem[] => [
   { id: "detect", label: "Detect source & format", detail: modeLabel, status: "done" },
@@ -275,7 +280,14 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   // Autonomous Pipeline state
   const [pipelineActive, setPipelineActive] = useState(false);
   const [pipelineStatus, setPipelineStatus] = useState<
-    "running" | "ready-new" | "ready-existing" | "blocked" | "error" | "paused"
+    | "running"
+    | "ready-to-create"
+    | "creating"
+    | "ready-new"
+    | "ready-existing"
+    | "blocked"
+    | "error"
+    | "paused"
   >("running");
   const [pipelineModeLabel, setPipelineModeLabel] = useState("Auto-Detecting");
   const [pipelineHeadline, setPipelineHeadline] = useState("Reading YouTube link...");
@@ -285,7 +297,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   const [pipelinePreview, setPipelinePreview] = useState<PipelinePreviewCard | null>(null);
   const [pipelineSkippedNote, setPipelineSkippedNote] = useState<string | null>(null);
   const [pipelineTargetSlug, setPipelineTargetSlug] = useState<string | null>(null);
-  const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
+  const pendingBuildPayloadRef = useRef<Record<string, unknown> | null>(null);
 
   // Manual Power Mode state
   const [playlistUrl, setPlaylistUrl] = useState("");
@@ -321,10 +333,10 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Build & Delete status
+  // Build & Edit/Delete status
   const [loading, setLoading] = useState(false);
   const [buildStepIdx, setBuildStepIdx] = useState(0);
-  const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [createdCourse, setCreatedCourse] = useState<Course | null>(null);
@@ -333,8 +345,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   const pipelineAbortRef = useRef<AbortController | null>(null);
   const pipelineCustomizeRef = useRef<(() => void) | null>(null);
   const autoLaunchedKeyRef = useRef<string>("");
-  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const redirectPausedRef = useRef(false);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const playlistAbortRef = useRef<AbortController | null>(null);
   const longAbortRef = useRef<AbortController | null>(null);
@@ -345,51 +356,51 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   const savedCustomCourses = rev >= 0 ? getCustomCourses() : [];
   const detectedOmni = useMemo(() => detectInputKind(omniInput), [omniInput]);
 
-  const stopCountdown = useCallback(() => {
-    if (countdownTimerRef.current) {
-      clearInterval(countdownTimerRef.current);
-      countdownTimerRef.current = null;
-    }
-    setCountdownSeconds(null);
+  const openSyllabusSlug = useCallback(
+    (slug: string) => {
+      if (navTimerRef.current) {
+        clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+      router.push(`/courses/${slug}`);
+    },
+    [router]
+  );
+
+  // Real-time created courses sync from Firestore + RTDB catalog_live
+  useEffect(() => {
+    let active = true;
+    const pullMine = () => {
+      fetch("/api/courses?mine=1", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { ok?: boolean; courses?: Course[] } | null) => {
+          if (active && data?.ok && Array.isArray(data.courses)) {
+            mergeCloudCreatedCourses(data.courses);
+          }
+        })
+        .catch(() => {});
+    };
+    pullMine();
+    const unsub = subscribeCatalogLive((ev) => {
+      if (!active) return;
+      if (ev.action === "deleted") {
+        deleteCustomCourse(ev.slug);
+      } else {
+        pullMine();
+      }
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
-
-  const openCourseSlug = useCallback(
-    (slug: string) => {
-      stopCountdown();
-      router.push(`/learn/${slug}`);
-    },
-    [router, stopCountdown]
-  );
-
-  const startAutoOpenCountdown = useCallback(
-    (slug: string) => {
-      stopCountdown();
-      if (redirectPausedRef.current) return;
-      let left = AUTO_OPEN_DELAY_SEC;
-      setCountdownSeconds(left);
-      countdownTimerRef.current = setInterval(() => {
-        if (redirectPausedRef.current) {
-          stopCountdown();
-          return;
-        }
-        left -= 1;
-        if (left <= 0) {
-          stopCountdown();
-          router.push(`/learn/${slug}`);
-        } else {
-          setCountdownSeconds(left);
-        }
-      }, 1000);
-    },
-    [router, stopCountdown]
-  );
 
   useEffect(() => {
     return () => {
       pipelineAbortRef.current?.abort();
       playlistAbortRef.current?.abort();
       longAbortRef.current?.abort();
-      if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
     };
   }, []);
 
@@ -404,9 +415,12 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   const resetAutoPipeline = useCallback(() => {
     pipelineRunIdRef.current += 1;
     pipelineAbortRef.current?.abort();
-    stopCountdown();
-    redirectPausedRef.current = false;
+    if (navTimerRef.current) {
+      clearTimeout(navTimerRef.current);
+      navTimerRef.current = null;
+    }
     autoLaunchedKeyRef.current = "";
+    pendingBuildPayloadRef.current = null;
     setPipelineActive(false);
     setPipelineStatus("running");
     setPipelineProgress(12);
@@ -416,7 +430,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     setPipelineTargetSlug(null);
     setOmniInput("");
     clearFeedback();
-  }, [stopCountdown, clearFeedback]);
+  }, [clearFeedback]);
 
   const handleApiErrorResponse = useCallback(
     (
@@ -452,8 +466,122 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
   );
 
   // =========================================================
-  // ZERO-CLICK AUTONOMOUS PIPELINE (Paste -> Detect -> Build -> Open!)
+  // ZERO-CLICK AUTO-DETECT -> CLICK "CREATE COURSE" (Kiss -> Syllabus!)
   // =========================================================
+  const handleConfirmCreateFromAuto = useCallback(async () => {
+    const payload = pendingBuildPayloadRef.current;
+    if (!payload) return;
+
+    // Immediately show sweet kissing motion when clicking Create Course!
+    triggerCompanionEvent(
+      "kiss",
+      "Blowing you a sweet little kiss—creating your course syllabus!",
+      { force: true }
+    );
+
+    const runId = pipelineRunIdRef.current;
+    setPipelineStatus("creating");
+    setPipelineProgress(84);
+    setPipelineHeadline("Creating your course in real time...");
+    setPipelineSubline("Syncing modules, quizzes, and transcripts to the database.");
+    setPipelineSteps((prev) =>
+      prev.map((s) =>
+        s.id === "build"
+          ? { ...s, status: "active", detail: "Publishing modules, quizzes & syncing database..." }
+          : s
+      )
+    );
+
+    try {
+      const res = await fetch("/api/youtube/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        course?: Course;
+        existingCourse?: DuplicateCourseSummary;
+        error?: string;
+      };
+      if (pipelineRunIdRef.current !== runId) return;
+
+      if (data.code === "DUPLICATE_COURSE" && data.existingCourse) {
+        const dup = data.existingCourse;
+        setPipelineTargetSlug(dup.slug);
+        setPipelineStatus("ready-existing");
+        setPipelineProgress(100);
+        setPipelineSteps((prev) =>
+          prev.map((s) =>
+            s.id === "build" ? { ...s, status: "done", detail: "Course already exists — open syllabus!" } : s
+          )
+        );
+        navTimerRef.current = setTimeout(() => {
+          router.push(`/courses/${dup.slug}`);
+        }, KISS_NAV_DELAY_MS);
+        return;
+      }
+
+      if (!res.ok || !data.course) {
+        setPipelineStatus("error");
+        setPipelineProgress(100);
+        setPipelineHeadline("Couldn't publish that course");
+        setError(data.error || "Unable to create course right now. Please retry.");
+        setPipelineSteps((prev) =>
+          prev.map((s) =>
+            s.id === "build" ? { ...s, status: "error", detail: data.error || "Build failed" } : s
+          )
+        );
+        return;
+      }
+
+      saveCustomCourse(data.course);
+      setCreatedCourse(data.course);
+      setPipelineTargetSlug(data.course.slug);
+      setPipelineProgress(100);
+      setPipelineStatus("ready-new");
+      setPipelineHeadline("Course created — opening syllabus!");
+      const builtMods = data.course.modules.length;
+      const builtLessons = getAllLessonsCount(data.course);
+      setPipelineSubline(
+        `${builtMods} ${builtMods === 1 ? "module" : "modules"} · ${builtLessons} ${
+          builtLessons === 1 ? "lesson" : "lessons"
+        }`
+      );
+      setPipelineSteps((prev) =>
+        prev.map((s) =>
+          s.id === "build"
+            ? {
+                ...s,
+                status: "done",
+                detail: `${builtMods} ${builtMods === 1 ? "module" : "modules"} saved live!`,
+              }
+            : s
+        )
+      );
+      setPipelinePreview((prev) =>
+        prev
+          ? {
+              ...prev,
+              title: data.course!.title,
+              moduleCount: builtMods,
+              episodeCount: builtLessons || prev.episodeCount,
+            }
+          : prev
+      );
+      pendingBuildPayloadRef.current = null;
+      navTimerRef.current = setTimeout(() => {
+        router.push(`/courses/${data.course!.slug}`);
+      }, KISS_NAV_DELAY_MS);
+    } catch {
+      if (pipelineRunIdRef.current !== runId) return;
+      setPipelineStatus("error");
+      setPipelineHeadline("Network issue creating course");
+      setError("Network timeout while saving course. Please click Create Course again.");
+    }
+  }, [router]);
+
   const runAutoPipeline = useCallback(
     async (rawText: string) => {
       const detected = detectInputKind(rawText);
@@ -475,8 +603,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       pipelineAbortRef.current = ctrl;
       const runId = ++pipelineRunIdRef.current;
       autoLaunchedKeyRef.current = dedupeKey;
-      redirectPausedRef.current = false;
-      stopCountdown();
+      pendingBuildPayloadRef.current = null;
+      if (navTimerRef.current) {
+        clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
       clearFeedback();
 
       const alive = () => pipelineRunIdRef.current === runId && !ctrl.signal.aborted;
@@ -494,7 +625,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       setPipelineModeLabel(modeLabel);
       setPipelineHeadline("Auto-detecting everything from YouTube...");
       setPipelineSubline("Zero manual input needed — fetching exact timing, topic, language & quizzes.");
-      setPipelineProgress(18);
+      setPipelineProgress(20);
       setPipelinePreview(null);
       setPipelineSkippedNote(null);
       setPipelineTargetSlug(null);
@@ -520,7 +651,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           return prev.map((s, idx) => {
             if (idx === errIdx) return { ...s, status: "error", detail: msg };
             if (idx < errIdx && (s.status === "active" || s.status === "pending")) {
-              return { ...s, status: "done", detail: s.detail || (kind === "blocked" ? "Metadata checked" : undefined) };
+              return {
+                ...s,
+                status: "done",
+                detail: s.detail || (kind === "blocked" ? "Metadata checked" : undefined),
+              };
             }
             if (s.status === "active") return { ...s, status: "pending" };
             return s;
@@ -546,7 +681,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           pipelineCustomizeRef.current = () => {
             pipelineRunIdRef.current += 1;
             pipelineAbortRef.current?.abort();
-            stopCountdown();
             setMode("playlist");
             setPlaylistUrl(rawText.trim());
             setPipelineActive(false);
@@ -577,7 +711,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             updateStep("meta", { status: "done", detail: dup.language || "Detected" });
             updateStep("edu", { status: "done", detail: "Previously verified educational course" });
             updateStep("dedupe", { status: "done", detail: "Already published on Veyskill" });
-            updateStep("build", { status: "done", detail: "Skipping rebuild — opening existing course!" });
+            updateStep("build", { status: "done", detail: "Ready to open syllabus" });
             setPipelinePreview({
               thumbnailUrl: dup.thumbnailUrl,
               title: dup.title,
@@ -591,8 +725,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             setPipelineProgress(100);
             setPipelineStatus("ready-existing");
             setPipelineHeadline("This course is already live on Veyskill!");
-            setPipelineSubline("Taking you straight into it — zero rebuild needed.");
-            startAutoOpenCountdown(dup.slug);
+            setPipelineSubline("Open its syllabus anytime — zero rebuild needed.");
             return;
           }
 
@@ -627,12 +760,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             status: "done",
             detail: `Approved · ${pl.certificateFitScore ?? pl.eduScore ?? 80}/100 educational score`,
           });
-          updateStep("dedupe", { status: "done", detail: "New playlist — building course" });
+          updateStep("dedupe", { status: "done", detail: "New playlist — ready to publish" });
           updateStep("build", {
-            status: "active",
-            detail: "Creating balanced modules, quizzes & transcript Q&A...",
+            status: "pending",
+            detail: "Click Create Course to save & view syllabus",
           });
-          setPipelineProgress(68);
           setPipelinePreview({
             thumbnailUrl: pl.thumbnailUrl,
             title: pl.title,
@@ -652,68 +784,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
               } automatically.`
             );
           }
-          setPipelineHeadline("Building your structured course...");
+          pendingBuildPayloadRef.current = { mode: "playlist", url: rawText.trim() };
+          setPipelineProgress(88);
+          setPipelineStatus("ready-to-create");
+          setPipelineHeadline("Everything detected — ready to create!");
           setPipelineSubline(`${exactDur} · ${pl.categoryLabel} · ${pl.language}`);
-
-          if (redirectPausedRef.current) return;
-
-          const buildRes = await fetch("/api/youtube/import", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: ctrl.signal,
-            body: JSON.stringify({ mode: "playlist", url: rawText.trim() }),
-          });
-          const buildData = (await buildRes.json()) as {
-            ok?: boolean;
-            code?: string;
-            course?: Course;
-            existingCourse?: DuplicateCourseSummary;
-            error?: string;
-          };
-          if (!alive()) return;
-
-          if (buildData.code === "DUPLICATE_COURSE" && buildData.existingCourse) {
-            const dup = buildData.existingCourse;
-            setPipelineTargetSlug(dup.slug);
-            setPipelineStatus("ready-existing");
-            setPipelineProgress(100);
-            updateStep("build", { status: "done", detail: "Opening existing course!" });
-            startAutoOpenCountdown(dup.slug);
-            return;
-          }
-          if (!buildRes.ok || !buildData.course) {
-            failPipeline("error", "build", buildData.error || "Could not finalize playlist course.");
-            return;
-          }
-
-          saveCustomCourse(buildData.course);
-          setCreatedCourse(buildData.course);
-          setPipelineTargetSlug(buildData.course.slug);
-          setPipelineProgress(100);
-          setPipelineStatus("ready-new");
-          setPipelineHeadline("Everything is ready — opening your course!");
-          const builtMods = buildData.course.modules.length;
-          const builtLessons = getAllLessonsCount(buildData.course);
-          setPipelineSubline(
-            `${builtMods} ${builtMods === 1 ? "module" : "modules"} · ${builtLessons} ${
-              builtLessons === 1 ? "lesson" : "lessons"
-            } · ${exactDur}`
-          );
-          updateStep("build", {
-            status: "done",
-            detail: `${buildData.course.modules.length} modules built & verified!`,
-          });
-          setPipelinePreview((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  moduleCount: buildData.course!.modules.length,
-                  episodeCount: getAllLessonsCount(buildData.course!),
-                }
-              : prev
-          );
-          triggerCompanionEvent("certificate", "Your course is ready! Let's jump right in.");
-          startAutoOpenCountdown(buildData.course.slug);
           return;
         }
 
@@ -722,7 +797,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           pipelineCustomizeRef.current = () => {
             pipelineRunIdRef.current += 1;
             pipelineAbortRef.current?.abort();
-            stopCountdown();
             setMode("long-video");
             setLongUrl(rawText.trim());
             setPipelineActive(false);
@@ -753,7 +827,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             updateStep("meta", { status: "done", detail: dup.language || "Detected" });
             updateStep("edu", { status: "done", detail: "Previously verified educational course" });
             updateStep("dedupe", { status: "done", detail: "Already published on Veyskill" });
-            updateStep("build", { status: "done", detail: "Skipping rebuild — opening existing course!" });
+            updateStep("build", { status: "done", detail: "Ready to open syllabus" });
             setPipelinePreview({
               thumbnailUrl: dup.thumbnailUrl,
               title: dup.title,
@@ -767,8 +841,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             setPipelineProgress(100);
             setPipelineStatus("ready-existing");
             setPipelineHeadline("This course is already live on Veyskill!");
-            setPipelineSubline("Taking you straight into it — zero rebuild needed.");
-            startAutoOpenCountdown(dup.slug);
+            setPipelineSubline("Open its syllabus anytime — zero rebuild needed.");
             return;
           }
 
@@ -791,7 +864,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
 
           const vid = inspectData.video;
           if (vid.durationUnavailable || vid.durationSeconds <= 60) {
-            // Switch seamlessly to manual splitter if YouTube hid video length
             setMode("long-video");
             setLongUrl(rawText.trim());
             setInspectedLong(vid);
@@ -823,12 +895,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             status: "done",
             detail: `Approved · ${vid.certificateFitScore ?? vid.eduScore ?? 80}/100 educational score`,
           });
-          updateStep("dedupe", { status: "done", detail: "Unique lecture — creating structured course" });
+          updateStep("dedupe", { status: "done", detail: "Unique lecture — ready to create" });
           updateStep("build", {
-            status: "active",
-            detail: "Splitting into modules, timestamp chapters & checkpoint quizzes...",
+            status: "pending",
+            detail: "Click Create Course to save & view syllabus",
           });
-          setPipelineProgress(68);
           setPipelinePreview({
             thumbnailUrl: vid.thumbnailUrl,
             title: vid.title,
@@ -841,72 +912,15 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             language: vid.language,
             eduScore: vid.certificateFitScore ?? vid.eduScore,
           });
-          setPipelineHeadline("Auto-splitting lecture into structured lessons...");
-          setPipelineSubline(`${formatTotalMinutesExact(totalMins, hours)} · ${chapterLabel}`);
-
-          if (redirectPausedRef.current) return;
-
-          const buildRes = await fetch("/api/youtube/import", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: ctrl.signal,
-            body: JSON.stringify({
-              mode: "long-video",
-              url: rawText.trim(),
-              groupIntoModules: true,
-            }),
-          });
-          const buildData = (await buildRes.json()) as {
-            ok?: boolean;
-            code?: string;
-            course?: Course;
-            existingCourse?: DuplicateCourseSummary;
-            error?: string;
+          pendingBuildPayloadRef.current = {
+            mode: "long-video",
+            url: rawText.trim(),
+            groupIntoModules: true,
           };
-          if (!alive()) return;
-
-          if (buildData.code === "DUPLICATE_COURSE" && buildData.existingCourse) {
-            const dup = buildData.existingCourse;
-            setPipelineTargetSlug(dup.slug);
-            setPipelineStatus("ready-existing");
-            setPipelineProgress(100);
-            updateStep("build", { status: "done", detail: "Opening existing course!" });
-            startAutoOpenCountdown(dup.slug);
-            return;
-          }
-          if (!buildRes.ok || !buildData.course) {
-            failPipeline("error", "build", buildData.error || "Could not finalize this lecture course.");
-            return;
-          }
-
-          saveCustomCourse(buildData.course);
-          setCreatedCourse(buildData.course);
-          setPipelineTargetSlug(buildData.course.slug);
-          setPipelineProgress(100);
-          setPipelineStatus("ready-new");
-          setPipelineHeadline("Everything is ready — opening your course!");
-          const builtModsL = buildData.course.modules.length;
-          const builtLessonsL = getAllLessonsCount(buildData.course);
-          setPipelineSubline(
-            `${builtModsL} ${builtModsL === 1 ? "module" : "modules"} · ${builtLessonsL} ${
-              builtLessonsL === 1 ? "lesson" : "lessons"
-            } · ${formatTotalMinutesExact(totalMins, hours)}`
-          );
-          updateStep("build", {
-            status: "done",
-            detail: `${getAllLessonsCount(buildData.course)} lessons built & verified!`,
-          });
-          setPipelinePreview((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  moduleCount: buildData.course!.modules.length,
-                  episodeCount: getAllLessonsCount(buildData.course!),
-                }
-              : prev
-          );
-          triggerCompanionEvent("certificate", "Lecture split complete! Opening your course.");
-          startAutoOpenCountdown(buildData.course.slug);
+          setPipelineProgress(88);
+          setPipelineStatus("ready-to-create");
+          setPipelineHeadline("Everything detected — ready to create!");
+          setPipelineSubline(`${formatTotalMinutesExact(totalMins, hours)} · ${chapterLabel}`);
           return;
         }
 
@@ -914,7 +928,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
         pipelineCustomizeRef.current = () => {
           pipelineRunIdRef.current += 1;
           pipelineAbortRef.current?.abort();
-          stopCountdown();
           setMode("multi-creator");
           setBatchInputUrl(rawText.trim());
           setPipelineActive(false);
@@ -979,7 +992,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           status: "done",
           detail: `Verified ${verified.length} educational videos`,
         });
-        setPipelineProgress(56);
+        setPipelineProgress(68);
         setPipelinePreview({
           thumbnailUrl: verified[0].thumbnailUrl,
           title: verified[0].title,
@@ -1002,7 +1015,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
         }
         if (notes.length > 0) setPipelineSkippedNote(`${notes.join(" · ")}.`);
 
-        // Duplicate batch check
         const urls = verified.map((v) => `https://www.youtube.com/watch?v=${v.videoId}`);
         const dupRes = await fetch("/api/youtube/check-duplicate", {
           method: "POST",
@@ -1018,7 +1030,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
         if (dupData?.match?.kind === "exact-batch" && dupData.match.course) {
           const dup = dupData.match.course;
           updateStep("dedupe", { status: "done", detail: "Exact batch already on Veyskill!" });
-          updateStep("build", { status: "done", detail: "Skipping rebuild — opening existing course!" });
+          updateStep("build", { status: "done", detail: "Ready to open syllabus" });
           setPipelinePreview((prev) =>
             prev ? { ...prev, title: dup.title, thumbnailUrl: dup.thumbnailUrl } : prev
           );
@@ -1026,70 +1038,26 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           setPipelineProgress(100);
           setPipelineStatus("ready-existing");
           setPipelineHeadline("This exact batch course is already live!");
-          setPipelineSubline("Taking you straight into it now.");
-          startAutoOpenCountdown(dup.slug);
+          setPipelineSubline("Open its syllabus anytime.");
           return;
         }
 
-        updateStep("dedupe", { status: "done", detail: "Unique mix — building combined track" });
+        updateStep("dedupe", { status: "done", detail: "Unique mix — ready to publish" });
         updateStep("build", {
-          status: "active",
-          detail: "Combining creators, auto-titling & generating checkpoints...",
+          status: "pending",
+          detail: "Click Create Course to save & view syllabus",
         });
-        setPipelineProgress(76);
-        setPipelineHeadline("Publishing your multi-creator track...");
-
-        const buildRes = await fetch("/api/youtube/import", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: ctrl.signal,
-          body: JSON.stringify({ mode: "multi-creator", urls }),
-        });
-        const buildData = (await buildRes.json()) as {
-          ok?: boolean;
-          course?: Course;
-          error?: string;
-        };
-        if (!alive()) return;
-
-        if (!buildRes.ok || !buildData.course) {
-          failPipeline("error", "build", buildData.error || "Could not build multi-creator course.");
-          return;
-        }
-
-        saveCustomCourse(buildData.course);
-        setCreatedCourse(buildData.course);
-        setPipelineTargetSlug(buildData.course.slug);
-        setPipelineProgress(100);
-        setPipelineStatus("ready-new");
-        setPipelineHeadline("Everything is ready — opening your course!");
-        const builtModsB = buildData.course.modules.length;
-        setPipelineSubline(
-          `${builtModsB} ${builtModsB === 1 ? "module" : "modules"} · ${verified.length} ${
-            verified.length === 1 ? "video" : "videos"
-          } · ${exactDur}`
-        );
-        updateStep("build", {
-          status: "done",
-          detail: `${creators.length} creators credited & course live!`,
-        });
-        setPipelinePreview((prev) =>
-          prev
-            ? {
-                ...prev,
-                title: buildData.course!.title,
-                moduleCount: buildData.course!.modules.length,
-              }
-            : prev
-        );
-        triggerCompanionEvent("certificate", "Your multi-creator track is live! Opening now.");
-        startAutoOpenCountdown(buildData.course.slug);
+        pendingBuildPayloadRef.current = { mode: "multi-creator", urls };
+        setPipelineProgress(88);
+        setPipelineStatus("ready-to-create");
+        setPipelineHeadline("Everything detected — ready to create!");
+        setPipelineSubline(`${exactDur} · ${verified.length} videos · ${stats.language}`);
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
         failPipeline("error", "timing", "Network issue contacting YouTube. Please paste again.");
       }
     },
-    [pipelineActive, stopCountdown, clearFeedback, startAutoOpenCountdown]
+    [pipelineActive, clearFeedback]
   );
 
   // Auto-start when redirected from Navbar search (`/create?url=...`)
@@ -1438,7 +1406,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       }
       deleteCustomCourse(slugToDelete);
       if (createdCourse?.slug === slugToDelete) setCreatedCourse(null);
-      setConfirmDeleteSlug(null);
     } catch {
       setDeleteError("Network error while removing this course. Please try again.");
     } finally {
@@ -1530,8 +1497,14 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
 
       saveCustomCourse(data.course);
       setCreatedCourse(data.course);
-      triggerCompanionEvent("certificate", "Course ready! Taking you right in.");
-      router.push(`/learn/${data.course.slug}`);
+      triggerCompanionEvent(
+        "kiss",
+        "Blowing you a sweet little kiss—opening your course syllabus!",
+        { force: true }
+      );
+      navTimerRef.current = setTimeout(() => {
+        router.push(`/courses/${data.course!.slug}`);
+      }, KISS_NAV_DELAY_MS);
     } catch {
       setError("Network timeout while contacting YouTube. Please retry.");
     } finally {
@@ -1731,7 +1704,10 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                       aria-selected={active}
                       onClick={() => {
                         pipelineAbortRef.current?.abort();
-                        stopCountdown();
+                        if (navTimerRef.current) {
+                          clearTimeout(navTimerRef.current);
+                          navTimerRef.current = null;
+                        }
                         setPipelineActive(false);
                         setMode(tab.id);
                         clearFeedback();
@@ -1850,7 +1826,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                       { label: "Auto chapter splitting", Icon: Scissors, color: "text-[#0D9488]" },
                       { label: "Topic, level & language", Icon: Globe, color: "text-sky-600" },
                       { label: "EduGate verified", Icon: ShieldCheck, color: "text-emerald-600" },
-                      { label: "Auto-opens course", Icon: Play, color: "text-amber-600" },
+                      { label: "Opens full syllabus", Icon: CheckCircle2, color: "text-amber-600" },
                     ].map(({ label, Icon, color }) => (
                       <span
                         key={label}
@@ -1872,26 +1848,16 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                   preview={pipelinePreview}
                   status={pipelineStatus}
                   targetSlug={pipelineTargetSlug}
-                  countdownSeconds={countdownSeconds}
                   headline={pipelineHeadline}
                   subline={pipelineSubline}
                   blockedMeta={blockedMeta}
                   errorText={error}
                   skippedNote={pipelineSkippedNote}
-                  onOpenNow={() => {
-                    if (pipelineTargetSlug) openCourseSlug(pipelineTargetSlug);
-                  }}
-                  onPauseToggle={() => {
-                    if (countdownSeconds !== null) {
-                      redirectPausedRef.current = true;
-                      stopCountdown();
-                    } else if (pipelineTargetSlug) {
-                      redirectPausedRef.current = false;
-                      startAutoOpenCountdown(pipelineTargetSlug);
-                    }
+                  onCreateCourse={() => void handleConfirmCreateFromAuto()}
+                  onOpenSyllabus={() => {
+                    if (pipelineTargetSlug) openSyllabusSlug(pipelineTargetSlug);
                   }}
                   onCustomize={() => {
-                    redirectPausedRef.current = true;
                     pipelineCustomizeRef.current?.();
                   }}
                   onReset={resetAutoPipeline}
@@ -2243,11 +2209,11 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                         {loading ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Building &amp; Opening...</span>
+                            <span>Creating...</span>
                           </>
                         ) : (
                           <>
-                            <span>Build &amp; Open Course</span>
+                            <span>Create Course</span>
                             <ArrowRight className="w-4 h-4" />
                           </>
                         )}
@@ -2331,16 +2297,16 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
             </div>
           )}
 
-          {/* Saved Custom Courses */}
+          {/* Compact Created Courses Grid (Small Cards + 3-Dots Edit & Delete) */}
           {savedCustomCourses.length > 0 && (
-            <section className="space-y-4 pt-4">
+            <section className="space-y-3.5 pt-4" data-testid="created-courses-section">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display font-bold text-lg text-[#0B1220]">
+                <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
                   Your Created Courses ({savedCustomCourses.length})
                 </h2>
                 <span className="text-xs font-medium text-slate-500 inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#0D9488]" aria-hidden="true" />
-                  Ready to resume
+                  Synced live
                 </span>
               </div>
               {deleteError && (
@@ -2348,59 +2314,16 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                   {deleteError}
                 </p>
               )}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {savedCustomCourses.map((c) => {
-                  const rowCreators = resolveCourseCreators(c);
-                  const isConfirming = confirmDeleteSlug === c.slug;
-                  const isDeleting = deletingSlug === c.slug;
-                  return (
-                    <div
-                      key={c.slug}
-                      data-testid={`saved-course-${c.slug}`}
-                      className="rounded-2xl bg-white border border-slate-200/90 hover:border-[#4F46E5]/45 overflow-hidden flex flex-col transition-colors"
-                    >
-                      <Link href={`/learn/${c.slug}`} className="flex flex-col flex-1">
-                        <div className="aspect-video w-full bg-slate-100 overflow-hidden">
-                          <Image src={c.thumbnailUrl} alt={c.title} width={400} height={225} unoptimized className="w-full h-full object-cover" />
-                        </div>
-                        <div className="p-3.5 pb-2 space-y-1.5 flex-1">
-                          <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500 min-w-0">
-                            <CreatorAvatarStack creators={rowCreators} sizeClass="h-4 w-4 text-[8px]" maxVisible={5} />
-                            <span className="truncate">
-                              {rowCreators.map((cr) => cr.name).join(", ")} · {getAllLessonsCount(c)} lessons ·{" "}
-                              {formatTotalMinutesExact(c.totalMinutes, c.durationHours)}
-                            </span>
-                          </div>
-                          <p className="font-display font-bold text-sm text-[#0B1220] line-clamp-2">{c.title}</p>
-                        </div>
-                      </Link>
-                      <div className="px-3.5 py-2.5 border-t border-slate-100 flex items-center justify-between gap-2 bg-[#FAFBFD]">
-                        {isConfirming ? (
-                          <>
-                            <span className="text-[11px] font-semibold text-rose-700">Remove course?</span>
-                            <div className="flex items-center gap-1.5">
-                              <button type="button" disabled={isDeleting} onClick={() => setConfirmDeleteSlug(null)} className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 cursor-pointer">Cancel</button>
-                              <button type="button" disabled={isDeleting} onClick={() => void handleDeleteCreatedCourse(c.slug)} className="h-7 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-semibold cursor-pointer">
-                                {isDeleting ? "..." : "Delete"}
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0D9488]">
-                              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Verified Edu</span>
-                            </span>
-                            <button type="button" onClick={() => setConfirmDeleteSlug(c.slug)} className="h-7 px-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer">
-                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Delete</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {savedCustomCourses.map((c) => (
+                  <CreatedCourseSmallCard
+                    key={c.slug}
+                    course={c}
+                    deleting={deletingSlug === c.slug}
+                    onEdit={(courseToEdit) => setEditingCourse(courseToEdit)}
+                    onDelete={(slug) => void handleDeleteCreatedCourse(slug)}
+                  />
+                ))}
               </div>
             </section>
           )}
@@ -2408,6 +2331,17 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       </main>
 
       <Footer />
+
+      {editingCourse && (
+        <EditCourseModal
+          course={editingCourse}
+          onClose={() => setEditingCourse(null)}
+          onSaved={(updated) => {
+            updateCustomCourse(updated.slug, updated);
+            setEditingCourse(null);
+          }}
+        />
+      )}
     </div>
   );
 }

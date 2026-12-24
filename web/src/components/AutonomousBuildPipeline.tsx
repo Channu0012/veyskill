@@ -10,7 +10,6 @@ import {
   Globe,
   Layers,
   Loader2,
-  Pause,
   Play,
   RotateCcw,
   ShieldAlert,
@@ -42,7 +41,6 @@ export interface PipelinePreviewCard {
   level?: string;
   language?: string;
   eduScore?: number;
-  badgeText?: string;
 }
 
 interface AutonomousBuildPipelineProps {
@@ -50,9 +48,16 @@ interface AutonomousBuildPipelineProps {
   steps: PipelineStepItem[];
   progressPct: number;
   preview: PipelinePreviewCard | null;
-  status: "running" | "ready-new" | "ready-existing" | "blocked" | "error" | "paused";
+  status:
+    | "running"
+    | "ready-to-create"
+    | "creating"
+    | "ready-new"
+    | "ready-existing"
+    | "blocked"
+    | "error"
+    | "paused";
   targetSlug: string | null;
-  countdownSeconds: number | null;
   headline: string;
   subline?: string;
   blockedMeta?: {
@@ -62,8 +67,8 @@ interface AutonomousBuildPipelineProps {
   } | null;
   errorText?: string | null;
   skippedNote?: string | null;
-  onOpenNow: () => void;
-  onPauseToggle: () => void;
+  onCreateCourse?: () => void;
+  onOpenSyllabus: () => void;
   onCustomize?: () => void;
   onReset: () => void;
 }
@@ -75,18 +80,19 @@ export function AutonomousBuildPipeline({
   preview,
   status,
   targetSlug,
-  countdownSeconds,
   headline,
   subline,
   blockedMeta,
   errorText,
   skippedNote,
-  onOpenNow,
-  onPauseToggle,
+  onCreateCourse,
+  onOpenSyllabus,
   onCustomize,
   onReset,
 }: AutonomousBuildPipelineProps) {
   const isReady = status === "ready-new" || status === "ready-existing";
+  const isReadyToCreate = status === "ready-to-create";
+  const isCreating = status === "creating";
   const isFailed = status === "blocked" || status === "error";
 
   return (
@@ -102,7 +108,7 @@ export function AutonomousBuildPipeline({
           className={`h-full transition-[width] duration-500 ease-(--ease-out) ${
             isFailed
               ? "bg-amber-500"
-              : isReady
+              : isReady || isReadyToCreate
               ? "bg-linear-to-r from-[#0D9488] via-emerald-500 to-[#4F46E5]"
               : "bg-linear-to-r from-[#4F46E5] via-[#6366F1] to-[#0D9488]"
           }`}
@@ -119,8 +125,13 @@ export function AutonomousBuildPipeline({
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
-                    {status === "ready-existing" ? "Already Ready on Veyskill" : "Course Built"}
+                    {status === "ready-existing" ? "Already Ready on Veyskill" : "Course Created"}
                   </span>
+                </span>
+              ) : isReadyToCreate ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-[#0F766E]">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Auto-Detected · Ready</span>
                 </span>
               ) : isFailed ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
@@ -156,7 +167,6 @@ export function AutonomousBuildPipeline({
 
         {/* 2-Column Body: Live Checklist + Clean Course Card */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Live Autonomous Steps */}
           <div className="lg:col-span-7 space-y-2.5">
             {steps.map((step) => {
               const isDone = step.status === "done";
@@ -260,7 +270,6 @@ export function AutonomousBuildPipeline({
             )}
           </div>
 
-          {/* Live Clean Preview Card */}
           <div className="lg:col-span-5">
             {preview ? (
               <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/90 overflow-hidden shadow-xs">
@@ -357,7 +366,69 @@ export function AutonomousBuildPipeline({
           </div>
         </div>
 
-        {/* Auto-Launch Footer Bar */}
+        {/* Click-to-Create Bar (shows kissing motion -> Syllabus!) */}
+        {(isReadyToCreate || isCreating) && onCreateCourse && (
+          <div
+            data-testid="auto-create-bar"
+            className="rounded-2xl bg-linear-to-r from-[#0B1220] via-[#172038] to-[#1E1B4B] p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="space-y-0.5">
+              <p className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                {isCreating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-teal-300" aria-hidden="true" />
+                    <span>Saving course &amp; opening syllabus...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-teal-300" aria-hidden="true" />
+                    <span>Everything auto-detected — click Create Course!</span>
+                  </>
+                )}
+              </p>
+              <p className="text-xs text-slate-300">
+                Saves to the real-time database and opens your full syllabus right away.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onCustomize && !isCreating && (
+                <button
+                  type="button"
+                  onClick={onCustomize}
+                  data-testid="pipeline-customize-btn"
+                  className="btn-press h-10 px-4 rounded-full bg-white/12 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Customize</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={isCreating}
+                onClick={onCreateCourse}
+                data-testid="pipeline-create-course-btn"
+                className="btn-press h-10 px-6 rounded-full bg-white hover:bg-rose-50 disabled:opacity-70 text-[#0B1220] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {isCreating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-[#4F46E5]" aria-hidden="true" />
+                    <span>Creating...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-rose-500" aria-hidden="true" />
+                    <span>Create Course</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Existing or Newly Created Syllabus Launch Bar */}
         {isReady && targetSlug && (
           <div
             data-testid="auto-launch-bar"
@@ -365,67 +436,40 @@ export function AutonomousBuildPipeline({
           >
             <div className="space-y-0.5">
               <p className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
-                {countdownSeconds !== null ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-teal-300" aria-hidden="true" />
-                    <span>
-                      Opening your course in {countdownSeconds}s...
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-teal-300" aria-hidden="true" />
-                    <span>Your course is ready — launch whenever you want</span>
-                  </>
-                )}
+                <CheckCircle2 className="w-4 h-4 text-teal-300" aria-hidden="true" />
+                <span>
+                  {status === "ready-existing"
+                    ? "Already live on Veyskill — open its syllabus"
+                    : "Course created — opening syllabus!"}
+                </span>
               </p>
               <p className="text-xs text-slate-300">
-                All timing, modules, quizzes, and transcripts are wired automatically.
+                All timing, modules, quizzes, and transcripts are synced in real time.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onPauseToggle}
-                data-testid="auto-launch-pause-btn"
-                className="btn-press h-10 px-4 rounded-full bg-white/12 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                {countdownSeconds !== null ? (
-                  <>
-                    <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Stay here</span>
-                  </>
-                ) : (
-                  <>
-                    <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Paused</span>
-                  </>
-                )}
-              </button>
-
               <Link
-                href={`/courses/${targetSlug}`}
+                href={`/learn/${targetSlug}`}
                 className="btn-press h-10 px-4 rounded-full bg-white/12 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
-                <span>Syllabus</span>
+                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                <span>Start Lesson</span>
               </Link>
 
               <button
                 type="button"
-                onClick={onOpenNow}
+                onClick={onOpenSyllabus}
                 data-testid="auto-launch-open-btn"
                 className="btn-press h-10 px-5 rounded-full bg-white hover:bg-teal-50 text-[#0B1220] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 fill-current text-[#0D9488]" aria-hidden="true" />
-                <span>Open Course</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Open Syllabus</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* Pause & Customize button while running */}
         {status === "running" && onCustomize && (
           <div className="flex items-center justify-end">
             <button
@@ -435,7 +479,7 @@ export function AutonomousBuildPipeline({
               className="text-xs font-semibold text-slate-500 hover:text-[#4F46E5] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Pause &amp; customize manually</span>
+              <span>Customize manually</span>
             </button>
           </div>
         )}

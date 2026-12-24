@@ -373,6 +373,16 @@ export async function getCloudCourseRawStatus(slug: string) {
   return getFsDocStatus<Course>(`courses/${encodeURIComponent(slug)}`);
 }
 
+export async function updateCloudCourseFields(
+  slug: string,
+  fields: Record<string, unknown>
+): Promise<{ ok: boolean; status: number }> {
+  return patchFsDocFields(`courses/${encodeURIComponent(slug)}`, {
+    ...fields,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export async function softDeleteCloudCourse(
   slug: string
 ): Promise<{ ok: boolean; status: number }> {
@@ -382,7 +392,10 @@ export async function softDeleteCloudCourse(
   });
 }
 
-export async function listCloudCourses(options?: { fresh?: boolean }): Promise<Course[]> {
+export async function listCloudCourses(options?: {
+  fresh?: boolean;
+  includeOwnerToken?: boolean;
+}): Promise<Course[]> {
   const rows = await listFsCollection<Partial<Course>>("courses", {
     pageSize: 60,
     maxPages: 3, // Scales smoothly up to 180 courses cleanly
@@ -420,6 +433,7 @@ export async function listCloudCourses(options?: { fresh?: boolean }): Promise<C
       "creatorCount",
       "verifiedYoutubeUrl",
       "ownerUid",
+      ...(options?.includeOwnerToken ? ["ownerTokenHash"] : []),
       "status",
       "certEligible",
       "eduGate",
@@ -524,7 +538,7 @@ export async function deleteSourceIndex(sourceKey: string): Promise<boolean> {
 }
 
 export async function publishCatalogPing(
-  action: "created" | "deleted",
+  action: "created" | "updated" | "deleted",
   slug: string
 ): Promise<void> {
   try {

@@ -471,10 +471,10 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 href="/create"
                 onClick={() => {
                   setExploreOpen(false);
-                  triggerNavBuddy(
-                    "nav-create",
-                    "create",
-                    "Building a course? I will stay right here and cheer you on."
+                  triggerCompanionEvent(
+                    "kiss",
+                    "Blowing you a sweet little kiss—let's build a brilliant course together!",
+                    { force: true }
                   );
                 }}
                 className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
@@ -1329,10 +1329,10 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 href="/create"
                 onClick={() => {
                   setMobileOpen(false);
-                  triggerNavBuddy(
-                    "nav-create",
-                    "create",
-                    "Building a course? I will stay right here and cheer you on."
+                  triggerCompanionEvent(
+                    "kiss",
+                    "Blowing you a sweet little kiss—let's build a brilliant course together!",
+                    { force: true }
                   );
                 }}
                 className="px-3.5 py-2.5 rounded-lg text-[#4F46E5] hover:bg-indigo-50"

@@ -278,6 +278,72 @@ export function subscribeTeamActivity(
   };
 }
 
+export interface CatalogLiveEvent {
+  action: "created" | "updated" | "deleted";
+  slug: string;
+  updatedAt: string;
+}
+
+export function subscribeCatalogLive(
+  onEvent: (event: CatalogLiveEvent) => void
+): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  let disposed = false;
+  let cleanupInner: (() => void) | null = null;
+  let seenInitial = false;
+
+  void (async () => {
+    try {
+      const [{ getRealtimeDb }, { onValue, ref }] = await Promise.all([
+        import("@/lib/firebase"),
+        import("firebase/database"),
+      ]);
+
+      if (disposed) return;
+      const rtdb = getRealtimeDb();
+      if (!rtdb) return;
+
+      const catalogRef = ref(rtdb, "catalog_live");
+      const unsubscribe = onValue(
+        catalogRef,
+        (snapshot) => {
+          if (disposed) return;
+          const val = snapshot.val() as CatalogLiveEvent | null;
+          if (!seenInitial) {
+            seenInitial = true;
+            return;
+          }
+          if (val?.slug && val?.updatedAt) {
+            onEvent(val);
+          }
+        },
+        () => {
+          // Non-blocking fallback handled by REST /api/courses
+        }
+      );
+
+      cleanupInner = () => unsubscribe();
+      if (disposed) {
+        cleanupInner();
+        cleanupInner = null;
+      }
+    } catch {
+      // Ignore RTDB offline errors cleanly
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    if (cleanupInner) {
+      cleanupInner();
+      cleanupInner = null;
+    }
+  };
+}
+
 export function subscribeLeaderboardLive(
   onUpdate: (entries: StudentRankingEntry[]) => void
 ): () => void {

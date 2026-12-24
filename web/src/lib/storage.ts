@@ -162,6 +162,45 @@ export function deleteCustomCourse(slug: string): void {
   }
 }
 
+export function updateCustomCourse(slug: string, patch: Partial<Course>): void {
+  const current = getCustomCourses();
+  const next = current.map((item) =>
+    item.slug === slug ? { ...item, ...patch } : item
+  );
+  if (safeBrowserWindow()) {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.customCourses, JSON.stringify(next));
+      emitStorageChange(true);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+export function mergeCloudCreatedCourses(cloudCourses: Course[]): void {
+  if (!safeBrowserWindow() || !Array.isArray(cloudCourses)) return;
+  const local = getCustomCourses();
+  const mergedMap = new Map<string, Course>();
+  for (const c of local) {
+    if (c?.slug) mergedMap.set(c.slug, c);
+  }
+  for (const c of cloudCourses) {
+    if (c?.slug && c.status !== "deleted") {
+      const prev = mergedMap.get(c.slug);
+      mergedMap.set(c.slug, prev ? { ...prev, ...c } : c);
+    }
+  }
+  try {
+    window.localStorage.setItem(
+      STORAGE_KEYS.customCourses,
+      JSON.stringify(Array.from(mergedMap.values()))
+    );
+    emitStorageChange(false);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function getAllAvailableCourses(): Course[] {
   return [...getCustomCourses(), ...CURATED_COURSES];
 }

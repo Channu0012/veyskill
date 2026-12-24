@@ -15,7 +15,6 @@ import {
   Play,
   Settings,
   Timer,
-  Trash2,
   Trophy,
   Users,
 } from "lucide-react";
@@ -23,9 +22,14 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 import { DashboardSettingsPanel } from "@/components/DashboardSettingsPanel";
+import { CreatedCourseSmallCard } from "@/components/CreatedCourseSmallCard";
+import { EditCourseModal } from "@/components/EditCourseModal";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { getCertificateDisplayTitle, getCertificateShortCode } from "@/lib/certificateFormat";
-import { subscribeLeaderboardLive } from "@/lib/cloudClient";
+import {
+  subscribeCatalogLive,
+  subscribeLeaderboardLive,
+} from "@/lib/cloudClient";
 import {
   computeDeduplicatedStandings,
   type PublicRankedLearner,
@@ -44,8 +48,11 @@ import {
   getAllProgressMap,
   getCustomCourses,
   getEarnedCertificates,
+  mergeCloudCreatedCourses,
+  updateCustomCourse,
 } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
+import type { Course } from "@/lib/types";
 
 type DashboardTab = "overview" | "rankings" | "settings";
 type RankedRow = PublicRankedLearner;
@@ -70,7 +77,7 @@ export function DashboardClient() {
   const [totalLearners, setTotalLearners] = useState<number>(0);
   const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
   const [brokenRankPhotos, setBrokenRankPhotos] = useState<Record<string, true>>({});
-  const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [myTeams, setMyTeams] = useState<
@@ -147,6 +154,34 @@ export function DashboardClient() {
     };
   }, [user, standings?.myRank, standings?.myEntry?.totalXp]);
 
+  // Live real-time sync for created courses (Firestore + RTDB catalog_live)
+  useEffect(() => {
+    let active = true;
+    const pullMine = () => {
+      fetch("/api/courses?mine=1", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { ok?: boolean; courses?: Course[] } | null) => {
+          if (active && data?.ok && Array.isArray(data.courses)) {
+            mergeCloudCreatedCourses(data.courses);
+          }
+        })
+        .catch(() => {});
+    };
+    pullMine();
+    const unsub = subscribeCatalogLive((ev) => {
+      if (!active) return;
+      if (ev.action === "deleted") {
+        deleteCustomCourse(ev.slug);
+      } else {
+        pullMine();
+      }
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [user]);
+
   const handleDeleteCustom = async (slugToDelete: string) => {
     if (deletingSlug) return;
     setDeletingSlug(slugToDelete);
@@ -161,7 +196,6 @@ export function DashboardClient() {
         return;
       }
       deleteCustomCourse(slugToDelete);
-      setConfirmDeleteSlug(null);
     } catch {
       setDeleteError("Network error while removing this course. Please try again.");
     } finally {
@@ -795,45 +829,13 @@ export function DashboardClient() {
                   ) : (
                     <div className="space-y-2.5">
                       {snapshot.customCourses.map((c) => (
-                        <div
+                        <CreatedCourseSmallCard
                           key={c.slug}
-                          className="rounded-2xl border border-slate-200/80 bg-[#F8FAFD] p-3.5 flex items-center justify-between gap-2.5"
-                        >
-                          <Link
-                            href={`/learn/${c.slug}`}
-                            className="min-w-0 flex-1 text-xs font-semibold text-[#0B1220] hover:text-[#4F46E5] truncate"
-                          >
-                            {c.title}
-                          </Link>
-                          {confirmDeleteSlug === c.slug ? (
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                disabled={deletingSlug === c.slug}
-                                onClick={() => void handleDeleteCustom(c.slug)}
-                                className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10.5px] font-bold cursor-pointer"
-                              >
-                                {deletingSlug === c.slug ? "..." : "Delete"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteSlug(null)}
-                                className="px-2 py-1 rounded-full bg-white border border-slate-200 text-[10.5px] font-semibold text-slate-600 cursor-pointer"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteSlug(c.slug)}
-                              aria-label={`Delete ${c.title}`}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
+                          course={c}
+                          deleting={deletingSlug === c.slug}
+                          onEdit={(courseToEdit) => setEditingCourse(courseToEdit)}
+                          onDelete={(slug) => void handleDeleteCustom(slug)}
+                        />
                       ))}
                     </div>
                   )}
@@ -882,6 +884,17 @@ export function DashboardClient() {
       </main>
 
       <Footer />
+
+      {editingCourse && (
+        <EditCourseModal
+          course={editingCourse}
+          onClose={() => setEditingCourse(null)}
+          onSaved={(updated) => {
+            updateCustomCourse(updated.slug, updated);
+            setEditingCourse(null);
+          }}
+        />
+      )}
     </div>
   );
 }
