@@ -1025,6 +1025,83 @@ h4,
   animation: legalBadgeReveal 280ms var(--ease-out) both;
 }
 
+/* 3D Orbital Top 10 Rankings Stage */
+@keyframes veyRankBeamSpin {
+  0% {
+    --beam-angle: 0deg;
+  }
+  100% {
+    --beam-angle: 360deg;
+  }
+}
+
+@keyframes veyRankDashFlow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes veyRankCorePulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.vey-rank-beam-gold {
+  background: conic-gradient(
+    from var(--beam-angle),
+    rgba(245, 158, 11, 0.96) 0deg,
+    rgba(253, 224, 71, 0.96) 58deg,
+    rgba(79, 70, 229, 0.35) 140deg,
+    rgba(13, 148, 136, 0.45) 210deg,
+    rgba(245, 158, 11, 0.18) 300deg,
+    rgba(245, 158, 11, 0.96) 360deg
+  );
+  animation: veyRankBeamSpin 4.4s linear infinite;
+}
+
+.vey-rank-beam-accent {
+  background: conic-gradient(
+    from var(--beam-angle),
+    rgba(79, 70, 229, 0.85) 0deg,
+    rgba(13, 148, 136, 0.78) 110deg,
+    rgba(226, 232, 240, 0.35) 210deg,
+    rgba(79, 70, 229, 0.85) 360deg
+  );
+  animation: veyRankBeamSpin 7.5s linear infinite;
+}
+
+.vey-rank-track-dash {
+  animation: veyRankDashFlow 2.8s linear infinite;
+}
+
+.vey-rank-track-dash-rev {
+  animation: veyRankDashFlow 4.2s linear infinite reverse;
+}
+
+.vey-rank-live-dot {
+  animation: veyRankCorePulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vey-rank-beam-gold,
+  .vey-rank-beam-accent,
+  .vey-rank-track-dash,
+  .vey-rank-track-dash-rev,
+  .vey-rank-live-dot {
+    animation: none !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
