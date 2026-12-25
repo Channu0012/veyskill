@@ -18,18 +18,62 @@ let cachedApp: App | null | undefined;
 let cachedDb: Firestore | null | undefined;
 let cachedRtdb: Database | null | undefined;
 
+function normalizeRawServiceAccount(raw: string): string {
+  let s = raw.trim();
+  // Strip accidental wrapping quotes added by shells or clipboard managers
+  if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"'))) {
+    s = s.slice(1, -1).trim();
+  }
+  // Handle double-encoded JSON string or backslash-escaped quotes
+  if (s.startsWith('{\\"') || s.startsWith('{\\n')) {
+    s = s.replace(/\\"/g, '"').replace(/\\\\n/g, "\\n");
+  }
+  // Support base64-encoded service account JSON
+  if (!s.startsWith("{") && /^[A-Za-z0-9+/=\s]+$/.test(s) && s.length > 100) {
+    try {
+      const decoded = Buffer.from(s.replace(/\s+/g, ""), "base64").toString("utf8").trim();
+      if (decoded.startsWith("{")) s = decoded;
+    } catch {
+      // Keep original string for diagnostic error reporting
+    }
+  }
+  return s;
+}
+
 function parseServiceAccount(): ServiceAccountShape | null {
   const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
   if (rawJson) {
+    const normalized = normalizeRawServiceAccount(rawJson);
+    let parsed: {
+      project_id?: string;
+      projectId?: string;
+      client_email?: string;
+      clientEmail?: string;
+      private_key?: string;
+      privateKey?: string;
+    } | null = null;
+
     try {
-      const parsed = JSON.parse(rawJson) as {
-        project_id?: string;
-        projectId?: string;
-        client_email?: string;
-        clientEmail?: string;
-        private_key?: string;
-        privateKey?: string;
-      };
+      parsed = JSON.parse(normalized);
+    } catch {
+      // Fallback: repair literal line breaks inside private_key JSON string
+      try {
+        const repaired = normalized.replace(
+          /("private_key"\s*:\s*")([\s\S]*?)(")/,
+          (_m, p1: string, body: string, p3: string) =>
+            `${p1}${body.replace(/\r?\n/g, "\\n")}${p3}`
+        );
+        parsed = JSON.parse(repaired);
+      } catch (err) {
+        const reason = err instanceof Error ? err.message.slice(0, 80) : "parse_error";
+        console.error(
+          `[veyskill] Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON (len=${rawJson.length}, starts=${normalized.slice(0, 1) === "{" ? "brace" : "other"}, ends=${normalized.endsWith("}") ? "brace" : "other"}, reason=${reason})`
+        );
+        return null;
+      }
+    }
+
+    if (parsed) {
       const projectId =
         parsed.project_id ||
         parsed.projectId ||
@@ -43,9 +87,9 @@ function parseServiceAccount(): ServiceAccountShape | null {
       if (projectId && clientEmail && privateKey) {
         return { projectId, clientEmail, privateKey };
       }
-    } catch {
-      console.error("[veyskill] Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON");
-      return null;
+      console.error(
+        `[veyskill] FIREBASE_SERVICE_ACCOUNT_JSON missing fields (projectId=${Boolean(projectId)}, clientEmail=${Boolean(clientEmail)}, privateKey=${Boolean(privateKey)})`
+      );
     }
   }
 

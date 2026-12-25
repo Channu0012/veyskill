@@ -380,9 +380,17 @@ export function subscribeLeaderboardLive(
     try {
       const res = await fetch("/api/rankings?limit=10", { cache: "no-store" });
       if (!disposed && res.ok) {
-        const data = (await res.json()) as { rankings?: StudentRankingEntry[] };
-        if (Array.isArray(data.rankings) && data.rankings.length > 0) {
-          onUpdate(data.rankings);
+        const data = (await res.json()) as {
+          leaderboard?: StudentRankingEntry[];
+          rankings?: StudentRankingEntry[];
+        };
+        const rows = Array.isArray(data.leaderboard)
+          ? data.leaderboard
+          : Array.isArray(data.rankings)
+          ? data.rankings
+          : [];
+        if (rows.length > 0) {
+          onUpdate(rows);
         }
       }
     } catch {
