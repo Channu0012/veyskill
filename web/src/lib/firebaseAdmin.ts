@@ -40,6 +40,38 @@ function normalizeRawServiceAccount(raw: string): string {
   return s;
 }
 
+function extractFirstJsonObject(input: string): string | null {
+  const start = input.indexOf("{");
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return input.slice(start, i + 1);
+      }
+    }
+  }
+  return null;
+}
+
 function parseServiceAccount(): ServiceAccountShape | null {
   const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
   if (rawJson) {
@@ -53,24 +85,43 @@ function parseServiceAccount(): ServiceAccountShape | null {
       privateKey?: string;
     } | null = null;
 
-    try {
-      parsed = JSON.parse(normalized);
-    } catch {
-      // Fallback: repair literal line breaks inside private_key JSON string
-      try {
-        const repaired = normalized.replace(
+    const candidates = [
+      normalized,
+      normalized.replace(
+        /("private_key"\s*:\s*")([\s\S]*?)(")/,
+        (_m, p1: string, body: string, p3: string) =>
+          `${p1}${body.replace(/\r?\n/g, "\\n")}${p3}`
+      ),
+    ];
+    const firstObj = extractFirstJsonObject(normalized);
+    if (firstObj && firstObj !== normalized) {
+      candidates.push(firstObj);
+      candidates.push(
+        firstObj.replace(
           /("private_key"\s*:\s*")([\s\S]*?)(")/,
           (_m, p1: string, body: string, p3: string) =>
             `${p1}${body.replace(/\r?\n/g, "\\n")}${p3}`
-        );
-        parsed = JSON.parse(repaired);
+        )
+      );
+    }
+
+    let lastErr: unknown = null;
+    for (const candidate of candidates) {
+      try {
+        parsed = JSON.parse(candidate);
+        lastErr = null;
+        break;
       } catch (err) {
-        const reason = err instanceof Error ? err.message.slice(0, 80) : "parse_error";
-        console.error(
-          `[veyskill] Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON (len=${rawJson.length}, starts=${normalized.slice(0, 1) === "{" ? "brace" : "other"}, ends=${normalized.endsWith("}") ? "brace" : "other"}, reason=${reason})`
-        );
-        return null;
+        lastErr = err;
       }
+    }
+
+    if (!parsed && lastErr) {
+      const reason = lastErr instanceof Error ? lastErr.message.slice(0, 80) : "parse_error";
+      console.error(
+        `[veyskill] Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON (len=${rawJson.length}, starts=${normalized.slice(0, 1) === "{" ? "brace" : "other"}, ends=${normalized.endsWith("}") ? "brace" : "other"}, reason=${reason})`
+      );
+      return null;
     }
 
     if (parsed) {
