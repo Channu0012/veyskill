@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { usePathname } from "next/navigation";
 import {
-  Droplets,
+  GripVertical,
+  LocateFixed,
   Maximize2,
   Pause,
   Play,
@@ -12,10 +13,8 @@ import {
   Timer,
   Volume2,
   VolumeX,
-  Waves,
   X,
 } from "lucide-react";
-import { WatermarkTimerLayer } from "@/components/WatermarkTimerLayer";
 import { ZenFocusRoomModal } from "@/components/ZenFocusRoomModal";
 import { ambientAudio } from "@/lib/ambientAudio";
 import {
@@ -37,28 +36,62 @@ import {
 import { getConsentSnapshot, subscribeConsent } from "@/lib/consent";
 
 const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
-const WATERMARK_HIDDEN_PREFIXES = ["/login", "/signup", "/c/", "/verify/", "/learn/"];
+const TIMER_POS_KEY = "veyskill_timer_pos_v1";
+const MARGIN = 14;
+const PILL_W_EST = 132;
+const PILL_H_EST = 46;
+
 const PRESETS = [
   { label: "15m", focus: 15, breakM: 3 },
   { label: "25/5", focus: 25, breakM: 5 },
   { label: "50/10", focus: 50, breakM: 10 },
 ];
 
-const GENIE_BUBBLES = [
-  { left: "14%", size: 5.5, delay: "0s", dur: "3.2s" },
-  { left: "31%", size: 4, delay: "1.1s", dur: "4.0s" },
-  { left: "52%", size: 6.5, delay: "0.4s", dur: "3.6s" },
-  { left: "70%", size: 4, delay: "1.7s", dur: "4.2s" },
-  { left: "86%", size: 3.5, delay: "0.8s", dur: "3.1s" },
-];
+interface DockPosition {
+  x: number;
+  y: number;
+}
+
+function clampPosition(x: number, y: number, w = PILL_W_EST, h = PILL_H_EST): DockPosition {
+  if (typeof window === "undefined") return { x, y };
+  const maxX = Math.max(MARGIN, window.innerWidth - w - MARGIN);
+  const maxY = Math.max(MARGIN, window.innerHeight - h - MARGIN);
+  return {
+    x: Math.round(Math.max(MARGIN, Math.min(maxX, x))),
+    y: Math.round(Math.max(MARGIN, Math.min(maxY, y))),
+  };
+}
+
+function loadSavedPosition(): DockPosition | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(TIMER_POS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DockPosition>;
+    if (typeof parsed.x === "number" && typeof parsed.y === "number") {
+      return clampPosition(parsed.x, parsed.y);
+    }
+  } catch {
+    // Ignore malformed position
+  }
+  return null;
+}
+
+function savePosition(pos: DockPosition | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!pos) window.localStorage.removeItem(TIMER_POS_KEY);
+    else window.localStorage.setItem(TIMER_POS_KEY, JSON.stringify(pos));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 function splitClock(totalSeconds: number): { mm: string; ss: string } {
   const safe = Math.max(0, Math.floor(totalSeconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
   return {
-    mm: String(mins).padStart(2, "0"),
-    ss: String(secs).padStart(2, "0"),
+    mm: String(Math.floor(safe / 60)).padStart(2, "0"),
+    ss: String(safe % 60).padStart(2, "0"),
   };
 }
 
@@ -83,16 +116,16 @@ function playSoftBellChime(): void {
     osc.start();
     osc.stop(ctx.currentTime + 0.92);
   } catch {
-    // Ignore autoplay-blocked audio cleanly
+    // Ignore autoplay blocks
   }
 }
 
 /**
- * 3D Liquid-Glass Genie Water Focus Timer System (bottom-right).
- * Powers 3 synchronized surfaces from one timer:
- * 1) Pointer-tilting 3D jelly droplet pill + compact card
- * 2) Giant translucent SVG liquid-water Background Watermark Clock
- * 3) Full-screen Zen Focus Room with built-in Web Audio soundscapes
+ * Draggable 3D Spatial Timepiece.
+ * - Drag & drop anywhere on screen (persisted in localStorage, viewport-clamped).
+ * - Full 3D tilt bezel, counter-rotating gyroscope rings, liquid progress arc & sheen.
+ * - Click unfolds a crisp 3D perspective control deck anchored to the orb's quadrant.
+ * - No intrusive background watermark clock behind pages.
  */
 export function FocusGenieDock() {
   const pathname = usePathname() || "/";
@@ -101,19 +134,31 @@ export function FocusGenieDock() {
   const [closing, setClosing] = useState(false);
   const [zenOpen, setZenOpen] = useState(false);
   const [cookieBannerVisible, setCookieBannerVisible] = useState(false);
+  const [position, setPosition] = useState<DockPosition | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [quadrant, setQuadrant] = useState<{ openUp: boolean; alignRight: boolean }>({
+    openUp: true,
+    alignRight: true,
+  });
 
-  // Tactile 3D jelly pulse & tilt state
-  const [pillSquishKey, setPillSquishKey] = useState(0);
   const [clockPopKey, setClockPopKey] = useState(0);
-  const [sloshKey, setSloshKey] = useState(0);
   const [rippleKey, setRippleKey] = useState(0);
-  const pillRef = useRef<HTMLButtonElement | null>(null);
+  const pillWrapRef = useRef<HTMLDivElement | null>(null);
+  const pillBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Drag physics refs (1:1 tracking, zero layout thrash)
+  const dragPointerIdRef = useRef<number | null>(null);
+  const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const dragStartClientRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragMovedRef = useRef(false);
+  const dragCapturedRef = useRef(false);
+  const livePosRef = useRef<DockPosition | null>(null);
 
   const [timer, setTimer] = useState<PersistedTimerState>(() => getDefaultTimerState());
   const [themeId, setThemeId] = useState<TimerThemeId>("porcelain-studio");
   const [ambient, setAmbient] = useState<TimerAmbientSettings>({
-    watermarkEnabled: true,
+    watermarkEnabled: false,
     soundId: "silent",
     volume: 0.35,
   });
@@ -140,7 +185,10 @@ export function FocusGenieDock() {
       }
       setTimer(loaded);
       setThemeId(getTimerThemeId());
-      setAmbient(getTimerAmbientSettings());
+      setAmbient({ ...getTimerAmbientSettings(), watermarkEnabled: false });
+      const savedPos = loadSavedPosition();
+      setPosition(savedPos);
+      livePosRef.current = savedPos;
       setCookieBannerVisible(!getConsentSnapshot().decided);
       setHydrated(true);
     }, 0);
@@ -152,16 +200,31 @@ export function FocusGenieDock() {
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       setClosing(false);
       setOpen(true);
-      setPillSquishKey((k) => k + 1);
-      setSloshKey((k) => k + 1);
     };
+    const onResize = () => {
+      setPosition((prev) => {
+        if (!prev) return prev;
+        const rect = pillWrapRef.current?.getBoundingClientRect();
+        const clamped = clampPosition(
+          prev.x,
+          prev.y,
+          rect?.width || PILL_W_EST,
+          rect?.height || PILL_H_EST
+        );
+        livePosRef.current = clamped;
+        return clamped;
+      });
+    };
+
     window.addEventListener("veyskill:open-focus-timer", onOpenEvent);
+    window.addEventListener("resize", onResize);
 
     return () => {
       clearTimeout(t);
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       unsubConsent();
       window.removeEventListener("veyskill:open-focus-timer", onOpenEvent);
+      window.removeEventListener("resize", onResize);
       ambientAudio.stop();
     };
   }, []);
@@ -173,7 +236,7 @@ export function FocusGenieDock() {
 
   useEffect(() => {
     if (!hydrated) return;
-    saveTimerAmbientSettings(ambient);
+    saveTimerAmbientSettings({ ...ambient, watermarkEnabled: false });
     if ((timer.running || zenOpen) && ambient.soundId !== "silent") {
       ambientAudio.start(ambient.soundId, ambient.volume);
     } else if (ambient.soundId === "silent" || (!timer.running && !zenOpen)) {
@@ -194,7 +257,6 @@ export function FocusGenieDock() {
       const left = Math.max(0, Math.ceil(remainMs / 1000));
       if (left <= 0) {
         if (timer.chimeEnabled) playSoftBellChime();
-        setSloshKey((k) => k + 1);
         setClockPopKey((k) => k + 1);
         if (timer.mode === "focus") {
           recordCompletedFocusMinutes(timer.focusMinutes);
@@ -222,7 +284,6 @@ export function FocusGenieDock() {
       setTimer((prev) =>
         prev.remainingSeconds === left ? prev : { ...prev, remainingSeconds: left }
       );
-      // Schedule next wake precisely right after the next whole-second boundary
       const msToNextSecond = remainMs % 1000 || 1000;
       tickTimeout = setTimeout(tick, Math.max(120, msToNextSecond + 16));
     };
@@ -235,88 +296,177 @@ export function FocusGenieDock() {
   }, [hydrated, timer.running, timer.endAtMs, timer.mode, timer.chimeEnabled, timer.focusMinutes]);
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-  const hideWatermarkByRoute = WATERMARK_HIDDEN_PREFIXES.some((prefix) =>
-    pathname.startsWith(prefix)
-  );
   if (!hydrated || hiddenByRoute || (cookieBannerVisible && !open && !zenOpen)) {
     return null;
   }
 
   const activeTheme = TIMER_THEMES.find((t) => t.id === themeId) ?? TIMER_THEMES[0];
-  const totalForMode =
-    (timer.mode === "focus" ? timer.focusMinutes : timer.breakMinutes) * 60;
+  const totalForMode = (timer.mode === "focus" ? timer.focusMinutes : timer.breakMinutes) * 60;
   const progressRatio =
     totalForMode > 0 ? Math.min(1, Math.max(0, 1 - timer.remainingSeconds / totalForMode)) : 0;
   const progressPct = Math.round(progressRatio * 100);
-  const vesselFillPct = Math.min(96, 36 + progressRatio * 60);
-  const pillFillPct = Math.min(100, 42 + progressRatio * 58);
-
-  const ringRadius = 8.5;
-  const ringCirc = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCirc * (1 - progressRatio);
-  const isLight = activeTheme.isLight;
   const isBreak = timer.mode === "break";
   const clock = splitClock(timer.remainingSeconds);
 
-  const waterFrontColor = isBreak ? "rgba(20, 184, 166, 0.58)" : "rgba(14, 165, 233, 0.56)";
-  const waterBackColor = isBreak ? "rgba(45, 212, 191, 0.36)" : "rgba(56, 189, 248, 0.36)";
-  const waterCrestStroke = isBreak ? "rgba(204, 251, 241, 0.94)" : "rgba(224, 242, 254, 0.95)";
-  const waterBodyGrad = isBreak
-    ? "bg-linear-to-b from-teal-400/52 via-teal-500/58 to-cyan-700/72"
-    : "bg-linear-to-b from-sky-400/50 via-cyan-500/58 to-blue-700/72";
+  // Small pill ring metrics
+  const miniR = 9;
+  const miniCirc = 2 * Math.PI * miniR;
+  const miniOffset = miniCirc * (1 - progressRatio);
 
-  const showWatermark =
-    ambient.watermarkEnabled && timer.running && !zenOpen && !hideWatermarkByRoute;
+  // Large 3D dial ring metrics
+  const dialR = 62;
+  const dialCirc = 2 * Math.PI * dialR;
+  const dialOffset = dialCirc * (1 - progressRatio);
+  const dotAngle = progressRatio * Math.PI * 2 - Math.PI / 2;
+  const dotX = 76 + Math.cos(dotAngle) * dialR;
+  const dotY = 76 + Math.sin(dotAngle) * dialR;
 
-  // Smooth GPU-only 3D perspective pointer tilt on the droplet pill
+  const updateQuadrantFromRect = (rect: DOMRect) => {
+    setQuadrant({
+      openUp: rect.top + rect.height / 2 > window.innerHeight * 0.48,
+      alignRight: rect.left + rect.width / 2 > window.innerWidth * 0.5,
+    });
+  };
+
+  // Pointer 3D Drag (window-level listeners guarantee zero dropped fast drags!) & Hover Tilt
+  const handlePillPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const rect = pillWrapRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    dragPointerIdRef.current = e.pointerId;
+    dragStartClientRef.current = { x: e.clientX, y: e.clientY };
+    dragOffsetRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+    dragMovedRef.current = false;
+    dragCapturedRef.current = false;
+
+    const onWindowMove = (ev: PointerEvent) => {
+      if (dragPointerIdRef.current !== ev.pointerId) return;
+      const dist = Math.hypot(
+        ev.clientX - dragStartClientRef.current.x,
+        ev.clientY - dragStartClientRef.current.y
+      );
+      if (!dragMovedRef.current) {
+        if (dist < 7) return;
+        dragMovedRef.current = true;
+        setIsDragging(true);
+      }
+
+      const wrap = pillWrapRef.current;
+      const btn = pillBtnRef.current;
+      const wRect = wrap?.getBoundingClientRect();
+      const clamped = clampPosition(
+        ev.clientX - dragOffsetRef.current.dx,
+        ev.clientY - dragOffsetRef.current.dy,
+        wRect?.width || PILL_W_EST,
+        wRect?.height || PILL_H_EST
+      );
+      livePosRef.current = clamped;
+      if (wrap) {
+        wrap.style.left = `${clamped.x}px`;
+        wrap.style.top = `${clamped.y}px`;
+        wrap.style.right = "auto";
+        wrap.style.bottom = "auto";
+      }
+      if (btn) {
+        const vx = Math.max(-9, Math.min(9, (ev.clientX - dragStartClientRef.current.x) * 0.035));
+        btn.style.transform = `perspective(520px) scale(1.06) translateZ(18px) rotateZ(${vx.toFixed(1)}deg)`;
+      }
+    };
+
+    const onWindowUp = (ev: PointerEvent) => {
+      if (dragPointerIdRef.current !== ev.pointerId) return;
+      window.removeEventListener("pointermove", onWindowMove);
+      window.removeEventListener("pointerup", onWindowUp);
+      window.removeEventListener("pointercancel", onWindowUp);
+
+      const wasDragged = dragMovedRef.current;
+      dragPointerIdRef.current = null;
+      dragCapturedRef.current = false;
+      setIsDragging(false);
+      if (pillBtnRef.current) pillBtnRef.current.style.transform = "";
+
+      if (wasDragged && livePosRef.current) {
+        setPosition(livePosRef.current);
+        savePosition(livePosRef.current);
+        const wRect = pillWrapRef.current?.getBoundingClientRect();
+        if (wRect) updateQuadrantFromRect(wRect);
+        window.setTimeout(() => {
+          dragMovedRef.current = false;
+        }, 60);
+      }
+    };
+
+    window.addEventListener("pointermove", onWindowMove);
+    window.addEventListener("pointerup", onWindowUp);
+    window.addEventListener("pointercancel", onWindowUp);
+  };
+
   const handlePillPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.pointerType !== "mouse" || !pillRef.current) return;
+    // Subtle idle 3D tilt following cursor (drag moves are handled smoothly on window)
+    if (dragPointerIdRef.current !== null || e.pointerType !== "mouse" || !pillBtnRef.current) {
+      return;
+    }
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const rect = pillRef.current.getBoundingClientRect();
+    const rect = pillBtnRef.current.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    const rx = (-ny * 16).toFixed(2);
-    const ry = (nx * 18).toFixed(2);
-    pillRef.current.style.transform = `perspective(420px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(4px)`;
+    pillBtnRef.current.style.transform = `perspective(440px) rotateX(${(-ny * 20).toFixed(1)}deg) rotateY(${(nx * 22).toFixed(1)}deg) translateZ(8px)`;
+  };
+
+  const handlePillPointerUp = () => {
+    // Handled on window listener so fast drags never drop events
   };
 
   const handlePillPointerLeave = () => {
-    if (pillRef.current) {
-      pillRef.current.style.transform = "";
+    if (!isDragging && pillBtnRef.current) {
+      pillBtnRef.current.style.transform = "";
     }
   };
 
   const triggerTogglePanel = () => {
-    setPillSquishKey((k) => k + 1);
-    setRippleKey((k) => k + 1);
+    if (dragMovedRef.current) return;
+    const rect = pillWrapRef.current?.getBoundingClientRect();
+    if (rect) updateQuadrantFromRect(rect);
+
     if (open && !closing) {
       setClosing(true);
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       closeTimerRef.current = setTimeout(() => {
         setOpen(false);
         setClosing(false);
-      }, 210);
+      }, 200);
       return;
     }
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     setClosing(false);
     setOpen(true);
-    setSloshKey((k) => k + 1);
+    setRippleKey((k) => k + 1);
   };
 
   const handleClosePanel = () => {
-    setPillSquishKey((k) => k + 1);
     setClosing(true);
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       setOpen(false);
       setClosing(false);
-    }, 210);
+    }, 200);
+  };
+
+  const handleResetPosition = () => {
+    livePosRef.current = null;
+    setPosition(null);
+    savePosition(null);
+    setQuadrant({ openUp: true, alignRight: true });
+    if (pillWrapRef.current) {
+      pillWrapRef.current.style.left = "";
+      pillWrapRef.current.style.top = "";
+      pillWrapRef.current.style.right = "";
+      pillWrapRef.current.style.bottom = "";
+    }
   };
 
   const handleStartPause = () => {
     setClockPopKey((k) => k + 1);
-    setSloshKey((k) => k + 1);
     setRippleKey((k) => k + 1);
     if (timer.running) {
       setTimer((prev) => ({ ...prev, running: false, endAtMs: null }));
@@ -324,9 +474,8 @@ export function FocusGenieDock() {
     }
     const targetEnd = Date.now() + Math.max(1, timer.remainingSeconds) * 1000;
     setTimer((prev) => ({ ...prev, running: true, endAtMs: targetEnd }));
-    // Milestone buddy fires STRICTLY ONCE per browser session on first focus start
     if (timer.mode === "focus") {
-      triggerCompanionEvent("focus", "Focus mode on — you got this!", {
+      triggerCompanionEvent("focus", "Focus mode on. Lock in.", {
         onceKey: "focus-start",
       });
     }
@@ -334,19 +483,16 @@ export function FocusGenieDock() {
 
   const handleReset = () => {
     setClockPopKey((k) => k + 1);
-    setSloshKey((k) => k + 1);
     setTimer((prev) => ({
       ...prev,
       running: false,
       endAtMs: null,
-      remainingSeconds:
-        (prev.mode === "focus" ? prev.focusMinutes : prev.breakMinutes) * 60,
+      remainingSeconds: (prev.mode === "focus" ? prev.focusMinutes : prev.breakMinutes) * 60,
     }));
   };
 
   const handleSwitchMode = () => {
     setClockPopKey((k) => k + 1);
-    setSloshKey((k) => k + 1);
     setTimer((prev) => {
       const nextMode = prev.mode === "focus" ? "break" : "focus";
       return {
@@ -361,7 +507,6 @@ export function FocusGenieDock() {
 
   const handleSelectPreset = (focus: number, breakM: number) => {
     setClockPopKey((k) => k + 1);
-    setSloshKey((k) => k + 1);
     setTimer((prev) => ({
       ...prev,
       mode: "focus",
@@ -385,11 +530,6 @@ export function FocusGenieDock() {
   const handleSelectTheme = (id: TimerThemeId) => {
     setThemeId(id);
     setTimerThemeId(id);
-    setSloshKey((k) => k + 1);
-  };
-
-  const handleToggleWatermark = () => {
-    setAmbient((prev) => ({ ...prev, watermarkEnabled: !prev.watermarkEnabled }));
   };
 
   const handleSelectSound = (soundId: AmbientSoundId) => {
@@ -401,18 +541,21 @@ export function FocusGenieDock() {
     ambientAudio.setVolume(volume);
   };
 
+  const rimClass = timer.running
+    ? isBreak
+      ? "vey-timer-rim-break"
+      : "vey-timer-rim-live"
+    : "vey-timer-rim-idle";
+
+  const panelPositionClass = `${quadrant.openUp ? "bottom-full mb-3" : "top-full mt-3"} ${
+    quadrant.alignRight ? "right-0" : "left-0"
+  }`;
+  const panelOrigin = `${quadrant.openUp ? "bottom" : "top"} ${
+    quadrant.alignRight ? "right" : "left"
+  }`;
+
   return (
     <>
-      {/* Giant Translucent Liquid-Water Background Watermark Clock */}
-      <WatermarkTimerLayer
-        visible={showWatermark}
-        mm={clock.mm}
-        ss={clock.ss}
-        progressRatio={progressRatio}
-        isBreak={isBreak}
-        running={timer.running}
-      />
-
       {/* Full-Screen Immersive Zen Focus Room */}
       <ZenFocusRoomModal
         open={zenOpen}
@@ -423,7 +566,6 @@ export function FocusGenieDock() {
         isBreak={isBreak}
         sessionsToday={timer.sessionsToday}
         themeId={themeId}
-        watermarkEnabled={ambient.watermarkEnabled}
         soundId={ambient.soundId}
         volume={ambient.volume}
         onClose={() => setZenOpen(false)}
@@ -431,165 +573,95 @@ export function FocusGenieDock() {
         onReset={handleReset}
         onSwitchMode={handleSwitchMode}
         onSelectTheme={handleSelectTheme}
-        onToggleWatermark={handleToggleWatermark}
         onSelectSound={handleSelectSound}
         onVolumeChange={handleVolumeChange}
       />
 
+      {/* Draggable Anywhere-On-Screen 3D Timepiece Anchor */}
       <div
+        ref={pillWrapRef}
         data-testid="focus-genie-dock"
-        className="no-print fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)]"
-        aria-label="Study focus timer dock"
+        data-timer-custom-pos={position ? "true" : "false"}
+        style={
+          position
+            ? { left: `${position.x}px`, top: `${position.y}px` }
+            : { right: "20px", bottom: "20px" }
+        }
+        className="no-print fixed z-40"
+        aria-label="Draggable 3D study focus timer"
       >
-        {/* Compact 3D Jelly Liquid-Glass Genie Water Card */}
+        {/* 3D Perspective-Unfold Timepiece Control Deck */}
         {open && (
           <div
             data-testid="focus-genie-panel"
-            className={`${
-              closing ? "animate-jelly-card-out" : "animate-jelly-card-in"
-            } w-66 sm:w-70 max-w-[calc(100vw-2rem)] rounded-[28px] overflow-hidden border border-white/90 jelly-glass-card bg-white/95 backdrop-blur-xl`}
+            style={{ transformOrigin: panelOrigin }}
+            className={`absolute ${panelPositionClass} ${
+              closing ? "vey-timer-3d-close" : "vey-timer-3d-open"
+            } w-[276px] sm:w-[292px] max-w-[calc(100vw-24px)] rounded-[28px] overflow-hidden border border-white/85 bg-white/95 backdrop-blur-2xl vey-timer-deck-shadow`}
           >
-            {/* 3D Domed Genie Water Vessel */}
-            <div className="relative h-32 w-full overflow-hidden rounded-b-3xl">
+            {/* Specular Glass Sheen Sweep on Open */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 -left-16 w-24 bg-gradient-to-r from-transparent via-white/45 to-transparent z-30 vey-timer-sheen"
+            />
+
+            {/* Top 3D Orbital Clock Chamber */}
+            <div className="relative h-[214px] w-full overflow-hidden rounded-b-[26px] bg-[#081526]">
+              {/* Studio Wallpaper with Subtle Depth Zoom */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 key={activeTheme.id}
                 src={activeTheme.imageSrc}
-                alt={`${activeTheme.label} focus background`}
-                className={`w-full h-full object-cover animate-timer-theme-fade ${
+                alt={`${activeTheme.label} timer scene`}
+                className={`absolute inset-0 w-full h-full object-cover opacity-88 animate-timer-theme-fade ${
                   timer.running ? "animate-ken-burns" : ""
                 }`}
               />
               <div
                 aria-hidden="true"
                 className={`absolute inset-0 ${
-                  isLight
-                    ? "bg-linear-to-b from-white/25 via-sky-50/15 to-cyan-950/38"
-                    : "bg-linear-to-b from-slate-950/28 via-slate-950/16 to-slate-950/55"
+                  isBreak
+                    ? "bg-gradient-to-b from-teal-950/38 via-slate-950/30 to-teal-950/70"
+                    : "bg-gradient-to-b from-slate-950/42 via-indigo-950/28 to-slate-950/72"
                 }`}
               />
-
-              {/* Sloshing 3D Liquid Genie Water Layer */}
-              <div
-                key={`slosh-${sloshKey}`}
-                aria-hidden="true"
-                data-testid="genie-water-vessel"
-                style={{ height: `${vesselFillPct}%` }}
-                className={`pointer-events-none absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-(--ease-out) ${
-                  sloshKey > 0 ? "animate-jelly-slosh" : ""
-                }`}
-              >
-                <svg
-                  viewBox="0 0 600 24"
-                  preserveAspectRatio="none"
-                  className={`absolute -top-4 left-0 w-[200%] h-5 ${
-                    timer.running ? "animate-genie-wave-back-fast" : "animate-genie-wave-back"
-                  }`}
-                >
-                  <path
-                    d="M0,12 C75,0 150,24 225,12 C300,0 375,24 450,12 C525,0 560,18 600,12 L600,24 L0,24 Z"
-                    fill={waterBackColor}
-                  />
-                </svg>
-
-                <svg
-                  viewBox="0 0 600 24"
-                  preserveAspectRatio="none"
-                  className={`absolute -top-3.5 left-0 w-[200%] h-5 ${
-                    timer.running ? "animate-genie-wave-front-fast" : "animate-genie-wave-front"
-                  }`}
-                >
-                  <path
-                    d="M0,14 C60,26 120,2 180,14 C240,26 300,2 360,14 C420,26 480,2 540,14 C570,20 588,16 600,14 L600,24 L0,24 Z"
-                    fill={waterFrontColor}
-                  />
-                  <path
-                    d="M0,14 C60,26 120,2 180,14 C240,26 300,2 360,14 C420,26 480,2 540,14 C570,20 588,16 600,14"
-                    fill="none"
-                    stroke={waterCrestStroke}
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
-
-                <div className={`absolute inset-0 top-1 ${waterBodyGrad} backdrop-blur-[1.5px] overflow-hidden`}>
-                  {timer.running && (
-                    <div className="absolute inset-y-0 w-24 bg-linear-to-r from-transparent via-white/28 to-transparent animate-timer-shimmer" />
-                  )}
-                  {GENIE_BUBBLES.map((b) => (
-                    <span
-                      key={b.left}
-                      className="absolute bottom-0 rounded-full bg-white/60 border border-white/80 animate-genie-bubble"
-                      style={{
-                        left: b.left,
-                        width: `${b.size}px`,
-                        height: `${b.size}px`,
-                        animationDelay: b.delay,
-                        animationDuration: timer.running ? b.dur : "6.2s",
-                        opacity: timer.running ? 0.82 : 0.38,
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* 3D Glass Dome Specular Highlight Sheen */}
+              {/* Curved Glass Top Dome Reflection */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/38 via-white/10 to-transparent"
+                className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 via-white/6 to-transparent"
               />
 
-              {/* Top Controls Over Vessel: Mode Badge + Watermark + Zen Room + Mute + Close */}
-              <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between z-10">
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold backdrop-blur-md border ${
-                    isLight
-                      ? "bg-white/85 border-white/95 text-[#0B1220]"
-                      : "bg-slate-950/45 border-white/25 text-white"
-                  }`}
-                >
-                  <span className="relative flex h-2 w-2 items-center justify-center">
-                    {timer.running && (
-                      <span
-                        className={`absolute inline-flex h-full w-full rounded-full animate-ping opacity-80 ${
-                          isBreak ? "bg-teal-300" : "bg-sky-300"
-                        }`}
-                      />
-                    )}
-                    <Droplets
-                      className={`relative w-2.5 h-2.5 ${
-                        isBreak ? "text-teal-500" : "text-sky-500"
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </span>
+              {/* Micro Toolbar */}
+              <div className="relative z-20 px-3 pt-2.5 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/30 border border-white/25 text-white backdrop-blur-md">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      timer.running
+                        ? isBreak
+                          ? "bg-teal-300 animate-pulse"
+                          : "bg-sky-300 animate-pulse"
+                        : "bg-white/55"
+                    }`}
+                  />
                   <span>{isBreak ? "Break" : "Focus"}</span>
                   {progressPct > 0 && (
-                    <span className="opacity-75 font-mono-code">{progressPct}%</span>
+                    <span className="font-mono-code opacity-80">{progressPct}%</span>
                   )}
                 </span>
 
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={handleToggleWatermark}
-                    data-testid="timer-watermark-toggle"
-                    title={
-                      ambient.watermarkEnabled
-                        ? "Background watermark: On"
-                        : "Background watermark: Off"
-                    }
-                    aria-label="Toggle page watermark clock"
-                    className={`jelly-btn h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
-                      ambient.watermarkEnabled
-                        ? "bg-sky-500 text-white"
-                        : isLight
-                        ? "bg-white/85 text-slate-700 hover:bg-white"
-                        : "bg-slate-950/45 text-white hover:bg-slate-900/75"
-                    }`}
-                  >
-                    <Waves className="w-3 h-3" aria-hidden="true" />
-                  </button>
+                  {position && (
+                    <button
+                      type="button"
+                      onClick={handleResetPosition}
+                      data-testid="timer-reset-pos-btn"
+                      title="Snap back to bottom-right"
+                      aria-label="Reset timer position"
+                      className="btn-press h-6 w-6 rounded-full bg-black/30 hover:bg-black/50 border border-white/20 text-white inline-flex items-center justify-center backdrop-blur-md cursor-pointer"
+                    >
+                      <LocateFixed className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -601,11 +673,7 @@ export function FocusGenieDock() {
                     data-testid="timer-open-zen-btn"
                     title="Open Zen Focus Room"
                     aria-label="Open full-screen Zen Focus Room"
-                    className={`jelly-btn h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
-                      isLight
-                        ? "bg-white/85 text-slate-700 hover:bg-white"
-                        : "bg-slate-950/45 text-white hover:bg-slate-900/75"
-                    }`}
+                    className="btn-press h-6 w-6 rounded-full bg-black/30 hover:bg-black/50 border border-white/20 text-white inline-flex items-center justify-center backdrop-blur-md cursor-pointer"
                   >
                     <Maximize2 className="w-3 h-3" aria-hidden="true" />
                   </button>
@@ -616,11 +684,7 @@ export function FocusGenieDock() {
                       setTimer((prev) => ({ ...prev, chimeEnabled: !prev.chimeEnabled }))
                     }
                     aria-label={timer.chimeEnabled ? "Mute chime" : "Enable chime"}
-                    className={`jelly-btn h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
-                      isLight
-                        ? "bg-white/85 text-slate-700 hover:bg-white"
-                        : "bg-slate-950/45 text-white hover:bg-slate-900/75"
-                    }`}
+                    className="btn-press h-6 w-6 rounded-full bg-black/30 hover:bg-black/50 border border-white/20 text-white inline-flex items-center justify-center backdrop-blur-md cursor-pointer"
                   >
                     {timer.chimeEnabled ? (
                       <Volume2 className="w-3 h-3" aria-hidden="true" />
@@ -633,58 +697,118 @@ export function FocusGenieDock() {
                     type="button"
                     onClick={handleClosePanel}
                     aria-label="Minimize timer"
-                    className={`jelly-btn h-6 w-6 rounded-full backdrop-blur-md inline-flex items-center justify-center cursor-pointer ${
-                      isLight
-                        ? "bg-white/85 text-slate-700 hover:bg-white"
-                        : "bg-slate-950/45 text-white hover:bg-slate-900/75"
-                    }`}
+                    className="btn-press h-6 w-6 rounded-full bg-black/30 hover:bg-black/50 border border-white/20 text-white inline-flex items-center justify-center backdrop-blur-md cursor-pointer"
                   >
                     <X className="w-3 h-3" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
-              {/* Interactive Clickable 3D Jelly Clock Face */}
-              <div className="absolute inset-x-0 bottom-3.5 flex justify-center z-10">
+              {/* 3D Counter-Tilted Gyroscope Rings + Raised Orbital Clock Dial */}
+              <div className="absolute inset-0 top-8 flex items-center justify-center [perspective:640px] [transform-style:preserve-3d]">
+                {/* Gyroscope Ring A */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute w-[178px] h-[178px] rounded-full border border-sky-300/35 vey-timer-gyro-a"
+                  style={{ animationPlayState: timer.running ? "running" : "paused" }}
+                />
+                {/* Gyroscope Ring B */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute w-[166px] h-[166px] rounded-full border border-dashed border-teal-200/35 vey-timer-gyro-b"
+                  style={{ animationPlayState: timer.running ? "running" : "paused" }}
+                />
+
+                {/* Clickable 3D Orbital Dial Face */}
                 <button
                   type="button"
                   onClick={handleStartPause}
                   data-testid="jelly-clock-face"
                   aria-label={timer.running ? "Pause focus timer" : "Start focus timer"}
-                  title={timer.running ? "Click clock to pause" : "Click clock to start"}
-                  className="jelly-btn relative px-4 py-1.5 rounded-2xl bg-white/16 hover:bg-white/24 backdrop-blur-sm border border-white/35 shadow-[inset_0_1px_2px_rgba(255,255,255,0.6),0_8px_18px_-8px_rgba(7,35,61,0.45)] cursor-pointer"
+                  className="group relative h-[152px] w-[152px] rounded-full flex items-center justify-center cursor-pointer transition-transform duration-150 ease-out active:scale-95"
                 >
                   {rippleKey > 0 && (
                     <span
-                      key={`clk-rip-${rippleKey}`}
+                      key={`dial-rip-${rippleKey}`}
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-white/75 animate-jelly-ripple"
+                      className="pointer-events-none absolute inset-1 rounded-full border-2 border-white/75 animate-jelly-ripple"
                     />
                   )}
+
+                  {/* Frosted 3D Clock Sphere Core */}
                   <span
-                    key={`clk-pop-${clockPopKey}`}
-                    className={`font-display font-extrabold text-[2.25rem] leading-none tracking-[-0.04em] tabular-nums inline-flex items-baseline justify-center text-white drop-shadow-[0_2px_10px_rgba(7,35,61,0.62)] ${
-                      clockPopKey > 0 ? "animate-jelly-clock-pop" : ""
-                    }`}
-                  >
-                    <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
-                    <span className={`mx-0.5 ${timer.running ? "animate-clock-colon" : "opacity-80"}`}>
-                      :
+                    aria-hidden="true"
+                    className="absolute inset-3 rounded-full bg-slate-950/38 backdrop-blur-md border border-white/25 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4),0_18px_36px_-10px_rgba(0,0,0,0.55)]"
+                  />
+
+                  {/* Precision SVG Progress Arc + Glowing Tip Spark */}
+                  <svg viewBox="0 0 152 152" className="relative z-10 w-full h-full" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="veyTimerArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor={isBreak ? "#2DD4BF" : "#38BDF8"} />
+                        <stop offset="55%" stopColor={isBreak ? "#14B8A6" : "#818CF8"} />
+                        <stop offset="100%" stopColor={isBreak ? "#A7F3D0" : "#2DD4BF"} />
+                      </linearGradient>
+                    </defs>
+                    <circle
+                      cx="76"
+                      cy="76"
+                      r={dialR}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.18)"
+                      strokeWidth="3.5"
+                    />
+                    <circle
+                      cx="76"
+                      cy="76"
+                      r={dialR}
+                      fill="none"
+                      stroke="url(#veyTimerArcGrad)"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeDasharray={dialCirc}
+                      strokeDashoffset={dialOffset}
+                      transform="rotate(-90 76 76)"
+                      className="transition-[stroke-dashoffset] duration-700 ease-linear"
+                    />
+                    <circle
+                      cx={dotX}
+                      cy={dotY}
+                      r={timer.running ? "4.5" : "3.5"}
+                      fill="#ffffff"
+                    />
+                  </svg>
+
+                  {/* Crisp Floating 3D Numerals */}
+                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center">
+                    <span
+                      key={`clk-pop-${clockPopKey}`}
+                      className={`font-display font-extrabold text-[2.15rem] leading-none tracking-[-0.045em] tabular-nums text-white drop-shadow-[0_3px_14px_rgba(7,35,61,0.75)] inline-flex items-baseline ${
+                        clockPopKey > 0 ? "animate-jelly-clock-pop" : ""
+                      }`}
+                    >
+                      <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
+                      <span className={`mx-0.5 ${timer.running ? "animate-clock-colon" : "opacity-80"}`}>
+                        :
+                      </span>
+                      <span className="inline-block min-w-[2ch] text-left">{clock.ss}</span>
                     </span>
-                    <span className="inline-block min-w-[2ch] text-left">{clock.ss}</span>
-                  </span>
+                    <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75 group-hover:text-white transition-colors">
+                      {timer.running ? "Tap to pause" : "Tap to start"}
+                    </span>
+                  </div>
                 </button>
               </div>
             </div>
 
-            {/* Compact 3D Jelly Controls */}
-            <div className="p-2.5 space-y-2">
-              <div className="flex items-center gap-1.5">
+            {/* Clean Tactile 3D Controls */}
+            <div className="p-3 space-y-2.5 bg-white">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleReset}
                   aria-label="Reset timer"
-                  className="jelly-btn h-8 w-8 rounded-full border border-slate-200/90 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_2px_rgba(255,255,255,0.9)]"
+                  className="btn-press h-9 w-9 rounded-full border border-slate-200/90 bg-slate-50 hover:bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -693,12 +817,12 @@ export function FocusGenieDock() {
                   type="button"
                   onClick={handleStartPause}
                   data-testid="timer-start-pause"
-                  className={`jelly-btn flex-1 h-8 rounded-full text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-[inset_0_1.5px_2px_rgba(255,255,255,0.38),0_8px_16px_-8px_rgba(14,165,233,0.58)] ${
+                  className={`btn-press flex-1 h-9 rounded-full text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.38),0_10px_20px_-8px_rgba(14,165,233,0.62)] ${
                     timer.running
-                      ? "bg-linear-to-b from-slate-800 to-[#0B1220]"
+                      ? "bg-gradient-to-b from-slate-800 to-[#0B1220]"
                       : isBreak
-                      ? "bg-linear-to-b from-teal-400 to-teal-600"
-                      : "bg-linear-to-b from-sky-400 to-cyan-600"
+                      ? "bg-gradient-to-b from-teal-400 to-teal-600"
+                      : "bg-gradient-to-b from-sky-400 to-indigo-600"
                   }`}
                 >
                   {timer.running ? (
@@ -709,7 +833,7 @@ export function FocusGenieDock() {
                   ) : (
                     <>
                       <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                      <span>Start</span>
+                      <span>Start Focus</span>
                     </>
                   )}
                 </button>
@@ -718,14 +842,14 @@ export function FocusGenieDock() {
                   type="button"
                   onClick={handleSwitchMode}
                   aria-label="Switch focus or break"
-                  className="jelly-btn h-8 w-8 rounded-full border border-slate-200/90 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_2px_rgba(255,255,255,0.9)]"
+                  className="btn-press h-9 w-9 rounded-full border border-slate-200/90 bg-slate-50 hover:bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]"
                 >
                   <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
 
-              {/* Presets + inline custom minutes */}
-              <div className="flex items-center gap-1">
+              {/* Presets + Custom Minutes */}
+              <div className="flex items-center gap-1.5">
                 {PRESETS.map((p) => {
                   const active =
                     timer.focusMinutes === p.focus && timer.breakMinutes === p.breakM;
@@ -734,9 +858,9 @@ export function FocusGenieDock() {
                       key={p.label}
                       type="button"
                       onClick={() => handleSelectPreset(p.focus, p.breakM)}
-                      className={`jelly-btn flex-1 h-7 rounded-xl border text-[11px] font-semibold cursor-pointer ${
+                      className={`btn-press flex-1 h-7 rounded-xl border text-[11px] font-semibold cursor-pointer ${
                         active
-                          ? "bg-[#0B1220] border-[#0B1220] text-white shadow-sm"
+                          ? "bg-[#0B1220] border-[#0B1220] text-white shadow-xs"
                           : "bg-slate-50 border-slate-200/80 text-slate-600 hover:border-sky-300"
                       }`}
                     >
@@ -752,7 +876,7 @@ export function FocusGenieDock() {
                   onChange={(e) => handleCustomFocusChange(e.target.value)}
                   aria-label="Custom focus minutes"
                   title="Custom minutes"
-                  className="w-10 h-7 px-1 rounded-xl border border-slate-200/90 bg-white text-center text-[11px] font-mono-code text-[#0B1220] focus:outline-none focus:border-sky-500"
+                  className="w-11 h-7 px-1 rounded-xl border border-slate-200/90 bg-white text-center text-[11px] font-mono-code text-[#0B1220] focus:outline-none focus:border-sky-500"
                 />
               </div>
 
@@ -768,18 +892,14 @@ export function FocusGenieDock() {
                       data-testid={`timer-theme-${t.id}`}
                       aria-label={`Use ${t.label} background`}
                       title={t.label}
-                      className={`jelly-btn relative h-7 rounded-xl overflow-hidden border-2 cursor-pointer ${
+                      className={`btn-press relative h-7 rounded-xl overflow-hidden border-2 cursor-pointer ${
                         active
                           ? "border-sky-500 ring-2 ring-sky-200"
-                          : "border-white/80 hover:border-slate-300 shadow-xs"
+                          : "border-slate-100 hover:border-slate-300 shadow-xs"
                       }`}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={t.imageSrc}
-                        alt={t.label}
-                        className="w-full h-full object-cover"
-                      />
+                      <img src={t.imageSrc} alt={t.label} className="w-full h-full object-cover" />
                     </button>
                   );
                 })}
@@ -788,132 +908,102 @@ export function FocusGenieDock() {
           </div>
         )}
 
-        {/* Glossy Pointer-Tilting 3D Jelly Water Clock Pill */}
+        {/* Draggable 3D Machined Glass Timepiece Orb / Pill */}
         <button
-          ref={pillRef}
-          key={`pill-${pillSquishKey}`}
+          ref={pillBtnRef}
           type="button"
           onClick={triggerTogglePanel}
+          onPointerDown={handlePillPointerDown}
           onPointerMove={handlePillPointerMove}
+          onPointerUp={handlePillPointerUp}
+          onPointerCancel={handlePillPointerUp}
           onPointerLeave={handlePillPointerLeave}
           data-testid="focus-genie-pill"
           data-timer-running={timer.running ? "true" : "false"}
           aria-expanded={open && !closing}
-          aria-label={open ? "Close focus timer" : "Open focus timer"}
-          className={`relative overflow-hidden h-9.5 pl-2 pr-3 rounded-full border inline-flex items-center gap-1.5 text-xs font-bold tabular-nums cursor-pointer backdrop-blur-xl transition-[transform,colors] duration-150 ease-(--ease-out) will-change-transform ${
-            pillSquishKey > 0 ? "animate-jelly-squish" : timer.running ? "animate-jelly-float" : ""
-          } ${
-            timer.running
-              ? "bg-[#081526] border-sky-300/55 text-white jelly-glass-pill-dark"
-              : "bg-white/90 border-white text-[#0B1220] jelly-glass-pill hover:border-sky-300/90"
+          aria-label={open ? "Close focus timer" : "Open or drag 3D focus timer"}
+          title="Click to open · Drag anywhere on screen"
+          className={`group relative p-[2px] rounded-full touch-none select-none will-change-transform transition-[transform,box-shadow] duration-150 ease-out ${
+            isDragging ? "cursor-grabbing vey-timer-orb-lifted" : "cursor-grab"
+          } ${rimClass} ${
+            timer.running ? "vey-timer-orb-shadow-dark" : "vey-timer-orb-shadow"
           }`}
         >
-          {/* 3D Top Gloss Dome Highlight */}
           <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-1 top-0.5 h-3.5 rounded-full bg-linear-to-b from-white/55 to-transparent z-10"
-          />
-
-          {/* Rising Liquid Genie Water Wave Layer Inside Pill */}
-          <span
-            aria-hidden="true"
-            data-testid="genie-water-pill-fill"
-            style={{ height: `${pillFillPct}%` }}
-            className="pointer-events-none absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-(--ease-out)"
+            className={`relative h-10 pl-1.5 pr-3 rounded-full inline-flex items-center gap-1.5 overflow-hidden backdrop-blur-2xl ${
+              timer.running ? "bg-[#081526]/95 text-white" : "bg-white/95 text-[#0B1220]"
+            }`}
           >
-            <svg
-              viewBox="0 0 240 12"
-              preserveAspectRatio="none"
-              className={`absolute -top-2 left-0 w-[200%] h-2.5 ${
-                timer.running ? "animate-genie-pill-wave-fast" : "animate-genie-pill-wave"
-              }`}
-            >
-              <path
-                d="M0,6 C30,0 60,12 90,6 C120,0 150,12 180,6 C210,0 225,8 240,6 L240,12 L0,12 Z"
-                fill={
-                  timer.running
-                    ? isBreak
-                      ? "rgba(45,212,191,0.6)"
-                      : "rgba(56,189,248,0.62)"
-                    : isBreak
-                    ? "rgba(45,212,191,0.28)"
-                    : "rgba(56,189,248,0.3)"
-                }
-              />
-            </svg>
+            {/* 3D Specular Dome Highlight */}
             <span
-              className={`block w-full h-full ${
-                timer.running
-                  ? isBreak
-                    ? "bg-linear-to-b from-teal-400/54 to-cyan-600/70"
-                    : "bg-linear-to-b from-sky-400/54 to-blue-600/70"
-                  : isBreak
-                  ? "bg-linear-to-b from-teal-300/24 to-teal-400/38"
-                  : "bg-linear-to-b from-sky-300/24 to-cyan-400/38"
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-1 top-0.5 h-3.5 rounded-full bg-gradient-to-b ${
+                timer.running ? "from-white/30 to-transparent" : "from-white/85 to-transparent"
               }`}
             />
-          </span>
 
-          {/* 3D Animated Clock Icon Ring */}
-          <span className="relative z-20 w-5.5 h-5.5 inline-flex items-center justify-center shrink-0">
+            {/* Subtle Drag Affordance */}
+            <GripVertical
+              aria-hidden="true"
+              className={`relative z-10 w-3 h-3 -mr-0.5 opacity-40 group-hover:opacity-80 transition-opacity ${
+                timer.running ? "text-white" : "text-slate-500"
+              }`}
+            />
+
+            {/* Miniature 3D Progress Ring + Timer Icon */}
+            <span className="relative z-10 w-6 h-6 inline-flex items-center justify-center shrink-0">
+              <svg className="w-6 h-6 -rotate-90" viewBox="0 0 24 24" aria-hidden="true">
+                <circle
+                  cx="12"
+                  cy="12"
+                  r={miniR}
+                  fill="none"
+                  stroke={timer.running ? "rgba(255,255,255,0.2)" : "rgba(79,70,229,0.16)"}
+                  strokeWidth="2.4"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r={miniR}
+                  fill="none"
+                  stroke={isBreak ? "#14B8A6" : timer.running ? "#38BDF8" : "#4F46E5"}
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeDasharray={miniCirc}
+                  strokeDashoffset={miniOffset}
+                  className="transition-[stroke-dashoffset] duration-700 ease-linear"
+                />
+              </svg>
+              <Timer
+                className={`w-2.5 h-2.5 absolute ${
+                  timer.running
+                    ? isBreak
+                      ? "text-teal-300"
+                      : "text-sky-300"
+                    : isBreak
+                    ? "text-teal-600"
+                    : "text-[#4F46E5]"
+                }`}
+                aria-hidden="true"
+              />
+            </span>
+
+            {/* Crisp Stable Clock Digits */}
+            <span className="relative z-10 font-mono-code text-xs font-extrabold tracking-tight inline-flex items-baseline tabular-nums">
+              <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
+              <span className={timer.running ? "animate-clock-colon" : "opacity-75"}>:</span>
+              <span className="inline-block min-w-[2ch] text-left">{clock.ss}</span>
+            </span>
+
             {timer.running && (
               <span
                 aria-hidden="true"
-                className={`absolute inset-0 rounded-full border animate-timer-ring-halo ${
-                  isBreak ? "border-teal-300/80" : "border-sky-300/80"
+                className={`relative z-10 h-1.5 w-1.5 rounded-full animate-pulse ${
+                  isBreak ? "bg-teal-300" : "bg-sky-300"
                 }`}
               />
             )}
-            <svg className="w-5.5 h-5.5 -rotate-90" viewBox="0 0 24 24" aria-hidden="true">
-              <circle
-                cx="12"
-                cy="12"
-                r={ringRadius}
-                fill="none"
-                stroke={timer.running ? "rgba(255,255,255,0.26)" : "rgba(14,165,233,0.2)"}
-                strokeWidth="2.3"
-              />
-              <circle
-                cx="12"
-                cy="12"
-                r={ringRadius}
-                fill="none"
-                stroke={isBreak ? "#14B8A6" : "#0EA5E9"}
-                strokeWidth="2.3"
-                strokeLinecap="round"
-                strokeDasharray={ringCirc}
-                strokeDashoffset={ringOffset}
-                className="transition-[stroke-dashoffset] duration-700 ease-linear"
-              />
-            </svg>
-            <Timer
-              className={`w-2.5 h-2.5 absolute ${
-                timer.running
-                  ? isBreak
-                    ? "text-teal-200"
-                    : "text-sky-200"
-                  : isBreak
-                  ? "text-teal-600"
-                  : "text-sky-600"
-              }`}
-              aria-hidden="true"
-            />
           </span>
-
-          {/* Crisp Stable Clock Readout (zero blink or width jitter) */}
-          <span className="relative z-20 font-mono-code inline-flex items-baseline tabular-nums">
-            <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
-            <span className={timer.running ? "animate-clock-colon" : "opacity-75"}>:</span>
-            <span className="inline-block min-w-[2ch] text-left">{clock.ss}</span>
-          </span>
-          {timer.running && (
-            <span
-              className={`relative z-20 w-1.5 h-1.5 rounded-full animate-pulse ${
-                isBreak ? "bg-teal-300" : "bg-sky-300"
-              }`}
-              aria-hidden="true"
-            />
-          )}
         </button>
       </div>
     </>

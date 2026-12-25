@@ -45,7 +45,6 @@ interface ZenFocusRoomModalProps {
   isBreak: boolean;
   sessionsToday: number;
   themeId: TimerThemeId;
-  watermarkEnabled: boolean;
   soundId: AmbientSoundId;
   volume: number;
   onClose: () => void;
@@ -53,7 +52,6 @@ interface ZenFocusRoomModalProps {
   onReset: () => void;
   onSwitchMode: () => void;
   onSelectTheme: (id: TimerThemeId) => void;
-  onToggleWatermark: () => void;
   onSelectSound: (id: AmbientSoundId) => void;
   onVolumeChange: (val: number) => void;
 }
@@ -61,7 +59,7 @@ interface ZenFocusRoomModalProps {
 /**
  * Full-screen glassmorphic Zen Focus Room.
  * Combines 4K studio wallpapers, rising animated genie water, synthesized Web Audio
- * soundscapes (Rain / Ocean / Library), session dots, and Space/W/Esc shortcuts.
+ * soundscapes (Rain / Ocean / Library), session dots, and Space/Esc shortcuts.
  */
 export function ZenFocusRoomModal({
   open,
@@ -72,7 +70,6 @@ export function ZenFocusRoomModal({
   isBreak,
   sessionsToday,
   themeId,
-  watermarkEnabled,
   soundId,
   volume,
   onClose,
@@ -80,7 +77,6 @@ export function ZenFocusRoomModal({
   onReset,
   onSwitchMode,
   onSelectTheme,
-  onToggleWatermark,
   onSelectSound,
   onVolumeChange,
 }: ZenFocusRoomModalProps) {
@@ -94,13 +90,11 @@ export function ZenFocusRoomModal({
       } else if (e.key === " ") {
         e.preventDefault();
         onStartPause();
-      } else if (e.key.toLowerCase() === "w") {
-        onToggleWatermark();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, onStartPause, onToggleWatermark]);
+  }, [open, onClose, onStartPause]);
 
   if (!open) return null;
 
@@ -215,22 +209,6 @@ export function ZenFocusRoomModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleWatermark}
-              data-testid="zen-watermark-toggle"
-              className={`btn-press h-9 px-3.5 rounded-full border backdrop-blur-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                watermarkEnabled
-                  ? "bg-sky-400/30 border-sky-300/60 text-white"
-                  : "bg-white/12 border-white/20 text-white/75 hover:bg-white/20"
-              }`}
-            >
-              <Waves className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">
-                Page watermark: {watermarkEnabled ? "On" : "Off"}
-              </span>
-            </button>
-
             <button
               type="button"
               onClick={onClose}
@@ -366,7 +344,7 @@ export function ZenFocusRoomModal({
               })}
             </div>
             <span className="hidden lg:inline text-[11px] font-mono-code text-white/60">
-              Space · W · Esc
+              Space · Esc
             </span>
           </div>
         </div>

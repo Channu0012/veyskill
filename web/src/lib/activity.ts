@@ -157,7 +157,7 @@ export interface TimerAmbientSettings {
 
 export function getTimerAmbientSettings(): TimerAmbientSettings {
   const defaults: TimerAmbientSettings = {
-    watermarkEnabled: true,
+    watermarkEnabled: false,
     soundId: "silent",
     volume: 0.35,
   };
@@ -167,8 +167,7 @@ export function getTimerAmbientSettings(): TimerAmbientSettings {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<TimerAmbientSettings>;
     return {
-      watermarkEnabled:
-        typeof parsed.watermarkEnabled === "boolean" ? parsed.watermarkEnabled : true,
+      watermarkEnabled: false,
       soundId:
         parsed.soundId === "rain" ||
         parsed.soundId === "ocean" ||
