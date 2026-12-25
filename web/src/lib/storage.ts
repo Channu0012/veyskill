@@ -225,7 +225,7 @@ export function getCourseProgress(slug: string): CourseProgress {
   );
 }
 
-function saveCourseProgress(slug: string, progress: CourseProgress): CourseProgress {
+export function saveCourseProgress(slug: string, progress: CourseProgress): CourseProgress {
   const map = getAllProgressMap();
   const next: CourseProgress = {
     ...progress,

@@ -48,6 +48,14 @@ service cloud.firestore {
       }
     }
 
+    match /quiz_banks/{bankId} {
+      allow read, write: if false;
+    }
+
+    match /quiz_flags/{flagId} {
+      allow read, write: if false;
+    }
+
     match /team_paths/{teamId} {
       allow read, write: if false;
       match /{sub=**} {

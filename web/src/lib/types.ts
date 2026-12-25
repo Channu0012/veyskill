@@ -14,13 +14,131 @@ export type CourseFormat =
   | "Specialization Track"
   | "Deep Dive Lecture";
 
+export type QuizQuestionType = "single" | "multi" | "scenario";
+
+export type QuizBloomLevel = "remember" | "apply" | "analyze";
+
 export interface QuizQuestion {
   id: string;
+  type?: QuizQuestionType;
   prompt: string;
   options: string[];
   correctIndex: number;
+  correctIndices?: number[];
+  selectCount?: number;
+  codeSnippet?: string;
+  scenarioLabel?: string;
+  conceptTag?: string;
+  bloomLevel?: QuizBloomLevel;
+  hint?: string;
+  groundingQuote?: string;
   explanation: string;
   timestampRef?: string;
+  lessonId?: string;
+  lessonTitle?: string;
+}
+
+export interface SanitizedQuizQuestion {
+  id: string;
+  type: QuizQuestionType;
+  prompt: string;
+  options: string[];
+  selectCount: number;
+  codeSnippet?: string;
+  scenarioLabel?: string;
+  conceptTag: string;
+  bloomLevel: QuizBloomLevel;
+  timestampRef?: string;
+  lessonId?: string;
+  lessonTitle?: string;
+}
+
+export interface QuizBankRecord {
+  bankId: string;
+  courseSlug: string;
+  moduleId: string;
+  moduleTitle: string;
+  version: number;
+  groundingSource: "transcript-ai" | "chapters-ai" | "curated-bank" | "chapters-fallback";
+  modelUsed?: string;
+  passThreshold: number;
+  questions: QuizQuestion[];
+  generatedAt: string;
+  updatedAt: string;
+}
+
+export interface QuizAttemptSummary {
+  attemptId: string;
+  attemptNumber: number;
+  scorePercent: number;
+  correctCount: number;
+  totalCount: number;
+  passed: boolean;
+  submittedAt: string;
+  timeSpentSeconds?: number;
+  missedConcepts: string[];
+}
+
+export interface QuizMasteryBreakdown {
+  concept: string;
+  correct: number;
+  total: number;
+  percent: number;
+}
+
+export interface QuizStartResponse {
+  ok: true;
+  mode: "verified" | "practice";
+  attemptId: string;
+  attemptNumber: number;
+  courseSlug: string;
+  moduleId: string;
+  moduleTitle: string;
+  passThreshold: number;
+  estimatedMinutes: number;
+  groundingSource: QuizBankRecord["groundingSource"];
+  questionTypes: QuizQuestionType[];
+  questions: SanitizedQuizQuestion[];
+  attemptHistory: QuizAttemptSummary[];
+  bestScore: number | null;
+  poolSize: number;
+  expiresAt: string;
+  cooldownSeconds?: number;
+}
+
+export interface QuizQuestionOutcome {
+  questionId: string;
+  prompt: string;
+  type: QuizQuestionType;
+  conceptTag: string;
+  bloomLevel: QuizBloomLevel;
+  selectedIndices: number[];
+  selectedTexts: string[];
+  isCorrect: boolean;
+  hint?: string;
+  explanation?: string;
+  correctOptions?: string[];
+  timestampRef?: string;
+  lessonId?: string;
+  lessonTitle?: string;
+}
+
+export interface QuizSubmitResponse {
+  ok: true;
+  mode: "verified" | "practice";
+  attemptId: string;
+  attemptNumber: number;
+  correctCount: number;
+  totalCount: number;
+  scorePercent: number;
+  passed: boolean;
+  passThreshold: number;
+  previousBest: number | null;
+  masteryBreakdown: QuizMasteryBreakdown[];
+  weakestConcepts: { concept: string; timestampRef?: string; lessonId?: string }[];
+  outcomes: QuizQuestionOutcome[];
+  attemptHistory: QuizAttemptSummary[];
+  progress?: CourseProgress;
 }
 
 export interface ChapterTimestamp {
@@ -181,6 +299,8 @@ export interface CourseProgress {
   defenseByLesson?: Record<string, ConceptDefenseRecord>;
   notesByLesson: Record<string, string>;
   lastLessonId?: string;
+  moduleAttemptCounts?: Record<string, number>;
+  lastModuleScoreById?: Record<string, number>;
   recentIdempotencyKeys?: string[];
   updatedAt: string;
 }

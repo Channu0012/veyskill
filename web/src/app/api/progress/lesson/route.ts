@@ -93,10 +93,7 @@ export async function POST(request: NextRequest) {
       for (const item of batchItems) {
         if (!item?.lessonId || item.lessonId.length > 100) continue;
         if (item.completed) completedSet.add(item.lessonId);
-        if (typeof item.quizScore === "number" && Number.isFinite(item.quizScore)) {
-          const cleanScore = Math.max(0, Math.min(100, Math.round(item.quizScore)));
-          quizScores[item.lessonId] = Math.max(quizScores[item.lessonId] ?? 0, cleanScore);
-        }
+        // Verified quiz scores are written exclusively by POST /api/quiz/submit (blocks client spoofing).
       }
 
       if (body.lessonId && typeof body.note === "string") {

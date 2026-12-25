@@ -153,59 +153,64 @@ function buildLessonQuiz(
   chapters: ChapterTimestamp[] = []
 ): QuizQuestion[] {
   const primaryTopic = skills[0] ?? "core principles";
-  const secondaryTopic = skills[1] ?? "real-world examples";
+  const secondaryTopic = skills[1] ?? "real-world application";
   const firstChapter = chapters[0];
   const secondChapter = chapters[1];
+
+  const q1Options = [
+    firstChapter
+      ? firstChapter.takeaway
+      : `Connecting ${primaryTopic} assumptions to concrete examples introduced in "${lessonTitle}"`,
+    `Treating ${primaryTopic} defaults as universal without checking input boundaries`,
+    `Replacing the core mechanism in "${lessonTitle}" with an unrelated heuristic`,
+    `Ignoring the prerequisite framing established by ${authorName} before testing outputs`,
+  ];
+  const q1Shift = 1;
+  const q1Rotated = q1Options.map((_, i) => q1Options[(i + q1Options.length - q1Shift) % q1Options.length]);
+
+  const q2Options = [
+    secondChapter
+      ? secondChapter.takeaway
+      : `Testing small concrete cases to verify how ${primaryTopic} interacts with ${secondaryTopic}`,
+    `Scaling straight to large inputs before validating a single boundary condition`,
+    `Assuming ${secondaryTopic} behaves identically across every environment without checks`,
+    `Discarding intermediate verification outputs when results disagree with intuition`,
+  ];
+  const q2Shift = 2;
+  const q2Rotated = q2Options.map((_, i) => q2Options[(i + q2Options.length - q2Shift) % q2Options.length]);
 
   return [
     {
       id: `${lessonIdPrefix}-q1`,
+      type: "single",
       prompt: firstChapter
-        ? `In "${lessonTitle}", what does ${authorName} establish around [${firstChapter.timeLabel}] ("${firstChapter.label}")?`
-        : `After completing "${lessonTitle}" (${authorName}), what best proves you actually understood ${primaryTopic}?`,
-      options: [
-        firstChapter
-          ? `The foundational intuition for "${firstChapter.label}" before stepping into details`
-          : `Rebuilding the example from scratch and explaining why each step behaves cleanly`,
-        "Skipping straight past the explanation to copy code without testing assumptions",
-        "Playing the clip muted at top speed without checking examples",
-        "Assuming every edge case matches the simplest sample input",
-      ],
-      correctIndex: 0,
+        ? `In "${lessonTitle}", what core idea does ${authorName} establish around [${firstChapter.timeLabel}] ("${firstChapter.label}")?`
+        : `In "${lessonTitle}", what most reliably confirms understanding of ${primaryTopic}?`,
+      options: q1Rotated,
+      correctIndex: q1Shift,
+      conceptTag: firstChapter?.label?.split(/\s+/).slice(0, 3).join(" ").slice(0, 40) || primaryTopic,
+      bloomLevel: "remember",
+      hint: `Revisit "${lessonTitle}" around [${firstChapter?.timeLabel ?? anchorTimeLabel}] for the foundational framing.`,
       explanation: firstChapter
-        ? `${firstChapter.takeaway} Anchoring that mental model early prevents confusion later.`
-        : `Hands-on reconstruction turns passive watching into durable ${primaryTopic} fluency.`,
+        ? `${firstChapter.takeaway}`
+        : `Grounding ${primaryTopic} assumptions in concrete examples prevents downstream errors.`,
       timestampRef: firstChapter?.timeLabel ?? anchorTimeLabel,
     },
     {
       id: `${lessonIdPrefix}-q2`,
+      type: "single",
       prompt: secondChapter
-        ? `When "${lessonTitle}" moves into "${secondChapter.label}" [${secondChapter.timeLabel}], which habit keeps ${primaryTopic} reliable?`
-        : `When connecting ${primaryTopic} with ${secondaryTopic}, which check catches bugs early?`,
-      options: [
-        "Testing small inputs and edge cases before scaling the approach",
-        "Deleting assertions whenever intermediate values look unexpected",
-        "Relying only on one sample test without checking boundary behavior",
-        "Ignoring warning states until final integration",
-      ],
-      correctIndex: 0,
-      explanation:
-        "Testing minimal examples and boundary conditions early exposes flaws before code or math gets complex.",
+        ? `When "${lessonTitle}" covers "${secondChapter.label}" [${secondChapter.timeLabel}], which statement best matches the lesson?`
+        : `When linking ${primaryTopic} with ${secondaryTopic}, which validation step catches flaws earliest?`,
+      options: q2Rotated,
+      correctIndex: q2Shift,
+      conceptTag: secondChapter?.label?.split(/\s+/).slice(0, 3).join(" ").slice(0, 40) || secondaryTopic,
+      bloomLevel: "apply",
+      hint: `Check how constraints evolve around [${secondChapter?.timeLabel ?? anchorTimeLabel}].`,
+      explanation: secondChapter
+        ? `${secondChapter.takeaway}`
+        : "Validating minimal cases and boundary behavior early exposes flaws before complexity grows.",
       timestampRef: secondChapter?.timeLabel ?? anchorTimeLabel,
-    },
-    {
-      id: `${lessonIdPrefix}-q3`,
-      prompt: `Which next step turns this lesson from "${authorName}" into long-term skill mastery?`,
-      options: [
-        "Explain the main idea in your own words and finish the checkpoint quiz cleanly",
-        "Jump randomly to unrelated videos without finishing the current module",
-        "Skip note-taking and practice examples completely",
-        "Memorize definitions word-for-word without running an example",
-      ],
-      correctIndex: 0,
-      explanation:
-        "Putting concepts into your own words and testing recall right after finishing locks in comprehension.",
-      timestampRef: anchorTimeLabel,
     },
   ];
 }

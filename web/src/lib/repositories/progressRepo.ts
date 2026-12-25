@@ -26,6 +26,12 @@ export function mergeCourseProgressMonotonic(
       ...(incoming.defenseByLesson ? { defenseByLesson: { ...incoming.defenseByLesson } } : {}),
       notesByLesson: { ...(incoming.notesByLesson ?? {}) },
       lastLessonId: incoming.lastLessonId,
+      ...(incoming.moduleAttemptCounts
+        ? { moduleAttemptCounts: { ...incoming.moduleAttemptCounts } }
+        : {}),
+      ...(incoming.lastModuleScoreById
+        ? { lastModuleScoreById: { ...incoming.lastModuleScoreById } }
+        : {}),
       recentIdempotencyKeys: (incoming.recentIdempotencyKeys ?? []).slice(-50),
       updatedAt: incoming.updatedAt || new Date().toISOString(),
     };
@@ -61,12 +67,28 @@ export function mergeCourseProgressMonotonic(
     ])
   ).slice(-50);
 
+  const moduleAttemptCounts: Record<string, number> = {
+    ...(existing.moduleAttemptCounts ?? {}),
+  };
+  for (const [k, v] of Object.entries(incoming.moduleAttemptCounts ?? {})) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      moduleAttemptCounts[k] = Math.max(moduleAttemptCounts[k] ?? 0, Math.round(v));
+    }
+  }
+
+  const lastModuleScoreById: Record<string, number> = {
+    ...(existing.lastModuleScoreById ?? {}),
+    ...(incoming.lastModuleScoreById ?? {}),
+  };
+
   return {
     completedLessonIds,
     quizScores,
     ...(Object.keys(defenseByLesson).length > 0 ? { defenseByLesson } : {}),
     notesByLesson,
     lastLessonId: incoming.lastLessonId || existing.lastLessonId,
+    ...(Object.keys(moduleAttemptCounts).length > 0 ? { moduleAttemptCounts } : {}),
+    ...(Object.keys(lastModuleScoreById).length > 0 ? { lastModuleScoreById } : {}),
     recentIdempotencyKeys,
     updatedAt:
       (incoming.updatedAt || "") >= (existing.updatedAt || "")

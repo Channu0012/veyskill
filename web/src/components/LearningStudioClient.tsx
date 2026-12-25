@@ -50,8 +50,9 @@ import {
   getCourseProgress,
   getLearnerName,
   issueCourseCertificate,
-  recordModuleAssessmentScore,
+  recordConceptDefense,
   saveAuthoritativeCertificate,
+  saveCourseProgress,
   saveLessonNote,
   setLastVisitedLesson,
   setLearnerName,
@@ -1039,12 +1040,17 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
           )}
 
           {stageMode.kind === "assessment" && (
-            <ModuleAssessmentStage
+            <div className="pb-20 sm:pb-16">
+              <ModuleAssessmentStage
               key={`${course.slug}:${openModule.id}`}
+              courseSlug={course.slug}
+              courseTitle={course.title}
+              courseSkills={course.skills}
               moduleIndex={openModuleIdx}
               mod={openModule}
               progress={safeProgress}
               unlocked={openModuleStatus.allLessonsDone || openModuleStatus.passed}
+              isSignedIn={Boolean(user)}
               learnerName={learnerNameInput}
               darkSurface={darkMode}
               isLastModule={isLastModule}
@@ -1057,32 +1063,12 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 setLearnerNameOverride(name);
                 setLearnerName(name);
               }}
-              onGraded={(scorePercent) => {
-                const updatedProgress = recordModuleAssessmentScore(
-                  course.slug,
-                  openModule,
-                  scorePercent
-                );
-                if (user) {
-                  void recordLessonProgressDelta({
-                    courseSlug: course.slug,
-                    lessons: openModule.lessons.map((l) => ({
-                      lessonId: l.id,
-                      completed: true,
-                      quizScore: scorePercent,
-                    })),
-                    idempotencyKey: `${course.slug}:${openModule.id}:quiz:${Math.round(scorePercent)}`,
-                  });
-                }
-                if (
-                  scorePercent >= 70 &&
-                  computeCourseCompletion(course, updatedProgress).eligibleForCertificate
-                ) {
-                  // Automatically open Certificate Claim Stage after brief moment to see passing score ring
-                  setTimeout(() => {
-                    setStageMode({ kind: "certificate" });
-                  }, 1400);
-                }
+              onRequestSignIn={openAuthModal}
+              onVerifiedProgress={(nextProgress) => {
+                saveCourseProgress(course.slug, nextProgress);
+              }}
+              onDefenseRecorded={(lessonId, record) => {
+                recordConceptDefense(course.slug, lessonId, record);
               }}
               onBackToLesson={(lessonId, timeLabel) => {
                 const targetId = lessonId ?? openModule.lessons[0]?.id;
@@ -1097,7 +1083,8 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                   setStageMode({ kind: "certificate" });
                 }
               }}
-            />
+              />
+            </div>
           )}
 
           {stageMode.kind === "certificate" && (
