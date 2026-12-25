@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
         {
           ok: false,
           error:
-            "This email uses Google Cloud Sign-In. Click 'Continue with Google' above to access your account.",
+            "This email uses single sign-on. Click 'Continue with Google' above to access your account.",
         },
         { status: 400 }
       );
@@ -58,6 +58,7 @@ export async function POST(request: NextRequest) {
       displayName: account.displayName,
       photoUrl: account.photoUrl,
       provider: "email",
+      emailVerified: Boolean(account.emailVerified),
       certNameConfirmed: Boolean(account.certNameConfirmed),
     };
 

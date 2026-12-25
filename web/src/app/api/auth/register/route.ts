@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/authSession";
 import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
+import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { saveCloudUserState, type CloudAuthAccount } from "@/lib/serverFirestoreRest";
 import type { VeyskillUser } from "@/lib/types";
 
@@ -15,6 +16,19 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest) {
   try {
+    const rl = await checkRateLimit({
+      bucket: "auth-register",
+      identifier: getClientIp(request),
+      limit: 10,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many signup attempts. Please wait a minute and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const body = (await request.json()) as {
       displayName?: string;
       email?: string;
@@ -80,6 +94,7 @@ export async function POST(request: NextRequest) {
       passwordHash: hashPassword(password),
       provider: "email",
       hasPassword: true,
+      emailVerified: false,
       certNameConfirmed: true,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -91,9 +106,7 @@ export async function POST(request: NextRequest) {
         {
           ok: false,
           error:
-            saved.status === 403
-              ? "Cloud Firestore rules on veyskill-app must be published before email registration saves globally — please publish firestore.rules or click Continue with Google."
-              : "Could not reach account database right now. Please try again shortly.",
+            "Account creation is temporarily unavailable. Please try again shortly or continue with Google.",
         },
         { status: 503 }
       );
@@ -113,6 +126,7 @@ export async function POST(request: NextRequest) {
       email,
       displayName,
       provider: "email",
+      emailVerified: false,
       certNameConfirmed: true,
     };
 

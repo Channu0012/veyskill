@@ -125,7 +125,7 @@ async function getFsDocStatus<T>(
   }
 }
 
-async function getFsDoc<T>(
+export async function getFsDoc<T>(
   docPath: string,
   options?: { revalidateSeconds?: number }
 ): Promise<T | null> {
@@ -133,7 +133,7 @@ async function getFsDoc<T>(
   return result.ok ? result.data : null;
 }
 
-async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise<boolean> {
+export async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise<boolean> {
   if (!PROJECT_ID) return false;
   try {
     const fields: Record<string, FirestoreValue> = {};
@@ -157,7 +157,7 @@ async function setFsDoc(docPath: string, data: Record<string, unknown>): Promise
   }
 }
 
-async function patchFsDocFields(
+export async function patchFsDocFields(
   docPath: string,
   data: Record<string, unknown>
 ): Promise<{ ok: boolean; status: number }> {
@@ -222,7 +222,7 @@ async function setFsDocStatus(
   }
 }
 
-async function listFsCollection<T>(
+export async function listFsCollection<T>(
   colPath: string,
   options?: {
     maskFields?: string[];
@@ -286,7 +286,7 @@ async function listFsCollection<T>(
   }
 }
 
-async function deleteFsDoc(docPath: string): Promise<boolean> {
+export async function deleteFsDoc(docPath: string): Promise<boolean> {
   if (!PROJECT_ID) return false;
   try {
     const controller = new AbortController();
@@ -709,28 +709,28 @@ export async function getCloudRanking(uid: string): Promise<StudentRankingEntry 
   return getFsDoc<StudentRankingEntry>(`rankings/${encodeURIComponent(uid)}`);
 }
 
-export async function saveCloudRanking(entry: StudentRankingEntry): Promise<boolean> {
-  const savedFs = await setFsDoc(
-    `rankings/${encodeURIComponent(entry.uid)}`,
-    entry as unknown as Record<string, unknown>
-  );
-
+export async function publishRtdbPing(nodePath: string, payload: Record<string, unknown>): Promise<void> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1600);
-    await fetch(`${RTDB_BASE}/leaderboard_live/${encodeURIComponent(entry.uid)}.json`, {
+    await fetch(`${RTDB_BASE}/${nodePath.replace(/^\/+/, "")}.json`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry),
+      body: JSON.stringify(payload),
       signal: controller.signal,
       cache: "no-store",
     });
     clearTimeout(timer);
   } catch {
-    // Non-blocking real-time mirror
+    // Non-blocking real-time signal
   }
+}
 
-  return savedFs;
+export async function saveCloudRanking(entry: StudentRankingEntry): Promise<boolean> {
+  return setFsDoc(
+    `rankings/${encodeURIComponent(entry.uid)}`,
+    entry as unknown as Record<string, unknown>
+  );
 }
 
 export async function listCloudCourseReviews(slug: string): Promise<CourseReview[]> {
@@ -756,6 +756,7 @@ export interface CloudAuthAccount {
   passwordHash?: string;
   provider: "google-oauth" | "email";
   hasPassword: boolean;
+  emailVerified?: boolean;
   certNameConfirmed?: boolean;
   createdAt: string;
   updatedAt: string;

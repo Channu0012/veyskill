@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionUser } from "@/lib/authSession";
+import { kvGetJson, kvSetJson } from "@/lib/capacityControl";
 import {
   computeDateKey,
   computeUserXpFromProgress,
@@ -7,6 +8,10 @@ import {
   readLocalRankings,
   writeLocalRanking,
 } from "@/lib/ranking";
+import {
+  mergeCourseProgressMonotonic,
+  progressRepo,
+} from "@/lib/repositories/progressRepo";
 import {
   getCloudRanking,
   getCloudUserState,
@@ -28,19 +33,26 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const [state, ranking] = await Promise.all([
+  const [state, ranking, canonicalProgress] = await Promise.all([
     getCloudUserState(user.uid),
     getCloudRanking(user.uid),
+    progressRepo.getAllCourseProgress(user.uid),
   ]);
 
   const hostname = request.nextUrl.hostname;
-  const allRankings = await listCloudRankings();
-  const merged = allRankings.length > 0 ? allRankings : readLocalRankings(hostname);
+  let merged = await kvGetJson<StudentRankingEntry[]>("rankings:snapshot");
+  if (!merged) {
+    const allRankings = await listCloudRankings();
+    merged = allRankings.length > 0 ? allRankings : readLocalRankings(hostname);
+    if (allRankings.length > 0) {
+      await kvSetJson("rankings:snapshot", allRankings, 30);
+    }
+  }
   const standings = sortAndComputeStandings(merged, user.uid);
 
   return NextResponse.json({
     ok: true,
-    progressMap: state?.progressMap ?? {},
+    progressMap: canonicalProgress,
     customCourses: Array.isArray(state?.customCourses) ? state.customCourses : [],
     streakState: state?.streakState ?? null,
     anonymousRank: Boolean(state?.anonymousRank ?? ranking?.anonymousRank),
@@ -75,11 +87,34 @@ export async function POST(request: NextRequest) {
     };
 
     const hostname = request.nextUrl.hostname;
-    const prevState = await getCloudUserState(user.uid);
-    const prevRank = await getCloudRanking(user.uid);
+    const [prevState, prevRank, prevCanonical] = await Promise.all([
+      getCloudUserState(user.uid),
+      getCloudRanking(user.uid),
+      progressRepo.getAllCourseProgress(user.uid),
+    ]);
 
-    const nextProgressMap: Record<string, CourseProgress> =
+    const incomingProgressMap: Record<string, CourseProgress> =
       body.progressMap && typeof body.progressMap === "object" ? body.progressMap : {};
+    // Monotonic merge into canonical course_progress subcollection (prevents split-brain overwrites)
+    const nextProgressMap: Record<string, CourseProgress> = { ...prevCanonical };
+    const changedSlugs: string[] = [];
+    for (const [slug, incoming] of Object.entries(incomingProgressMap)) {
+      if (!slug || !incoming || typeof incoming !== "object") continue;
+      const merged = mergeCourseProgressMonotonic(prevCanonical[slug], incoming);
+      const prevLen = prevCanonical[slug]?.completedLessonIds?.length ?? 0;
+      if (!prevCanonical[slug] || merged.completedLessonIds.length > prevLen || (merged.updatedAt || "") > (prevCanonical[slug]?.updatedAt || "")) {
+        changedSlugs.push(slug);
+      }
+      nextProgressMap[slug] = merged;
+    }
+    if (changedSlugs.length > 0) {
+      await Promise.all(
+        changedSlugs.slice(0, 20).map((slug) =>
+          progressRepo.upsertCourseProgress(user.uid, slug, nextProgressMap[slug])
+        )
+      );
+    }
+
     const incomingCourses = Array.isArray(body.customCourses)
       ? body.customCourses.slice(0, 40)
       : [];
@@ -108,7 +143,7 @@ export async function POST(request: NextRequest) {
         : prevCertCount;
 
     const prevXpSnapshot = computeUserXpFromProgress(
-      prevState?.progressMap ?? {},
+      prevCanonical,
       prevCertCount,
       prevState?.streakState?.currentDays ?? 0
     );
@@ -197,11 +232,18 @@ export async function POST(request: NextRequest) {
       writeLocalRanking(rankingEntry, hostname);
     }
 
-    const cloudRankings = await listCloudRankings();
-    const pool = cloudRankings.length > 0 ? cloudRankings : readLocalRankings(hostname);
-    if (!pool.some((r) => r.uid === rankingEntry.uid)) {
-      pool.push(rankingEntry);
+    let cachedRankings = await kvGetJson<StudentRankingEntry[]>("rankings:snapshot");
+    if (!cachedRankings) {
+      const cloudRankings = await listCloudRankings();
+      cachedRankings = cloudRankings.length > 0 ? cloudRankings : readLocalRankings(hostname);
+      if (cloudRankings.length > 0) {
+        await kvSetJson("rankings:snapshot", cloudRankings, 30);
+      }
     }
+    const pool = [...cachedRankings];
+    const existingIdx = pool.findIndex((r) => r.uid === rankingEntry.uid);
+    if (existingIdx >= 0) pool[existingIdx] = rankingEntry;
+    else pool.push(rankingEntry);
     const standings = sortAndComputeStandings(pool, user.uid);
 
     return NextResponse.json({

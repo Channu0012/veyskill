@@ -29,6 +29,7 @@ import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { resolveCourseCreators } from "@/data/creators";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { subscribeTeamActivity } from "@/lib/cloudClient";
+import { escapeCsvCell } from "@/lib/csvEscape";
 import type { SanitizedTeamPayload } from "@/lib/teamServer";
 import type { Course } from "@/lib/types";
 
@@ -36,14 +37,6 @@ interface TeamWorkspaceClientProps {
   teamId: string;
   inviteParam?: string;
   initialData: SanitizedTeamPayload | null;
-}
-
-function escapeCsvCell(value: string | number | boolean | null | undefined): string {
-  const str = String(value ?? "");
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
 }
 
 export function TeamWorkspaceClient({

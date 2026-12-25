@@ -67,7 +67,7 @@ export function DashboardClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rev = useStorageRevision();
-  const { user, streakState, standings } = useVeyskillAuth();
+  const { user, streakState, standings, activeAffiliations } = useVeyskillAuth();
 
   const rawTab = searchParams.get("tab");
   const activeTab: DashboardTab =
@@ -688,6 +688,82 @@ export function DashboardClient() {
                   )}
                 </section>
               </div>
+
+              <section
+                data-testid="dashboard-institution-cohort"
+                className="vey-card rounded-3xl p-6 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display font-bold text-base text-[#0B1220] inline-flex items-center gap-2">
+                    <Users className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
+                    <span>
+                      Institution Cohort ({activeAffiliations.filter((a) => a.kind === "institution").length})
+                    </span>
+                  </h2>
+                  <Link
+                    href="/institutions/onboarding"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#4F46E5] hover:underline"
+                  >
+                    <span>Launch College / Coaching Cohort</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+                {activeAffiliations.filter((a) => a.kind === "institution").length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    Enroll via a college, university, or coaching join link to see assigned tracks and automatic completion sync here.
+                  </p>
+                ) : (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {activeAffiliations
+                      .filter((a) => a.kind === "institution")
+                      .map((aff) => (
+                        <div
+                          key={aff.id}
+                          className="rounded-2xl border border-slate-200 bg-[#F8FAFD] p-4 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <Link
+                              href={aff.dashboardHref}
+                              className="text-xs font-bold text-[#0B1220] hover:text-[#4F46E5] truncate"
+                            >
+                              {aff.name}
+                            </Link>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold uppercase text-slate-600 shrink-0">
+                              {aff.type}
+                            </span>
+                          </div>
+                          {aff.parentUniversityName && (
+                            <p className="text-[11px] text-slate-500 truncate">
+                              Under {aff.parentUniversityName}
+                            </p>
+                          )}
+                          {aff.courses.slice(0, 3).map((c) => (
+                            <Link
+                              key={c.slug}
+                              href={`/learn/${c.slug}`}
+                              className="block space-y-1 group"
+                            >
+                              <div className="flex justify-between text-[11px] text-slate-600">
+                                <span className="truncate group-hover:text-[#4F46E5]">
+                                  {c.title}
+                                </span>
+                                <span className="font-mono-code font-bold shrink-0 ml-2">
+                                  {c.percentComplete}%
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className="h-full bg-[#4F46E5] rounded-full"
+                                  style={{ width: `${c.percentComplete}%` }}
+                                />
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </section>
             </>
           )}
 
@@ -843,7 +919,7 @@ export function DashboardClient() {
 
                 <section className="vey-card rounded-3xl p-6 space-y-3">
                   <h2 className="font-display font-bold text-base text-[#0B1220] inline-flex items-center gap-2">
-                    <Users className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
+                    <Users className="w-4 h-4 text-[#0D9488]" aria-hidden="true" />
                     <span>Team Cohorts ({visibleTeams.length})</span>
                   </h2>
                   {visibleTeams.length === 0 ? (

@@ -1,4 +1,14 @@
 import { NextResponse } from "next/server";
+import { getServerSessionUser } from "@/lib/authSession";
+import {
+  checkRateLimit,
+  getClientIp,
+  isCircuitOpen,
+  MAX_CONCURRENT_LLM,
+  recordCircuitOutcome,
+  releaseSemaphore,
+  tryAcquireSemaphore,
+} from "@/lib/capacityControl";
 import {
   fetchYoutubeTranscript,
   sliceTranscriptForWindow,
@@ -317,6 +327,21 @@ function createSseFromText(
 
 export async function POST(req: Request) {
   try {
+    const sessionUser = await getServerSessionUser();
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit({
+      bucket: "ai-tutor",
+      identifier: sessionUser?.uid ?? ip,
+      limit: sessionUser ? 15 : 5,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many tutor questions right now. Please wait a few seconds." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const body = (await req.json()) as TutorRequestBody;
     const userMessage = (body.message ?? "").trim();
 
@@ -378,96 +403,107 @@ export async function POST(req: Request) {
       .filter(Boolean)
       .join("\n");
 
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey) {
+    const canCallLlm = !isCircuitOpen("llm-tutor") && tryAcquireSemaphore("llm", MAX_CONCURRENT_LLM);
+    if (canCallLlm) {
       try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [
-                ...(enrichedBody.history ?? []).slice(-6).map((m) => ({
-                  role: m.role === "assistant" ? "model" : "user",
-                  parts: [{ text: m.content }],
-                })),
-                { role: "user", parts: [{ text: userMessage }] },
-              ],
-            }),
-          }
-        );
-        if (res.ok) {
-          const data = (await res.json()) as {
-            candidates?: { content?: { parts?: { text?: string }[] } }[];
-          };
-          const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text) {
-            if (body.stream) {
-              return createSseFromText(text, {
-                mode: "gemini-live",
-                citations: [],
-                followUps: ["Give me a practice question", "Explain that step simpler"],
-              });
+        const geminiKey = process.env.GEMINI_API_KEY;
+        if (geminiKey) {
+          const startedAt = Date.now();
+          try {
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  systemInstruction: { parts: [{ text: systemPrompt }] },
+                  contents: [
+                    ...(enrichedBody.history ?? []).slice(-6).map((m) => ({
+                      role: m.role === "assistant" ? "model" : "user",
+                      parts: [{ text: m.content }],
+                    })),
+                    { role: "user", parts: [{ text: userMessage }] },
+                  ],
+                }),
+              }
+            );
+            recordCircuitOutcome("llm-tutor", Date.now() - startedAt, !res.ok);
+            if (res.ok) {
+              const data = (await res.json()) as {
+                candidates?: { content?: { parts?: { text?: string }[] } }[];
+              };
+              const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (text) {
+                if (body.stream) {
+                  return createSseFromText(text, {
+                    mode: "tutor-live",
+                    citations: [],
+                    followUps: ["Give me a practice question", "Explain that step simpler"],
+                  });
+                }
+                return NextResponse.json({
+                  ok: true,
+                  mode: "tutor-live",
+                  reply: text,
+                  citations: [],
+                  followUps: ["Give me a practice question", "Explain that step simpler"],
+                });
+              }
             }
-            return NextResponse.json({
-              ok: true,
-              mode: "gemini-live",
-              reply: text,
-              citations: [],
-              followUps: ["Give me a practice question", "Explain that step simpler"],
-            });
+          } catch {
+            recordCircuitOutcome("llm-tutor", Date.now() - startedAt, true);
           }
         }
-      } catch {
-        // Fall through cleanly to next provider or grounded BM25 solver
-      }
-    }
 
-    const openAiKey = process.env.OPENAI_API_KEY;
-    if (openAiKey) {
-      try {
-        const res = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${openAiKey}`,
-          },
-          body: JSON.stringify({
-            model: "gpt-4o-mini",
-            messages: [
-              { role: "system", content: systemPrompt },
-              ...(enrichedBody.history ?? []).slice(-6),
-              { role: "user", content: userMessage },
-            ],
-            max_tokens: 350,
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            choices?: { message?: { content?: string } }[];
-          };
-          const text = data.choices?.[0]?.message?.content;
-          if (text) {
-            if (body.stream) {
-              return createSseFromText(text, {
-                mode: "openai-live",
-                citations: [],
-                followUps: ["Give me a practice question", "Explain that step simpler"],
-              });
-            }
-            return NextResponse.json({
-              ok: true,
-              mode: "openai-live",
-              reply: text,
-              citations: [],
-              followUps: ["Give me a practice question", "Explain that step simpler"],
+        const openAiKey = process.env.OPENAI_API_KEY;
+        if (openAiKey) {
+          const startedAt = Date.now();
+          try {
+            const res = await fetch("https://api.openai.com/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${openAiKey}`,
+              },
+              body: JSON.stringify({
+                model: "gpt-4o-mini",
+                messages: [
+                  { role: "system", content: systemPrompt },
+                  ...(enrichedBody.history ?? []).slice(-6),
+                  { role: "user", content: userMessage },
+                ],
+                max_tokens: 350,
+              }),
             });
+            recordCircuitOutcome("llm-tutor", Date.now() - startedAt, !res.ok);
+            if (res.ok) {
+              const data = (await res.json()) as {
+                choices?: { message?: { content?: string } }[];
+              };
+              const text = data.choices?.[0]?.message?.content;
+              if (text) {
+                if (body.stream) {
+                  return createSseFromText(text, {
+                    mode: "tutor-live",
+                    citations: [],
+                    followUps: ["Give me a practice question", "Explain that step simpler"],
+                  });
+                }
+                return NextResponse.json({
+                  ok: true,
+                  mode: "tutor-live",
+                  reply: text,
+                  citations: [],
+                  followUps: ["Give me a practice question", "Explain that step simpler"],
+                });
+              }
+            }
+          } catch {
+            recordCircuitOutcome("llm-tutor", Date.now() - startedAt, true);
           }
         }
-      } catch {
-        // Fall through cleanly
+      } finally {
+        releaseSemaphore("llm");
       }
     }
 

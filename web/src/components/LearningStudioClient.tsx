@@ -32,7 +32,11 @@ import {
 import { useVeyskillAuth } from "@/lib/authContext";
 import { triggerCompanionEvent } from "@/lib/activity";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
-import { persistCertificateToCloud, subscribeCoursePresence } from "@/lib/cloudClient";
+import {
+  persistCertificateToCloud,
+  recordLessonProgressDelta,
+  subscribeCoursePresence,
+} from "@/lib/cloudClient";
 import {
   computeCourseCompletion,
   computeModuleStatus,
@@ -246,6 +250,14 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
       return;
     }
     toggleLessonCompleted(course.slug, activeLesson.id, true);
+    if (user) {
+      void recordLessonProgressDelta({
+        courseSlug: course.slug,
+        lessonId: activeLesson.id,
+        completed: true,
+        idempotencyKey: `${course.slug}:${activeLesson.id}:done`,
+      });
+    }
     setStageMode({ kind: "assessment", moduleIndex: activeModuleIdx });
   };
 
@@ -254,6 +266,21 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
     setClaimingCert(true);
     try {
       setLearnerName(learnerNameInput);
+      // Ensure canonical server-side progress reflects all completed lessons & quizzes before cert mint
+      if (user) {
+        const allLessonsPayload = course.modules.flatMap((m) =>
+          m.lessons.map((l) => ({
+            lessonId: l.id,
+            completed: true,
+            quizScore: Math.max(70, safeProgress.quizScores?.[l.id] ?? completion.averageQuizScore),
+          }))
+        );
+        await recordLessonProgressDelta({
+          courseSlug: course.slug,
+          lessons: allLessonsPayload,
+          idempotencyKey: `${course.slug}:cert-flush:${allLessonsPayload.length}`,
+        });
+      }
       const hasDefense = course.modules.some((m) =>
         m.lessons.some((l) => Boolean(safeProgress.defenseByLesson?.[l.id]?.passed))
       );
@@ -608,7 +635,17 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 nextStep={playerNextStep}
                 seekRequest={seekRequest}
                 darkSurface={darkMode}
-                onLessonFinished={(id) => toggleLessonCompleted(course.slug, id, true)}
+                onLessonFinished={(id) => {
+                  toggleLessonCompleted(course.slug, id, true);
+                  if (user) {
+                    void recordLessonProgressDelta({
+                      courseSlug: course.slug,
+                      lessonId: id,
+                      completed: true,
+                      idempotencyKey: `${course.slug}:${id}:done`,
+                    });
+                  }
+                }}
                 onAdvanceNext={handleAdvanceNext}
               />
 
@@ -630,7 +667,16 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                   <button
                     type="button"
                     onClick={() => {
+                      const nextDone = !isLessonDone;
                       toggleLessonCompleted(course.slug, activeLesson.id);
+                      if (user && nextDone) {
+                        void recordLessonProgressDelta({
+                          courseSlug: course.slug,
+                          lessonId: activeLesson.id,
+                          completed: true,
+                          idempotencyKey: `${course.slug}:${activeLesson.id}:done`,
+                        });
+                      }
                     }}
                     className={`h-9 px-3.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       isLessonDone
@@ -839,6 +885,17 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                   openModule,
                   scorePercent
                 );
+                if (user) {
+                  void recordLessonProgressDelta({
+                    courseSlug: course.slug,
+                    lessons: openModule.lessons.map((l) => ({
+                      lessonId: l.id,
+                      completed: true,
+                      quizScore: scorePercent,
+                    })),
+                    idempotencyKey: `${course.slug}:${openModule.id}:quiz:${Math.round(scorePercent)}`,
+                  });
+                }
                 if (
                   scorePercent >= 70 &&
                   computeCourseCompletion(course, updatedProgress).eligibleForCertificate

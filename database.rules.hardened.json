@@ -1,0 +1,45 @@
+{
+  "rules": {
+    "catalog_live": {
+      ".read": true,
+      ".write": false
+    },
+    "course_metrics": {
+      "$courseSlug": {
+        ".read": true,
+        ".write": false
+      }
+    },
+    "team_activity": {
+      "$teamId": {
+        ".read": true,
+        ".write": false
+      }
+    },
+    "institution_activity": {
+      "$instId": {
+        ".read": true,
+        ".write": false
+      }
+    },
+    "university_activity": {
+      "$uniId": {
+        ".read": true,
+        ".write": false
+      }
+    },
+    "leaderboard_live": {
+      ".read": false,
+      ".write": false
+    },
+    "live_presence": {
+      ".read": false,
+      ".write": false
+    },
+    "$other": {
+      ".read": false,
+      ".write": false,
+      ".validate": false
+    }
+  }
+}

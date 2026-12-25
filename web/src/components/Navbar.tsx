@@ -5,11 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRight,
+  Building2,
   ChevronDown,
   Clock,
   Compass,
   CornerDownLeft,
   Flame,
+  GraduationCap,
+  Landmark,
   Link2,
   Loader2,
   LogIn,
@@ -18,10 +21,12 @@ import {
   PlayCircle,
   PlusCircle,
   Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import { VeyskillLogo } from "@/components/VeyskillLogo";
 import { ExploreMegaMenu } from "@/components/ExploreMegaMenu";
+import { InstitutionsMegaMenu } from "@/components/InstitutionsMegaMenu";
 import { dispatchNavigationStart } from "@/components/NavigationProgressBar";
 import { VeyskillSearchLensIcon } from "@/components/VeyskillIcons";
 import { SearchHighlight } from "@/components/SearchHighlight";
@@ -95,7 +100,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     return Array.from(bySlug.values());
   }, [rev, cloudCourses]);
 
-  const { user, streakState, signOut } = useVeyskillAuth();
+  const { user, streakState, activeAffiliations, signOut } = useVeyskillAuth();
   const [scrolled, setScrolled] = useState(false);
   const [searchTerm, setSearchTerm] = useState(initialQuery);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -105,11 +110,16 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
   const [isMac, setIsMac] = useState(false);
   const [searchingNav, setSearchingNav] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
+  const [institutionsOpen, setInstitutionsOpen] = useState(false);
+  const [activeAffIdx, setActiveAffIdx] = useState(0);
+  const [affHoverOpen, setAffHoverOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const instCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const affCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOpenedAtRef = useRef<number>(0);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -225,6 +235,8 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setExploreOpen(false);
+        setInstitutionsOpen(false);
+        setAffHoverOpen(false);
         setMobileOpen(false);
         setSearchFocused(false);
         setAccountMenuOpen(false);
@@ -290,6 +302,11 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    if (instCloseTimerRef.current) {
+      clearTimeout(instCloseTimerRef.current);
+      instCloseTimerRef.current = null;
+    }
+    setInstitutionsOpen(false);
     setExploreOpen((prev) => {
       if (!prev) hoverOpenedAtRef.current = Date.now();
       return true;
@@ -302,7 +319,44 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     closeTimerRef.current = setTimeout(() => {
       setExploreOpen(false);
     }, 150);
+    if (instCloseTimerRef.current) clearTimeout(instCloseTimerRef.current);
+    instCloseTimerRef.current = setTimeout(() => {
+      setInstitutionsOpen(false);
+    }, 150);
   };
+
+  const openInstitutionsMenu = () => {
+    if (instCloseTimerRef.current) {
+      clearTimeout(instCloseTimerRef.current);
+      instCloseTimerRef.current = null;
+    }
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setExploreOpen(false);
+    setSearchFocused(false);
+    setInstitutionsOpen(true);
+  };
+
+  const openAffHover = () => {
+    if (affCloseTimerRef.current) {
+      clearTimeout(affCloseTimerRef.current);
+      affCloseTimerRef.current = null;
+    }
+    setAffHoverOpen(true);
+  };
+
+  const scheduleCloseAffHover = () => {
+    if (affCloseTimerRef.current) clearTimeout(affCloseTimerRef.current);
+    affCloseTimerRef.current = setTimeout(() => {
+      setAffHoverOpen(false);
+    }, 150);
+  };
+
+  const activeAff =
+    activeAffiliations[Math.min(activeAffIdx, Math.max(0, activeAffiliations.length - 1))] ??
+    null;
 
   const handleHeaderSignOut = async () => {
     if (signingOut) return;
@@ -518,12 +572,41 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   />
                 )}
               </Link>
+
+              <div onMouseEnter={openInstitutionsMenu}>
+                <button
+                  type="button"
+                  data-testid="nav-institutions-trigger"
+                  aria-expanded={institutionsOpen}
+                  aria-haspopup="menu"
+                  onClick={() => {
+                    setExploreOpen(false);
+                    setInstitutionsOpen((prev) => !prev);
+                  }}
+                  className={`inline-flex items-center gap-1 py-1.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    institutionsOpen ||
+                    pathname.startsWith("/institutions") ||
+                    pathname.startsWith("/institution/") ||
+                    pathname.startsWith("/university/")
+                      ? "text-[#4F46E5]"
+                      : "text-slate-600 hover:text-[#0B1220]"
+                  }`}
+                >
+                  <span>Institutions</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      institutionsOpen ? "rotate-180 text-[#4F46E5]" : "text-slate-400"
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
             </nav>
           </div>
 
           {/* Right/Center: Precision Smart Spotlight Search + Account + Mobile Toggle */}
           <div className="flex-1 flex items-center justify-end gap-3 min-w-0">
-            <div ref={searchBoxRef} className="hidden md:block w-full max-w-[460px] relative">
+            <div ref={searchBoxRef} className="hidden md:block w-full max-w-[280px] lg:max-w-[310px] xl:max-w-[420px] relative">
               <form
                 onSubmit={handleSearchSubmit}
                 role="search"
@@ -576,7 +659,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                     setSearchFocused(true);
                   }}
                   onKeyDown={handleInputKeyDown}
-                  placeholder="Search courses, creators, lessons, or YouTube URL..."
+                  placeholder="Search courses, creators, or URL..."
                   aria-label="Search entire Veyskill platform"
                   className="flex-1 min-w-0 h-full bg-transparent text-[13.5px] text-[#0B1220] placeholder:text-slate-400 focus:outline-none pr-2"
                 />
@@ -1108,6 +1191,119 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   className="relative flex items-center gap-2 shrink-0"
                   data-testid="nav-account-cluster"
                 >
+                  {activeAff && (
+                    <div
+                      className="relative"
+                      onMouseEnter={openAffHover}
+                      onMouseLeave={scheduleCloseAffHover}
+                    >
+                      <button
+                        type="button"
+                        data-testid="nav-institution-pill"
+                        aria-expanded={affHoverOpen}
+                        onFocus={openAffHover}
+                        onBlur={scheduleCloseAffHover}
+                        onClick={() => router.push(activeAff.dashboardHref)}
+                        className="btn-press h-9 px-2.5 rounded-full border border-indigo-200/90 bg-indigo-50/75 hover:bg-indigo-100/80 text-[#3730A3] inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer max-w-[140px] xl:max-w-[180px]"
+                      >
+                        <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{activeAff.name}</span>
+                      </button>
+
+                      {affHoverOpen && (
+                        <div
+                          role="dialog"
+                          aria-label="Active institution cohort details"
+                          data-testid="nav-institution-hover-popover"
+                          className="animate-menu-in origin-top-right absolute right-0 top-12 w-72 rounded-2xl bg-white border border-slate-200 shadow-[0_24px_60px_-14px_rgba(11,18,32,0.24)] p-4 z-[60] space-y-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-[#4F46E5] text-[10px] font-bold uppercase tracking-wider">
+                                {activeAff.type}
+                              </span>
+                              <span className="text-[10.5px] font-semibold text-slate-500 capitalize">
+                                {activeAff.role}
+                              </span>
+                            </div>
+                            <p className="text-sm font-bold text-[#0B1220] leading-snug">
+                              {activeAff.name}
+                            </p>
+                            {activeAff.parentUniversityName && (
+                              <p className="text-[11px] text-slate-500">
+                                Under {activeAff.parentUniversityName}
+                              </p>
+                            )}
+                          </div>
+
+                          {activeAff.courses.length > 0 && (
+                            <div className="space-y-2 pt-2 border-t border-slate-100">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                Assigned Courses ({activeAff.courses.length})
+                              </p>
+                              {activeAff.courses.slice(0, 3).map((c) => (
+                                <Link
+                                  key={c.slug}
+                                  href={`/learn/${c.slug}`}
+                                  onClick={() => setAffHoverOpen(false)}
+                                  className="block space-y-1 group"
+                                >
+                                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="font-semibold text-[#0B1220] group-hover:text-[#4F46E5] truncate">
+                                      {c.title}
+                                    </span>
+                                    <span className="font-mono-code font-bold text-slate-500 shrink-0">
+                                      {c.totalLessons > 0
+                                        ? `${c.completedLessons}/${c.totalLessons}`
+                                        : `${c.percentComplete}%`}
+                                    </span>
+                                  </div>
+                                  <div className="h-1 rounded-full bg-slate-100 overflow-hidden">
+                                    <div
+                                      className="h-full bg-[#4F46E5] rounded-full"
+                                      style={{ width: `${c.percentComplete}%` }}
+                                    />
+                                  </div>
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+
+                          {activeAffiliations.length > 1 && (
+                            <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+                              {activeAffiliations.map((item, idx) => (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveAffIdx(idx);
+                                  }}
+                                  className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border cursor-pointer truncate max-w-[120px] ${
+                                    item.id === activeAff.id
+                                      ? "bg-[#0B1220] border-[#0B1220] text-white"
+                                      : "bg-slate-50 border-slate-200 text-slate-600"
+                                  }`}
+                                >
+                                  {item.name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          <Link
+                            href={activeAff.dashboardHref}
+                            onClick={() => setAffHoverOpen(false)}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[#4F46E5] hover:underline pt-1"
+                          >
+                            <span>Open Institution Dashboard</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Non-clickable live streak status indicator */}
                   <div
                     role="status"
@@ -1217,6 +1413,12 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
         {/* Hover Mega-Menu (Desktop) */}
         <div onMouseEnter={openExploreMenu}>
           <ExploreMegaMenu open={exploreOpen} onClose={() => setExploreOpen(false)} />
+        </div>
+        <div onMouseEnter={openInstitutionsMenu}>
+          <InstitutionsMegaMenu
+            open={institutionsOpen}
+            onClose={() => setInstitutionsOpen(false)}
+          />
         </div>
 
         {/* Mobile Menu with Upgraded Search */}
@@ -1359,6 +1561,36 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 <span>Dashboard &amp; Streak Tracker</span>
                 <Flame className="w-4 h-4 text-orange-500" aria-hidden="true" />
               </Link>
+
+              <div className="pt-2 mt-1 border-t border-slate-100 space-y-1">
+                <p className="px-3.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                  For Institutions
+                </p>
+                <Link
+                  href="/institutions/onboarding?type=college"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2 rounded-lg text-[#0B1220] hover:bg-slate-100 flex items-center gap-2 text-xs"
+                >
+                  <GraduationCap className="w-4 h-4 text-[#4F46E5]" />
+                  <span>Colleges (1–3 Courses)</span>
+                </Link>
+                <Link
+                  href="/institutions/onboarding?type=university"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2 rounded-lg text-[#0B1220] hover:bg-slate-100 flex items-center gap-2 text-xs"
+                >
+                  <Landmark className="w-4 h-4 text-[#4F46E5]" />
+                  <span>Universities (Multi-College)</span>
+                </Link>
+                <Link
+                  href="/institutions/onboarding?type=coaching"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2 rounded-lg text-[#0B1220] hover:bg-slate-100 flex items-center gap-2 text-xs"
+                >
+                  <Users className="w-4 h-4 text-[#4F46E5]" />
+                  <span>Coaching Institutes</span>
+                </Link>
+              </div>
               {user ? (
                 <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200/75 flex items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2.5 min-w-0">

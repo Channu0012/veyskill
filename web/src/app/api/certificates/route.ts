@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionUser } from "@/lib/authSession";
 import {
@@ -6,6 +7,13 @@ import {
   isInvalidCertificateName,
   normalizeCertificateName,
 } from "@/lib/certificateFormat";
+import { CURATED_COURSES } from "@/data/courses";
+import {
+  getInstitution,
+  listUserEnrollments,
+  propagateCourseProgressToInstitutions,
+} from "@/lib/institutionServer";
+import { progressRepo } from "@/lib/repositories/progressRepo";
 import {
   getCloudCertificate,
   getCloudCertificateByShortCode,
@@ -13,6 +21,7 @@ import {
   saveCloudCertificate,
   saveShortCertMap,
 } from "@/lib/serverFirestoreRest";
+import { computeVerifiedCourseStats } from "@/lib/teamServer";
 import type { IssuedCertificate } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
@@ -62,8 +71,19 @@ export async function POST(request: NextRequest) {
     }
 
     const sessionUser = await getServerSessionUser();
+    if (!sessionUser) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "AUTH_REQUIRED",
+          error: "Please sign in to issue and verify a course certificate.",
+        },
+        { status: 401 }
+      );
+    }
+
     const cleanLearnerName = normalizeCertificateName(body.learnerName);
-    if (isInvalidCertificateName(cleanLearnerName, sessionUser?.email)) {
+    if (isInvalidCertificateName(cleanLearnerName, sessionUser.email)) {
       return NextResponse.json(
         {
           ok: false,
@@ -74,7 +94,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const courseResult = await getCloudCourseRawStatus(body.courseSlug);
+    const curatedCourse = CURATED_COURSES.find((c) => c.slug === body.courseSlug);
+    const courseResult = curatedCourse
+      ? { ok: true as const, data: curatedCourse, notFound: false as const }
+      : await getCloudCourseRawStatus(body.courseSlug);
     if (!courseResult.ok && !courseResult.notFound) {
       return NextResponse.json(
         {
@@ -101,40 +124,91 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const shortCode =
-      body.shortCode && /^[A-HJ-NP-Z2-9]{6,8}$/.test(body.shortCode.toUpperCase())
-        ? body.shortCode.toUpperCase()
-        : generateShortCodeFromSeed(`${cleanCertId}|${body.sha256Hash}`);
+    // Server-side completion & average score verification (blocks client-forged scores/hashes)
+    const serverProgress = await progressRepo.getCourseProgress(
+      sessionUser.uid,
+      body.courseSlug
+    );
+    let verifiedAverageScore = Math.max(
+      70,
+      Math.min(100, Math.round(Number(body.averageScore) || 70))
+    );
+    if (courseDoc) {
+      const stats = computeVerifiedCourseStats(courseDoc, serverProgress ?? undefined);
+      if (!stats.eligibleForCertificate) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "COMPLETION_REQUIRED",
+            error:
+              "Complete all lessons and pass every module assessment at 70% or above before claiming your certificate.",
+          },
+          { status: 403 }
+        );
+      }
+      verifiedAverageScore = Math.max(70, Math.min(100, stats.averageQuizScore));
+    }
+
+    const issuedAt = new Date().toISOString();
+    const serverSha256 = crypto
+      .createHash("sha256")
+      .update(
+        `${cleanCertId}|${sessionUser.uid}|${body.courseSlug}|${cleanLearnerName}|${verifiedAverageScore}`,
+        "utf8"
+      )
+      .digest("hex");
+
+    const shortCode = generateShortCodeFromSeed(`${cleanCertId}|${serverSha256}`);
 
     const cleanCertTitle =
       body.certificateTitle?.trim() ||
-      formatCertificateTitle(body.courseTitle, {
+      formatCertificateTitle(courseDoc?.title || body.courseTitle, {
         slug: body.courseSlug,
-        instructor: body.instructor || courseDoc?.instructor,
+        instructor: courseDoc?.instructor || body.instructor,
         categoryLabel: courseDoc?.categoryLabel,
       });
 
-    const issuedAt = body.issuedAt || new Date().toISOString();
+    // Attach primary institutional affiliation if enrolled in this course
+    let institutionMeta: {
+      institutionId?: string;
+      institutionName?: string;
+      universityId?: string;
+    } = {};
+    const enrollments = (await listUserEnrollments(sessionUser.uid)).filter((e) => !e.removed);
+    for (const enr of enrollments) {
+      const inst = await getInstitution(enr.institutionId);
+      if (inst && inst.status === "active" && inst.courseSlugs.includes(body.courseSlug)) {
+        institutionMeta = {
+          institutionId: inst.institutionId,
+          institutionName: inst.name,
+          ...(inst.parentUniversityId ? { universityId: inst.parentUniversityId } : {}),
+        };
+        break;
+      }
+    }
 
     const cert: IssuedCertificate = {
       certId: cleanCertId,
       shortCode,
-      sha256Hash: body.sha256Hash,
+      sha256Hash: serverSha256,
       courseSlug: body.courseSlug,
-      courseTitle: body.courseTitle,
+      courseTitle: courseDoc?.title || body.courseTitle,
       certificateTitle: cleanCertTitle,
-      instructor: body.instructor || courseDoc?.instructor || "YouTube Educator",
+      instructor: courseDoc?.instructor || body.instructor || "YouTube Educator",
       learnerName: cleanLearnerName,
       issuedAt,
-      averageScore: Math.max(70, Math.min(100, Math.round(Number(body.averageScore) || 70))),
-      totalHours: Math.max(1, Number(body.totalHours) || 1),
-      skills: Array.isArray(body.skills) ? body.skills.slice(0, 6) : [],
+      averageScore: verifiedAverageScore,
+      totalHours: Math.max(1, Number(courseDoc?.durationHours ?? body.totalHours) || 1),
+      skills: Array.isArray(courseDoc?.skills ?? body.skills)
+        ? (courseDoc?.skills ?? body.skills ?? []).slice(0, 6)
+        : [],
       verifyPath: `/c/${shortCode}`,
       assessmentMethod:
         body.assessmentMethod === "checkpoints-plus-defense"
           ? "checkpoints-plus-defense"
           : "checkpoints",
-      ownerUid: sessionUser?.uid ?? body.ownerUid,
+      ownerUid: sessionUser.uid,
+      ...institutionMeta,
     };
 
     const [persisted] = await Promise.all([
@@ -145,6 +219,16 @@ export async function POST(request: NextRequest) {
         createdAt: issuedAt,
       }),
     ]);
+
+    if (serverProgress) {
+      await propagateCourseProgressToInstitutions({
+        uid: sessionUser.uid,
+        courseSlug: body.courseSlug,
+        prevProgress: serverProgress,
+        nextProgress: serverProgress,
+        certIdIssued: cert.certId,
+      });
+    }
 
     return NextResponse.json({ ok: true, persisted, cert });
   } catch {

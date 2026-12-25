@@ -21,6 +21,32 @@ export interface UserCloudBundle {
   standings: StandingsSummary | null;
 }
 
+export async function recordLessonProgressDelta(payload: {
+  courseSlug: string;
+  lessonId?: string;
+  lessons?: Array<{ lessonId: string; completed?: boolean; quizScore?: number }>;
+  completed?: boolean;
+  quizScore?: number;
+  note?: string;
+  lastLessonId?: string;
+  idempotencyKey?: string;
+}): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch("/api/progress/lesson", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
   try {
     const controller = new AbortController();
@@ -149,71 +175,38 @@ export function subscribeCoursePresence(
   }
 
   let disposed = false;
-  let cleanupInner: (() => void) | null = null;
-
-  void (async () => {
+  const ping = async () => {
+    if (disposed || document.visibilityState === "hidden") return;
     try {
-      const [{ getRealtimeDb }, { onDisconnect, onValue, ref, remove, set }] =
-        await Promise.all([
-          import("@/lib/firebase"),
-          import("firebase/database"),
-        ]);
-
-      if (disposed) return;
-
-      const rtdb = getRealtimeDb();
-      if (!rtdb) {
-        onCountChange(1);
-        return;
-      }
-
-      const safeCourse = safeSlugKey(slug);
-      const safeSession = safeSlugKey(sessionId);
-      const myRef = ref(rtdb, `live_presence/${safeCourse}/${safeSession}`);
-      const roomRef = ref(rtdb, `live_presence/${safeCourse}`);
-
-      set(myRef, {
-        active: true,
-        joinedAt: Date.now(),
-      }).catch(() => {});
-
-      onDisconnect(myRef)
-        .remove()
-        .catch(() => {});
-
-      const unsubscribe = onValue(
-        roomRef,
-        (snapshot) => {
-          if (disposed) return;
-          const val = snapshot.val() as Record<string, unknown> | null;
-          const count = val ? Object.keys(val).length : 1;
-          onCountChange(Math.max(1, count));
-        },
-        () => {
-          if (!disposed) onCountChange(1);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch("/api/presence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ courseSlug: slug, sessionId }),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      clearTimeout(timer);
+      if (!disposed && res.ok) {
+        const data = (await res.json()) as { activeLearners?: number };
+        if (typeof data.activeLearners === "number") {
+          onCountChange(Math.max(1, data.activeLearners));
         }
-      );
-
-      cleanupInner = () => {
-        unsubscribe();
-        remove(myRef).catch(() => {});
-      };
-
-      if (disposed) {
-        cleanupInner();
-        cleanupInner = null;
       }
     } catch {
       if (!disposed) onCountChange(1);
     }
-  })();
+  };
+
+  void ping();
+  const interval = setInterval(() => {
+    void ping();
+  }, 25_000);
 
   return () => {
     disposed = true;
-    if (cleanupInner) {
-      cleanupInner();
-      cleanupInner = null;
-    }
+    clearInterval(interval);
   };
 }
 
@@ -352,7 +345,43 @@ export function subscribeLeaderboardLive(
   }
 
   let disposed = false;
+  const poll = async () => {
+    if (disposed || document.visibilityState === "hidden") return;
+    try {
+      const res = await fetch("/api/rankings?limit=10", { cache: "no-store" });
+      if (!disposed && res.ok) {
+        const data = (await res.json()) as { rankings?: StudentRankingEntry[] };
+        if (Array.isArray(data.rankings) && data.rankings.length > 0) {
+          onUpdate(data.rankings);
+        }
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  };
+
+  void poll();
+  const timer = setInterval(() => {
+    void poll();
+  }, 60_000);
+
+  return () => {
+    disposed = true;
+    clearInterval(timer);
+  };
+}
+
+export function subscribeInstitutionActivity(
+  institutionId: string,
+  onUpdate: (updatedAt: string) => void
+): () => void {
+  if (typeof window === "undefined" || !institutionId) {
+    return () => {};
+  }
+
+  let disposed = false;
   let cleanupInner: (() => void) | null = null;
+  let seenInitial = false;
 
   void (async () => {
     try {
@@ -360,30 +389,26 @@ export function subscribeLeaderboardLive(
         import("@/lib/firebase"),
         import("firebase/database"),
       ]);
-
       if (disposed) return;
       const rtdb = getRealtimeDb();
       if (!rtdb) return;
 
-      const boardRef = ref(rtdb, "leaderboard_live");
+      const activityRef = ref(rtdb, `institution_activity/${safeSlugKey(institutionId)}`);
       const unsubscribe = onValue(
-        boardRef,
+        activityRef,
         (snapshot) => {
           if (disposed) return;
-          const raw = snapshot.val() as Record<string, StudentRankingEntry> | null;
-          if (!raw) return;
-          const entries = Object.values(raw).filter(
-            (e) => Boolean(e?.uid) && typeof e.totalXp === "number"
-          );
-          if (entries.length > 0) {
-            onUpdate(entries);
+          const val = snapshot.val() as { updatedAt?: string } | null;
+          if (!seenInitial) {
+            seenInitial = true;
+            return;
+          }
+          if (val?.updatedAt) {
+            onUpdate(val.updatedAt);
           }
         },
-        () => {
-          // Non-blocking fallback handled by REST /api/rankings
-        }
+        () => {}
       );
-
       cleanupInner = () => unsubscribe();
       if (disposed) {
         cleanupInner();

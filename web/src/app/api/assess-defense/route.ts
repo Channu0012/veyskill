@@ -1,4 +1,14 @@
 import { NextResponse } from "next/server";
+import { getServerSessionUser } from "@/lib/authSession";
+import {
+  checkRateLimit,
+  getClientIp,
+  isCircuitOpen,
+  MAX_CONCURRENT_LLM,
+  recordCircuitOutcome,
+  releaseSemaphore,
+  tryAcquireSemaphore,
+} from "@/lib/capacityControl";
 import type { ChapterTimestamp, ConceptDefenseRecord, TranscriptSegment } from "@/lib/types";
 import { extractTranscriptKeyConcepts } from "@/lib/youtubeTranscript";
 
@@ -111,6 +121,20 @@ function deterministicEvaluate(payload: AssessDefenseRequest): ConceptDefenseRec
 
 export async function POST(req: Request) {
   try {
+    const sessionUser = await getServerSessionUser();
+    const rl = await checkRateLimit({
+      bucket: "assess-defense",
+      identifier: sessionUser?.uid ?? getClientIp(req),
+      limit: sessionUser ? 15 : 5,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many submissions right now. Please wait a few seconds." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const body = (await req.json()) as AssessDefenseRequest;
     const responseText = (body.responseText ?? "").trim();
 
@@ -127,7 +151,12 @@ export async function POST(req: Request) {
       .join("\n");
 
     const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey && responseText.length >= 20) {
+    const canCallLlm =
+      Boolean(geminiKey && responseText.length >= 20) &&
+      !isCircuitOpen("llm-defense") &&
+      tryAcquireSemaphore("llm", MAX_CONCURRENT_LLM);
+    if (canCallLlm && geminiKey) {
+      const startedAt = Date.now();
       try {
         const prompt = `Evaluate this learner's Concept Defense written explanation concisely and strictly.
 Course: ${body.courseTitle ?? "Veyskill Course"}
@@ -150,6 +179,7 @@ Respond strictly in JSON: {"score": number 0-100, "passed": boolean (true if >=7
             }),
           }
         );
+        recordCircuitOutcome("llm-defense", Date.now() - startedAt, !res.ok);
         if (res.ok) {
           const data = (await res.json()) as {
             candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -177,12 +207,15 @@ Respond strictly in JSON: {"score": number 0-100, "passed": boolean (true if >=7
                 feedback: parsed.feedback,
                 evaluatedAt: new Date().toISOString(),
               };
-              return NextResponse.json({ ok: true, mode: "gemini-defense", record });
+              return NextResponse.json({ ok: true, mode: "live-defense", record });
             }
           }
         }
       } catch {
+        recordCircuitOutcome("llm-defense", Date.now() - startedAt, true);
         // Fall through cleanly to deterministic rubric evaluation
+      } finally {
+        releaseSemaphore("llm");
       }
     }
 

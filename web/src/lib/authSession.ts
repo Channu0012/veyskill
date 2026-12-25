@@ -166,6 +166,7 @@ export async function exchangeGoogleAuthCode(
             displayName: invalidName ? "" : googleName,
             photoUrl: profile.picture,
             provider: "google-oauth",
+            emailVerified: true,
             needsNameConfirmation: invalidName,
           };
         }

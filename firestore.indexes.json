@@ -1,4 +1,84 @@
 {
-  "indexes": [],
-  "fieldOverrides": []
+  "indexes": [
+    {
+      "collectionGroup": "institutions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "parentUniversityId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "members",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "removed", "order": "ASCENDING" },
+        { "fieldPath": "percentComplete", "order": "DESCENDING" },
+        { "fieldPath": "averageQuizScore", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "members",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "removed", "order": "ASCENDING" },
+        { "fieldPath": "lastActiveAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "rankings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "anonymousRank", "order": "ASCENDING" },
+        { "fieldPath": "totalXp", "order": "DESCENDING" },
+        { "fieldPath": "currentStreakDays", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "courses",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "eduGate.verdict", "order": "ASCENDING" },
+        { "fieldPath": "updatedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "university_link_requests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "collegeId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "courses",
+      "fieldPath": "transcriptSegments",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "course_progress",
+      "fieldPath": "notesByLesson",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "course_progress",
+      "fieldPath": "quizScores",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "course_progress",
+      "fieldPath": "defenseByLesson",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "members",
+      "fieldPath": "courseProgress",
+      "indexes": []
+    }
+  ]
 }

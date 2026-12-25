@@ -1,0 +1,177 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServerSessionUser } from "@/lib/authSession";
+import { checkRateLimit } from "@/lib/capacityControl";
+import { getAdminDb } from "@/lib/firebaseAdmin";
+import { propagateCourseProgressToInstitutions } from "@/lib/institutionServer";
+import {
+  mergeCourseProgressMonotonic,
+  progressRepo,
+} from "@/lib/repositories/progressRepo";
+import type { CourseProgress } from "@/lib/types";
+
+interface LessonProgressPayload {
+  courseSlug?: string;
+  lessonId?: string;
+  lessons?: Array<{
+    lessonId: string;
+    completed?: boolean;
+    quizScore?: number;
+  }>;
+  completed?: boolean;
+  quizScore?: number;
+  note?: string;
+  lastLessonId?: string;
+  idempotencyKey?: string;
+}
+
+export async function POST(request: NextRequest) {
+  const user = await getServerSessionUser();
+  if (!user) {
+    return NextResponse.json(
+      { ok: false, code: "AUTH_REQUIRED", error: "Sign in to save verified progress." },
+      { status: 401 }
+    );
+  }
+
+  const rl = await checkRateLimit({
+    bucket: "progress-lesson",
+    identifier: user.uid,
+    limit: 30,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many progress updates. Retrying shortly." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+    );
+  }
+
+  try {
+    const body = (await request.json()) as LessonProgressPayload;
+    const courseSlug = body.courseSlug?.trim() || "";
+    if (!/^[a-zA-Z0-9_-]{2,120}$/.test(courseSlug)) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid course identifier." },
+        { status: 400 }
+      );
+    }
+
+    const batchItems = Array.isArray(body.lessons) && body.lessons.length > 0
+      ? body.lessons.slice(0, 40)
+      : body.lessonId
+      ? [
+          {
+            lessonId: body.lessonId,
+            completed: body.completed,
+            quizScore: body.quizScore,
+          },
+        ]
+      : [];
+
+    if (batchItems.length === 0 && typeof body.note !== "string") {
+      return NextResponse.json(
+        { ok: false, error: "No lesson progress update provided." },
+        { status: 400 }
+      );
+    }
+
+    const idempKey = body.idempotencyKey?.trim().slice(0, 80) || "";
+    const nowIso = new Date().toISOString();
+
+    const applyUpdate = (prev: CourseProgress | null): {
+      duplicate: boolean;
+      next: CourseProgress;
+    } => {
+      if (idempKey && prev?.recentIdempotencyKeys?.includes(idempKey)) {
+        return { duplicate: true, next: prev };
+      }
+
+      const completedSet = new Set(prev?.completedLessonIds ?? []);
+      const quizScores: Record<string, number> = { ...(prev?.quizScores ?? {}) };
+      const notesByLesson: Record<string, string> = { ...(prev?.notesByLesson ?? {}) };
+
+      for (const item of batchItems) {
+        if (!item?.lessonId || item.lessonId.length > 100) continue;
+        if (item.completed) completedSet.add(item.lessonId);
+        if (typeof item.quizScore === "number" && Number.isFinite(item.quizScore)) {
+          const cleanScore = Math.max(0, Math.min(100, Math.round(item.quizScore)));
+          quizScores[item.lessonId] = Math.max(quizScores[item.lessonId] ?? 0, cleanScore);
+        }
+      }
+
+      if (body.lessonId && typeof body.note === "string") {
+        notesByLesson[body.lessonId] = body.note.slice(0, 4000);
+      }
+
+      const recentKeys = Array.from(
+        new Set([...(prev?.recentIdempotencyKeys ?? []), ...(idempKey ? [idempKey] : [])])
+      ).slice(-50);
+
+      const incoming: CourseProgress = {
+        completedLessonIds: Array.from(completedSet),
+        quizScores,
+        notesByLesson,
+        lastLessonId: body.lastLessonId || body.lessonId || prev?.lastLessonId,
+        recentIdempotencyKeys: recentKeys,
+        updatedAt: nowIso,
+      };
+      return {
+        duplicate: false,
+        next: mergeCourseProgressMonotonic(prev, incoming),
+      };
+    };
+
+    const db = await getAdminDb();
+    let prevProgress: CourseProgress | null = null;
+    let nextProgress: CourseProgress;
+    let wasDuplicate = false;
+
+    if (db) {
+      const ref = db
+        .collection("users")
+        .doc(user.uid)
+        .collection("course_progress")
+        .doc(courseSlug);
+      const outcome = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const existing = snap.exists ? (snap.data() as CourseProgress) : null;
+        const applied = applyUpdate(existing);
+        if (!applied.duplicate) {
+          tx.set(ref, { ...applied.next, courseSlug }, { merge: true });
+        }
+        return { existing, ...applied };
+      });
+      prevProgress = outcome.existing;
+      nextProgress = outcome.next;
+      wasDuplicate = outcome.duplicate;
+    } else {
+      prevProgress = await progressRepo.getCourseProgress(user.uid, courseSlug);
+      const applied = applyUpdate(prevProgress);
+      wasDuplicate = applied.duplicate;
+      nextProgress = applied.next;
+      if (!wasDuplicate) {
+        await progressRepo.upsertCourseProgress(user.uid, courseSlug, nextProgress);
+      }
+    }
+
+    if (!wasDuplicate) {
+      await propagateCourseProgressToInstitutions({
+        uid: user.uid,
+        courseSlug,
+        prevProgress,
+        nextProgress,
+      });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      duplicate: wasDuplicate,
+      progress: nextProgress,
+    });
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Unable to record lesson progress right now." },
+      { status: 400 }
+    );
+  }
+}

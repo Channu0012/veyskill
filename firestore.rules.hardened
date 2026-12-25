@@ -1,0 +1,93 @@
+// Deploy ONLY AFTER FIREBASE_SERVICE_ACCOUNT_JSON (or CLIENT_EMAIL + PRIVATE_KEY)
+// is configured and active in Vercel production (2-step zero-downtime cutover).
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All writes are mediated strictly server-side via privileged Admin credentials.
+    match /certificates/{certId} {
+      allow get: if certId.matches('^VEY-20[2-9][0-9]-[A-Z0-9-]{4,36}$');
+      allow list, write: if false;
+    }
+
+    match /short_certs/{shortCode} {
+      allow get: if shortCode.matches('^[A-HJ-NP-Z2-9]{6,8}$');
+      allow list, write: if false;
+    }
+
+    match /courses/{slug} {
+      allow get, list: if true;
+      allow write: if false;
+
+      match /reviews/{uid} {
+        allow get, list: if true;
+        allow write: if false;
+      }
+    }
+
+    match /rankings/{uid} {
+      allow read, write: if false;
+    }
+
+    match /course_cache/{cacheKey} {
+      allow read, write: if false;
+    }
+
+    match /source_index/{sourceKey} {
+      allow read, write: if false;
+    }
+
+    match /accounts/{accountKey} {
+      allow read, write: if false;
+    }
+
+    match /users/{uid} {
+      allow read, write: if false;
+      match /{sub=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /team_paths/{teamId} {
+      allow read, write: if false;
+      match /{sub=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /institutions/{instId} {
+      allow read, write: if false;
+      match /{sub=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /join_codes/{joinCode} {
+      allow read, write: if false;
+    }
+
+    match /email_locks/{emailHash} {
+      allow read, write: if false;
+    }
+
+    match /institution_verifications/{verifId} {
+      allow read, write: if false;
+    }
+
+    match /university_link_requests/{reqId} {
+      allow read, write: if false;
+    }
+
+    match /team_leads/{ticketId} {
+      allow read, write: if false;
+    }
+
+    match /creator_requests/{ticketId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

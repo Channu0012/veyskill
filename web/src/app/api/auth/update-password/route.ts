@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Could not save profile changes to Cloud Firestore right now.",
+          error: "Could not save profile changes right now. Please try again shortly.",
         },
         { status: 503 }
       );

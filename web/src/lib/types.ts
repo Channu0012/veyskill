@@ -181,6 +181,7 @@ export interface CourseProgress {
   defenseByLesson?: Record<string, ConceptDefenseRecord>;
   notesByLesson: Record<string, string>;
   lastLessonId?: string;
+  recentIdempotencyKeys?: string[];
   updatedAt: string;
 }
 
@@ -200,6 +201,9 @@ export interface IssuedCertificate {
   verifyPath: string;
   assessmentMethod?: "checkpoints-plus-defense" | "checkpoints";
   ownerUid?: string;
+  institutionId?: string;
+  institutionName?: string;
+  universityId?: string;
 }
 
 export interface TutorMessage {
@@ -217,8 +221,185 @@ export interface VeyskillUser {
   displayName: string;
   photoUrl?: string;
   provider: "google-oauth" | "email";
+  emailVerified?: boolean;
   needsNameConfirmation?: boolean;
   certNameConfirmed?: boolean;
+}
+
+export type InstitutionType = "college" | "university" | "coaching";
+
+export type InstitutionStatus =
+  | "pending_verification"
+  | "active"
+  | "suspended"
+  | "archived";
+
+export type InstitutionVerificationBadge = "domain-verified" | "email-verified";
+
+export interface InstitutionCourseSummary {
+  slug: string;
+  title: string;
+  instructor: string;
+  categoryLabel: string;
+  durationHours: number;
+  thumbnailUrl: string;
+  primaryYoutubeId: string;
+  creatorAvatarUrl?: string;
+  creatorHandle: string;
+  creatorProfiles?: CreatorBadge[];
+  totalLessons: number;
+}
+
+export interface InstitutionRecord {
+  institutionId: string;
+  type: InstitutionType;
+  name: string;
+  officialEmail: string;
+  officialDomain: string;
+  verificationBadge: InstitutionVerificationBadge;
+  coordinatorUid: string;
+  coordinatorName: string;
+  coordinatorRole: string;
+  city: string;
+  state: string;
+  country: string;
+  websiteUrl?: string;
+  estimatedStudents?: number;
+  status: InstitutionStatus;
+  courseSlugs: string[];
+  joinCode: string;
+  parentUniversityId?: string;
+  parentUniversityName?: string;
+  requireDomainMatchForStudents: boolean;
+  shareStudentContactsWithUniversity: boolean;
+  seatLimit: number;
+  targetScore: number;
+  createdAt: string;
+  updatedAt: string;
+  verifiedAt?: string;
+}
+
+export interface InstitutionCourseProgressItem {
+  completedLessons: number;
+  totalLessons: number;
+  percentComplete: number;
+  passedQuizzes: number;
+  averageQuizScore: number;
+  completed: boolean;
+  certId?: string;
+  updatedAt: string;
+}
+
+export interface InstitutionMemberRecord {
+  memberDocId: string;
+  uid: string;
+  role: "admin" | "student";
+  name: string;
+  email: string;
+  photoUrl?: string;
+  emailVerified: boolean;
+  enrolledCourseSlugs: string[];
+  courseProgress: Record<string, InstitutionCourseProgressItem>;
+  completedCoursesCount: number;
+  completedLessonsTotal: number;
+  totalLessonsAssigned: number;
+  percentComplete: number;
+  averageQuizScore: number;
+  certificatesCount: number;
+  removed: boolean;
+  joinedAt: string;
+  lastActiveAt: string;
+}
+
+export interface InstitutionStatsSummary {
+  totalEnrolled: number;
+  activeLast7d: number;
+  totalLessonsCompleted: number;
+  courseCompletions: number;
+  certificatesIssued: number;
+  avgPercentComplete: number;
+  avgQuizScore: number;
+  perCourse: Record<
+    string,
+    {
+      enrolled: number;
+      lessonsCompleted: number;
+      completions: number;
+      certificates: number;
+    }
+  >;
+  updatedAt: string;
+}
+
+export interface UniversityCollegeMirror {
+  collegeId: string;
+  name: string;
+  city: string;
+  state: string;
+  officialDomain: string;
+  verificationBadge: InstitutionVerificationBadge;
+  joinCode: string;
+  courseSlugs: string[];
+  totalEnrolled: number;
+  totalLessonsCompleted: number;
+  courseCompletions: number;
+  certificatesIssued: number;
+  avgPercentComplete: number;
+  avgQuizScore: number;
+  shareStudentContactsWithUniversity: boolean;
+  status: InstitutionStatus;
+  linkedAt: string;
+  updatedAt: string;
+}
+
+export interface UniversityLinkRequest {
+  requestId: string;
+  universityId: string;
+  universityName: string;
+  collegeId?: string;
+  targetEmailHash: string;
+  targetEmail: string;
+  affiliationCodeHash: string;
+  status: "pending" | "accepted" | "rejected" | "expired";
+  createdAt: string;
+  expiresAt: string;
+  respondedAt?: string;
+}
+
+export interface UserEnrollmentRecord {
+  institutionId: string;
+  type: InstitutionType;
+  name: string;
+  role: "admin" | "student";
+  parentUniversityId?: string;
+  parentUniversityName?: string;
+  verificationBadge: InstitutionVerificationBadge;
+  removed: boolean;
+  joinedAt: string;
+  updatedAt: string;
+}
+
+export interface ActiveAffiliationCourseProgress {
+  slug: string;
+  title: string;
+  completedLessons: number;
+  totalLessons: number;
+  percentComplete: number;
+  completed: boolean;
+  certId?: string;
+}
+
+export interface ActiveAffiliationSummary {
+  id: string;
+  kind: "institution" | "team";
+  type: InstitutionType | "team";
+  name: string;
+  role: "admin" | "owner" | "student" | "member";
+  verificationBadge?: InstitutionVerificationBadge;
+  parentUniversityId?: string;
+  parentUniversityName?: string;
+  dashboardHref: string;
+  courses: ActiveAffiliationCourseProgress[];
 }
 
 export type CompanionPreference = "girl" | "boy" | "hidden";

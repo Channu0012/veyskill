@@ -1,7 +1,12 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { StreakState, StudentRankingEntry, VeyskillUser } from "@/lib/types";
+import type {
+  ActiveAffiliationSummary,
+  StreakState,
+  StudentRankingEntry,
+  VeyskillUser,
+} from "@/lib/types";
 
 export interface StandingsSummary {
   myRank: number | null;
@@ -17,6 +22,7 @@ export interface AuthContextValue {
   cloudSyncing: boolean;
   streakState: StreakState | null;
   standings: StandingsSummary | null;
+  activeAffiliations: ActiveAffiliationSummary[];
   anonymousRank: boolean;
   authModalOpen: boolean;
   authError: string | null;
@@ -25,6 +31,7 @@ export interface AuthContextValue {
   signInWithGoogle: (returnTo?: string) => void;
   applyAuthenticatedUser: (user: VeyskillUser) => Promise<void>;
   refreshAccountSync: () => Promise<void>;
+  refreshAffiliations: () => Promise<void>;
   toggleAnonymousRank: (nextAnonymous: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -40,6 +47,7 @@ export function useVeyskillAuth(): AuthContextValue {
       cloudSyncing: false,
       streakState: null,
       standings: null,
+      activeAffiliations: [],
       anonymousRank: false,
       authModalOpen: false,
       authError: null,
@@ -48,6 +56,7 @@ export function useVeyskillAuth(): AuthContextValue {
       signInWithGoogle: () => {},
       applyAuthenticatedUser: async () => {},
       refreshAccountSync: async () => {},
+      refreshAffiliations: async () => {},
       toggleAnonymousRank: async () => {},
       signOut: async () => {},
     };

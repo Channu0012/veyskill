@@ -32,7 +32,7 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
-import type { StreakState, VeyskillUser } from "@/lib/types";
+import type { ActiveAffiliationSummary, StreakState, VeyskillUser } from "@/lib/types";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<VeyskillUser | null>(null);
@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [streakState, setStreakState] = useState<StreakState | null>(null);
   const [standings, setStandings] = useState<StandingsSummary | null>(null);
+  const [activeAffiliations, setActiveAffiliations] = useState<ActiveAffiliationSummary[]>([]);
   const [anonymousRank, setAnonymousRank] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -137,9 +138,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshAffiliations = useCallback(async () => {
+    try {
+      const res = await fetch("/api/institutions?mine=1", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        authenticated?: boolean;
+        affiliations?: ActiveAffiliationSummary[];
+      };
+      if (data.authenticated && Array.isArray(data.affiliations)) {
+        setActiveAffiliations(data.affiliations);
+      } else {
+        setActiveAffiliations([]);
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }, []);
+
   const hydrateCloudForUser = useCallback(async (signedUser: VeyskillUser) => {
     setCloudSyncing(true);
     try {
+      void refreshAffiliations();
       const currentName = getLearnerName();
       if (
         currentName === "Open Scholar" &&
@@ -185,7 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setCloudSyncing(false);
     }
-  }, []);
+  }, [refreshAffiliations]);
 
   const applyAuthenticatedUser = useCallback(
     async (signedUser: VeyskillUser) => {
@@ -300,9 +321,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const scheduleSync = () => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+      // Coalesced 5s sync for streak/notes metadata; lesson completions go directly via /api/progress/lesson
       syncTimerRef.current = setTimeout(() => {
         void runSync();
-      }, 450);
+      }, 5000);
     };
 
     const unsubscribe = subscribeStorage(scheduleSync);
@@ -367,6 +389,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setStreakState(null);
     setStandings(null);
+    setActiveAffiliations([]);
     setAnonymousRank(false);
   }, []);
 
@@ -388,6 +411,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         cloudSyncing,
         streakState,
         standings,
+        activeAffiliations,
         anonymousRank,
         authModalOpen,
         authError,
@@ -396,6 +420,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         applyAuthenticatedUser,
         refreshAccountSync,
+        refreshAffiliations,
         toggleAnonymousRank,
         signOut,
       }}

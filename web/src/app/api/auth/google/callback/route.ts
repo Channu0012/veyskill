@@ -50,15 +50,20 @@ async function unifyGoogleUserAccount(
   const photoUrl = oauthUser.photoUrl || existing?.photoUrl;
 
   const alreadyConfirmed = Boolean(existing?.certNameConfirmed) && !invalidName;
+  // Prevent account pre-hijacking: drop unverified email passwordHash when genuine OAuth proves ownership
+  const keepVerifiedPassword =
+    Boolean(existing?.passwordHash) &&
+    (existing?.provider === "google-oauth" || existing?.emailVerified === true);
   const account: CloudAuthAccount = {
     accountKey: existing?.accountKey || accountKeyForEmail(oauthUser.email),
     uid: unifiedUid,
     email: oauthUser.email,
     displayName,
     photoUrl,
-    passwordHash: existing?.passwordHash,
+    ...(keepVerifiedPassword ? { passwordHash: existing?.passwordHash } : {}),
     provider: existing?.provider || "google-oauth",
-    hasPassword: Boolean(existing?.hasPassword),
+    hasPassword: keepVerifiedPassword && Boolean(existing?.hasPassword),
+    emailVerified: true,
     certNameConfirmed: alreadyConfirmed,
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso,
@@ -72,6 +77,7 @@ async function unifyGoogleUserAccount(
     displayName: invalidName ? "" : displayName,
     photoUrl,
     provider: "google-oauth",
+    emailVerified: true,
     needsNameConfirmation: invalidName,
     certNameConfirmed: alreadyConfirmed,
   };

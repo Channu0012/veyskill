@@ -74,6 +74,7 @@ export function DashboardSettingsPanel() {
   const {
     user,
     anonymousRank,
+    activeAffiliations,
     applyAuthenticatedUser,
     toggleAnonymousRank,
     signOut,
@@ -607,6 +608,59 @@ export function DashboardSettingsPanel() {
               ))}
             </div>
           </div>
+        </section>
+
+        {/* Verified Institutional Affiliations */}
+        <section
+          data-testid="settings-institutional-affiliations"
+          className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-bold text-[#0B1220]">
+                Verified Institutional Affiliations
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Colleges, universities, coaching institutes, and teams linked to your account.
+              </p>
+            </div>
+            <Link
+              href="/institutions/onboarding"
+              className="text-xs font-semibold text-[#4F46E5] hover:underline shrink-0"
+            >
+              Register →
+            </Link>
+          </div>
+          {activeAffiliations.length === 0 ? (
+            <p className="text-xs text-slate-500 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-4">
+              No active institutional affiliations yet. Join through your coordinator&apos;s invite link or register an institution.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {activeAffiliations.map((aff) => (
+                <Link
+                  key={aff.id}
+                  href={aff.dashboardHref}
+                  className="rounded-2xl border border-slate-200 hover:border-indigo-200 bg-[#F8FAFC] p-3.5 flex items-center justify-between gap-3 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#0B1220] truncate">{aff.name}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {aff.type} · Role: {aff.role}
+                      {aff.parentUniversityName ? ` · ${aff.parentUniversityName}` : ""}
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 shrink-0">
+                    {aff.verificationBadge === "domain-verified"
+                      ? "Domain Verified"
+                      : aff.kind === "team"
+                      ? "Active Team"
+                      : "Verified Email"}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>
