@@ -6,10 +6,7 @@ import {
   GripVertical,
   LocateFixed,
   Maximize2,
-  Pause,
-  Play,
   RotateCcw,
-  SkipForward,
   Timer,
   Volume2,
   VolumeX,
@@ -50,15 +47,15 @@ const PRESETS = [
 const DIAL_TICKS = Array.from({ length: 60 }, (_, i) => {
   const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
   const major = i % 5 === 0;
-  const rInner = major ? 76 : 79.5;
-  const rOuter = 83.5;
+  const rInner = major ? 62 : 65;
+  const rOuter = 68.5;
   return {
     i,
     major,
-    x1: Number((88 + Math.cos(angle) * rInner).toFixed(2)),
-    y1: Number((88 + Math.sin(angle) * rInner).toFixed(2)),
-    x2: Number((88 + Math.cos(angle) * rOuter).toFixed(2)),
-    y2: Number((88 + Math.sin(angle) * rOuter).toFixed(2)),
+    x1: Number((73 + Math.cos(angle) * rInner).toFixed(2)),
+    y1: Number((73 + Math.sin(angle) * rInner).toFixed(2)),
+    x2: Number((73 + Math.cos(angle) * rOuter).toFixed(2)),
+    y2: Number((73 + Math.sin(angle) * rOuter).toFixed(2)),
   };
 });
 
@@ -162,8 +159,6 @@ export function FocusGenieDock() {
   const [customOpen, setCustomOpen] = useState(false);
   const pillWrapRef = useRef<HTMLDivElement | null>(null);
   const pillBtnRef = useRef<HTMLButtonElement | null>(null);
-  const deckTiltRef = useRef<HTMLDivElement | null>(null);
-  const deckGlareRef = useRef<HTMLDivElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Drag physics refs (1:1 tracking, zero layout thrash)
@@ -336,14 +331,14 @@ export function FocusGenieDock() {
     (p) => p.focus === timer.focusMinutes && p.breakM === timer.breakMinutes
   );
 
-  // Large 3D chronometer dial metrics (176×176 precision SVG)
-  const dialR = 68;
+  // Compact 3D chronometer dial metrics (146×146 precision SVG)
+  const dialR = 56;
   const dialCirc = 2 * Math.PI * dialR;
   const visualArcRatio = Math.max(progressRatio, timer.running ? 0.035 : 0.06);
   const dialOffset = dialCirc * (1 - visualArcRatio);
   const dotAngle = visualArcRatio * Math.PI * 2 - Math.PI / 2;
-  const dotX = 88 + Math.cos(dotAngle) * dialR;
-  const dotY = 88 + Math.sin(dotAngle) * dialR;
+  const dotX = 73 + Math.cos(dotAngle) * dialR;
+  const dotY = 73 + Math.sin(dotAngle) * dialR;
 
   const updateQuadrantFromRect = (rect: DOMRect) => {
     setQuadrant({
@@ -425,53 +420,8 @@ export function FocusGenieDock() {
     window.addEventListener("pointercancel", onWindowUp);
   };
 
-  const handlePillPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    // Subtle idle 3D tilt following cursor (drag moves are handled smoothly on window)
-    if (dragPointerIdRef.current !== null || e.pointerType !== "mouse" || !pillBtnRef.current) {
-      return;
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const rect = pillBtnRef.current.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    pillBtnRef.current.style.transform = `perspective(440px) rotateX(${(-ny * 20).toFixed(1)}deg) rotateY(${(nx * 22).toFixed(1)}deg) translateZ(8px)`;
-  };
-
   const handlePillPointerUp = () => {
     // Handled on window listener so fast drags never drop events
-  };
-
-  const handlePillPointerLeave = () => {
-    if (!isDragging && pillBtnRef.current) {
-      pillBtnRef.current.style.transform = "";
-    }
-  };
-
-  // True 3D multi-layer parallax tilt + moving glass glare across the open chronometer
-  const handleDeckPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse" || !deckTiltRef.current) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const rect = deckTiltRef.current.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    const rx = (-ny * 13).toFixed(2);
-    const ry = (nx * 15).toFixed(2);
-    deckTiltRef.current.style.transform = `perspective(1050px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(8px)`;
-    if (deckGlareRef.current) {
-      const gx = (nx + 0.5) * 100;
-      const gy = (ny + 0.5) * 100;
-      deckGlareRef.current.style.background = `radial-gradient(circle 190px at ${gx.toFixed(1)}% ${gy.toFixed(1)}%, rgba(255,255,255,0.42), rgba(79,70,229,0.06) 45%, transparent 72%)`;
-      deckGlareRef.current.style.opacity = "1";
-    }
-  };
-
-  const handleDeckPointerLeave = () => {
-    if (deckTiltRef.current) {
-      deckTiltRef.current.style.transform = "perspective(1050px) rotateX(0deg) rotateY(0deg) translateZ(0px)";
-    }
-    if (deckGlareRef.current) {
-      deckGlareRef.current.style.opacity = "0";
-    }
   };
 
   const triggerTogglePanel = () => {
@@ -643,51 +593,38 @@ export function FocusGenieDock() {
         className="no-print fixed z-40"
         aria-label="Draggable 3D study focus timer"
       >
-        {/* Unified Porcelain 3D Chronometer Bloom Deck with True Multi-Layer Parallax */}
+        {/* Compact Pocket 3D Tourbillon Chronometer (No Hover Tilt · No Start Button) */}
         {open && (
           <div
             data-testid="focus-genie-panel"
             style={{ transformOrigin: panelOrigin }}
-            onPointerMove={handleDeckPointerMove}
-            onPointerLeave={handleDeckPointerLeave}
             className={`absolute ${panelPositionClass} ${
               closing ? "vey-timer-3d-close" : "vey-timer-3d-open"
-            } w-[278px] sm:w-[290px] max-w-[calc(100vw-24px)] [perspective:1100px]`}
+            } w-[228px] sm:w-[238px] max-w-[calc(100vw-24px)] p-[1.5px] rounded-[28px] ${rimClass} vey-timer-deck-shadow [transform-style:preserve-3d]`}
           >
-            <div
-              ref={deckTiltRef}
-              className={`relative p-[1.5px] rounded-[30px] ${rimClass} vey-timer-deck-shadow transition-transform duration-200 ease-out [transform-style:preserve-3d]`}
-            >
-              <div className="relative rounded-[28.5px] bg-white/95 backdrop-blur-2xl overflow-hidden p-3.5 space-y-3.5 [transform-style:preserve-3d]">
-                {/* Dynamic Cursor-Following 3D Glass Glare */}
-                <div
-                  ref={deckGlareRef}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200"
-                />
+            <div className="relative rounded-[26.5px] bg-white/95 backdrop-blur-2xl overflow-hidden px-3 py-2.5 space-y-2 [transform-style:preserve-3d]">
+              {/* Soft Brand Porcelain Glow */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-10 inset-x-0 h-28 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.1),rgba(13,148,136,0.06)_52%,transparent_76%)]"
+              />
 
-                {/* Soft Ambient Corner Tint Matching Veyskill Brand */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-12 inset-x-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.09),rgba(13,148,136,0.05)_52%,transparent_75%)]"
-                />
+              {/* Single Diagonal Glass Sheen Sweep on Open */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 -left-16 w-20 bg-gradient-to-r from-transparent via-white/75 to-transparent z-30 vey-timer-sheen"
+              />
 
-                {/* Single Specular Sheen Sweep on Bloom Open */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 -left-16 w-24 bg-gradient-to-r from-transparent via-white/75 to-transparent z-30 vey-timer-sheen"
-                />
-
-              {/* Minimal Top Bar: Interactive Focus/Break Pill + Clean Icons */}
-              <div className="relative z-20 flex items-center justify-between gap-2 vey-timer-stagger-1">
+              {/* Minimal Header: Mode Toggle Pill + Micro Action Dots */}
+              <div className="relative z-20 flex items-center justify-between gap-1.5 vey-timer-stagger-1">
                 <button
                   type="button"
                   onClick={handleSwitchMode}
-                  title="Switch between Focus and Break"
-                  className={`btn-press h-7 px-2.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                  title="Switch Focus / Break"
+                  className={`btn-press h-6 px-2 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
                     isBreak
                       ? "bg-teal-50 border-teal-200/80 text-teal-800"
-                      : "bg-indigo-50/80 border-indigo-200/80 text-[#4F46E5]"
+                      : "bg-indigo-50/85 border-indigo-200/80 text-[#4F46E5]"
                   }`}
                 >
                   <span
@@ -702,12 +639,9 @@ export function FocusGenieDock() {
                     }`}
                   />
                   <span>{isBreak ? "Break" : "Focus"}</span>
-                  {progressPct > 0 && (
-                    <span className="font-mono-code opacity-75">{progressPct}%</span>
-                  )}
                 </button>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5">
                   {position && (
                     <button
                       type="button"
@@ -715,11 +649,21 @@ export function FocusGenieDock() {
                       data-testid="timer-reset-pos-btn"
                       title="Snap back to bottom-right"
                       aria-label="Reset timer position"
-                      className="btn-press h-7 w-7 rounded-full bg-slate-100/80 hover:bg-slate-200/80 text-slate-600 inline-flex items-center justify-center cursor-pointer"
+                      className="btn-press h-6 w-6 rounded-full hover:bg-slate-100 text-slate-500 hover:text-[#0B1220] inline-flex items-center justify-center cursor-pointer"
                     >
-                      <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
+                      <LocateFixed className="w-3 h-3" aria-hidden="true" />
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    title="Reset clock"
+                    aria-label="Reset timer"
+                    className="btn-press h-6 w-6 rounded-full hover:bg-slate-100 text-slate-500 hover:text-[#0B1220] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  </button>
 
                   <button
                     type="button"
@@ -731,9 +675,9 @@ export function FocusGenieDock() {
                     data-testid="timer-open-zen-btn"
                     title="Open Zen Focus Room"
                     aria-label="Open full-screen Zen Focus Room"
-                    className="btn-press h-7 w-7 rounded-full bg-slate-100/80 hover:bg-slate-200/80 text-slate-600 inline-flex items-center justify-center cursor-pointer"
+                    className="btn-press h-6 w-6 rounded-full hover:bg-slate-100 text-slate-500 hover:text-[#0B1220] inline-flex items-center justify-center cursor-pointer"
                   >
-                    <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Maximize2 className="w-3 h-3" aria-hidden="true" />
                   </button>
 
                   <button
@@ -742,12 +686,12 @@ export function FocusGenieDock() {
                       setTimer((prev) => ({ ...prev, chimeEnabled: !prev.chimeEnabled }))
                     }
                     aria-label={timer.chimeEnabled ? "Mute chime" : "Enable chime"}
-                    className="btn-press h-7 w-7 rounded-full bg-slate-100/80 hover:bg-slate-200/80 text-slate-600 inline-flex items-center justify-center cursor-pointer"
+                    className="btn-press h-6 w-6 rounded-full hover:bg-slate-100 text-slate-500 hover:text-[#0B1220] inline-flex items-center justify-center cursor-pointer"
                   >
                     {timer.chimeEnabled ? (
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Volume2 className="w-3 h-3" aria-hidden="true" />
                     ) : (
-                      <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                      <VolumeX className="w-3 h-3" aria-hidden="true" />
                     )}
                   </button>
 
@@ -755,229 +699,180 @@ export function FocusGenieDock() {
                     type="button"
                     onClick={handleClosePanel}
                     aria-label="Minimize timer"
-                    className="btn-press h-7 w-7 rounded-full bg-slate-100/80 hover:bg-slate-200/80 text-slate-600 inline-flex items-center justify-center cursor-pointer"
+                    className="btn-press h-6 w-6 rounded-full hover:bg-slate-100 text-slate-500 hover:text-[#0B1220] inline-flex items-center justify-center cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    <X className="w-3 h-3" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
-              {/* Hero Centerpiece: 3-Axis Tourbillon Astrolabe + Raised Floating 3D Dial */}
+              {/* Hero Centerpiece: Compact 3-Axis Tourbillon Astrolabe (Tap Dial to Start / Pause) */}
               <div className="relative z-10 flex items-center justify-center py-2 [perspective:780px] [transform-style:preserve-3d] vey-timer-stagger-2">
                 <div className="vey-timer-zero-g relative flex items-center justify-center [transform-style:preserve-3d]">
                   {/* Orbit Axis A (Indigo + glowing bead) */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute w-[208px] h-[208px] rounded-full border border-indigo-500/38 vey-timer-gyro-a"
-                    style={{
-                      animationDuration: timer.running ? "6.5s" : "11s",
-                      transform: "translateZ(20px)",
-                    }}
+                    className="pointer-events-none absolute w-[176px] h-[176px] rounded-full border border-indigo-500/42 vey-timer-gyro-a"
+                    style={{ animationDuration: timer.running ? "6s" : "10.5s" }}
                   >
-                    <span className="absolute -top-1 left-1/2 -translate-x-1/2 h-2 w-2 rounded-full bg-[#4F46E5] shadow-[0_0_10px_rgba(79,70,229,0.85)]" />
+                    <span className="absolute -top-1 left-1/2 -translate-x-1/2 h-2 w-2 rounded-full bg-[#4F46E5] shadow-[0_0_10px_rgba(79,70,229,0.9)]" />
                   </div>
 
                   {/* Orbit Axis B (Teal dashed + glowing bead) */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute w-[198px] h-[198px] rounded-full border border-dashed border-teal-500/42 vey-timer-gyro-b"
-                    style={{ animationDuration: timer.running ? "8.5s" : "14s" }}
+                    className="pointer-events-none absolute w-[166px] h-[166px] rounded-full border border-dashed border-teal-500/45 vey-timer-gyro-b"
+                    style={{ animationDuration: timer.running ? "8s" : "13.5s" }}
                   >
-                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-1.5 w-1.5 rounded-full bg-[#0D9488] shadow-[0_0_8px_rgba(13,148,136,0.85)]" />
+                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-1.5 w-1.5 rounded-full bg-[#0D9488] shadow-[0_0_8px_rgba(13,148,136,0.9)]" />
                   </div>
 
-                  {/* Orbit Axis C (Gold accent micro-ring completing the 3D astrolabe sphere) */}
+                  {/* Orbit Axis C (Gold micro-ring completing the 3D astrolabe sphere) */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute w-[216px] h-[216px] rounded-full border border-amber-400/28 vey-timer-gyro-c"
-                    style={{ animationDuration: timer.running ? "11s" : "18s" }}
+                    className="pointer-events-none absolute w-[184px] h-[184px] rounded-full border border-amber-400/32 vey-timer-gyro-c"
+                    style={{ animationDuration: timer.running ? "10.5s" : "17s" }}
                   >
-                    <span className="absolute top-1/2 -right-1 -translate-y-1/2 h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.9)]" />
+                    <span className="absolute top-1/2 -right-1 -translate-y-1/2 h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.92)]" />
                   </div>
 
-                  {/* Clickable 176×176 Sculptural Watch Dial (multi-depth translateZ layers) */}
+                  {/* Clickable 146×146 Sculptural 3D Watch Dial */}
                   <button
                     type="button"
                     onClick={handleStartPause}
                     data-testid="jelly-clock-face"
                     aria-label={timer.running ? "Pause focus timer" : "Start focus timer"}
-                    className="group relative h-[176px] w-[176px] rounded-full flex items-center justify-center cursor-pointer transition-transform duration-150 ease-out active:scale-95 [transform-style:preserve-3d]"
+                    title={timer.running ? "Tap dial to pause" : "Tap dial to start"}
+                    className="group relative h-[146px] w-[146px] rounded-full flex items-center justify-center cursor-pointer transition-transform duration-150 ease-out active:scale-95 [transform-style:preserve-3d]"
                   >
-                  {rippleKey > 0 && (
-                    <span
-                      key={`dial-rip-${rippleKey}`}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-1 rounded-full border-2 border-indigo-400/65 vey-timer-shockwave"
-                    />
-                  )}
-
-                  {/* Circular Recessed Glass Scene Window (user's chosen 4K wallpaper inside the dial!) */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-[18px] rounded-full overflow-hidden ring-[3px] ring-white/95 shadow-[0_18px_36px_-10px_rgba(11,18,32,0.34),inset_0_2px_10px_rgba(11,18,32,0.28)]"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      key={activeTheme.id}
-                      src={activeTheme.imageSrc}
-                      alt=""
-                      className={`w-full h-full object-cover scale-105 animate-timer-theme-fade ${
-                        timer.running ? "animate-ken-burns" : ""
-                      }`}
-                    />
-                    <span
-                      className={`absolute inset-0 ${
-                        isBreak
-                          ? "bg-gradient-to-b from-teal-950/24 via-slate-950/38 to-teal-950/72"
-                          : "bg-gradient-to-b from-indigo-950/22 via-slate-950/36 to-slate-950/74"
-                      }`}
-                    />
-                    {/* Glossy curved glass upper dome highlight + subtle bottom rim refraction */}
-                    <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/38 via-white/8 to-transparent" />
-                    <span className="absolute inset-x-4 bottom-0 h-6 bg-gradient-to-t from-sky-200/22 to-transparent rounded-full" />
-                  </span>
-
-                  {/* Watchmaker 60-tick Bezel + Luminous Gradient Progress Arc (elevated in 3D) */}
-                  <svg
-                    viewBox="0 0 176 176"
-                    className="relative z-10 w-full h-full"
-                    style={{ transform: "translateZ(18px)" }}
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <linearGradient id="veyTimerArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor={isBreak ? "#0D9488" : "#4F46E5"} />
-                        <stop offset="55%" stopColor={isBreak ? "#14B8A6" : "#0EA5E9"} />
-                        <stop offset="100%" stopColor={isBreak ? "#2DD4BF" : "#0D9488"} />
-                      </linearGradient>
-                    </defs>
-
-                    {DIAL_TICKS.map((tk) => (
-                      <line
-                        key={tk.i}
-                        x1={tk.x1}
-                        y1={tk.y1}
-                        x2={tk.x2}
-                        y2={tk.y2}
-                        stroke={tk.major ? "rgba(11,18,32,0.42)" : "rgba(148,163,184,0.45)"}
-                        strokeWidth={tk.major ? "1.6" : "1"}
-                        strokeLinecap="round"
+                    {rippleKey > 0 && (
+                      <span
+                        key={`dial-rip-${rippleKey}`}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-1 rounded-full border-2 border-indigo-400/65 vey-timer-shockwave"
                       />
-                    ))}
+                    )}
 
-                    <circle
-                      cx="88"
-                      cy="88"
-                      r={dialR}
-                      fill="none"
-                      stroke="rgba(226,232,240,0.85)"
-                      strokeWidth="3.5"
-                    />
-                    <circle
-                      cx="88"
-                      cy="88"
-                      r={dialR}
-                      fill="none"
-                      stroke="url(#veyTimerArcGrad)"
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                      strokeDasharray={dialCirc}
-                      strokeDashoffset={dialOffset}
-                      transform="rotate(-90 88 88)"
-                      className="transition-[stroke-dashoffset] duration-700 ease-linear"
-                    />
-                    <circle
-                      cx={dotX}
-                      cy={dotY}
-                      r={timer.running ? "4.6" : "3.6"}
-                      fill="#ffffff"
-                      stroke={isBreak ? "#0D9488" : "#4F46E5"}
-                      strokeWidth="2"
-                    />
-                  </svg>
-
-                  {/* Crisp Floating 3D Numerals (levitating above the glass dome with per-second 3D flip!) */}
-                  <div
-                    className="absolute inset-0 z-20 flex flex-col items-center justify-center"
-                    style={{ transform: "translateZ(38px)" }}
-                  >
+                    {/* Circular Recessed 4K Scene Glass Window */}
                     <span
-                      key={`clk-pop-${clockPopKey}`}
-                      className={`font-display font-extrabold text-[2.2rem] leading-none tracking-[-0.045em] tabular-nums text-white drop-shadow-[0_6px_18px_rgba(7,35,61,0.82)] inline-flex items-baseline ${
-                        clockPopKey > 0 ? "animate-jelly-clock-pop" : ""
-                      }`}
+                      aria-hidden="true"
+                      className="absolute inset-[15px] rounded-full overflow-hidden ring-[3px] ring-white/95 shadow-[0_18px_36px_-10px_rgba(11,18,32,0.34),inset_0_2px_10px_rgba(11,18,32,0.28)]"
                     >
-                      <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        key={activeTheme.id}
+                        src={activeTheme.imageSrc}
+                        alt=""
+                        className={`w-full h-full object-cover scale-105 animate-timer-theme-fade ${
+                          timer.running ? "animate-ken-burns" : ""
+                        }`}
+                      />
                       <span
-                        className={`mx-0.5 ${timer.running ? "animate-clock-colon" : "opacity-80"}`}
-                      >
-                        :
-                      </span>
+                        className={`absolute inset-0 ${
+                          isBreak
+                            ? "bg-gradient-to-b from-teal-950/24 via-slate-950/38 to-teal-950/72"
+                            : "bg-gradient-to-b from-indigo-950/22 via-slate-950/36 to-slate-950/74"
+                        }`}
+                      />
+                      <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 via-white/8 to-transparent" />
+                      <span className="absolute inset-x-3 bottom-0 h-5 bg-gradient-to-t from-sky-200/24 to-transparent rounded-full" />
+                    </span>
+
+                    {/* Elevated 60-tick Watchmaker Bezel + Progress Arc */}
+                    <svg
+                      viewBox="0 0 146 146"
+                      className="relative z-10 w-full h-full"
+                      style={{ transform: "translateZ(16px)" }}
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="veyTimerArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor={isBreak ? "#0D9488" : "#4F46E5"} />
+                          <stop offset="55%" stopColor={isBreak ? "#14B8A6" : "#0EA5E9"} />
+                          <stop offset="100%" stopColor={isBreak ? "#2DD4BF" : "#0D9488"} />
+                        </linearGradient>
+                      </defs>
+
+                      {DIAL_TICKS.map((tk) => (
+                        <line
+                          key={tk.i}
+                          x1={tk.x1}
+                          y1={tk.y1}
+                          x2={tk.x2}
+                          y2={tk.y2}
+                          stroke={tk.major ? "rgba(11,18,32,0.44)" : "rgba(148,163,184,0.45)"}
+                          strokeWidth={tk.major ? "1.5" : "0.95"}
+                          strokeLinecap="round"
+                        />
+                      ))}
+
+                      <circle
+                        cx="73"
+                        cy="73"
+                        r={dialR}
+                        fill="none"
+                        stroke="rgba(226,232,240,0.85)"
+                        strokeWidth="3.2"
+                      />
+                      <circle
+                        cx="73"
+                        cy="73"
+                        r={dialR}
+                        fill="none"
+                        stroke="url(#veyTimerArcGrad)"
+                        strokeWidth="4.2"
+                        strokeLinecap="round"
+                        strokeDasharray={dialCirc}
+                        strokeDashoffset={dialOffset}
+                        transform="rotate(-90 73 73)"
+                        className="transition-[stroke-dashoffset] duration-700 ease-linear"
+                      />
+                      <circle
+                        cx={dotX}
+                        cy={dotY}
+                        r={timer.running ? "4.4" : "3.5"}
+                        fill="#ffffff"
+                        stroke={isBreak ? "#0D9488" : "#4F46E5"}
+                        strokeWidth="2"
+                      />
+                    </svg>
+
+                    {/* Levitating 3D Watch Numerals */}
+                    <div
+                      className="absolute inset-0 z-20 flex flex-col items-center justify-center"
+                      style={{ transform: "translateZ(34px)" }}
+                    >
                       <span
-                        key={timer.running ? `sec-${clock.ss}` : "sec-idle"}
-                        className={`inline-block min-w-[2ch] text-left ${
-                          timer.running ? "vey-timer-sec-flip" : ""
+                        key={`clk-pop-${clockPopKey}`}
+                        className={`font-display font-extrabold text-[1.9rem] leading-none tracking-[-0.045em] tabular-nums text-white drop-shadow-[0_6px_16px_rgba(7,35,61,0.82)] inline-flex items-baseline ${
+                          clockPopKey > 0 ? "animate-jelly-clock-pop" : ""
                         }`}
                       >
-                        {clock.ss}
+                        <span className="inline-block min-w-[2ch] text-right">{clock.mm}</span>
+                        <span
+                          className={`mx-0.5 ${timer.running ? "animate-clock-colon" : "opacity-80"}`}
+                        >
+                          :
+                        </span>
+                        <span
+                          key={timer.running ? `sec-${clock.ss}` : "sec-idle"}
+                          className={`inline-block min-w-[2ch] text-left ${
+                            timer.running ? "vey-timer-sec-flip" : ""
+                          }`}
+                        >
+                          {clock.ss}
+                        </span>
                       </span>
-                    </span>
-                    <span className="mt-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-white/85 group-hover:text-white transition-colors">
-                      {timer.running ? "Tap to pause" : "Tap to start"}
-                    </span>
-                  </div>
-                </button>
+                      <span className="mt-1 text-[8px] font-bold uppercase tracking-[0.2em] text-white/85">
+                        {timer.running ? "Running" : `${progressPct}% · Tap`}
+                      </span>
+                    </div>
+                  </button>
                 </div>
               </div>
 
-              {/* Clean Tactile Transport Buttons */}
-              <div className="relative z-10 flex items-center gap-2 vey-timer-stagger-3">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  aria-label="Reset timer"
-                  className="btn-press h-10 w-10 rounded-full border border-slate-200/90 bg-[#F8FAFC] hover:bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_0_#ffffff]"
-                >
-                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleStartPause}
-                  data-testid="timer-start-pause"
-                  className={`btn-press flex-1 h-10 rounded-full text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_22px_-10px_rgba(11,18,32,0.45)] transition-colors ${
-                    timer.running
-                      ? isBreak
-                        ? "bg-[#0D9488] hover:bg-teal-700"
-                        : "bg-[#4F46E5] hover:bg-indigo-700"
-                      : "bg-[#0B1220] hover:bg-[#4F46E5]"
-                  }`}
-                >
-                  {timer.running ? (
-                    <>
-                      <Pause className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                      <span>Pause</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                      <span>Start Focus</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSwitchMode}
-                  aria-label="Switch focus or break"
-                  className="btn-press h-10 w-10 rounded-full border border-slate-200/90 bg-[#F8FAFC] hover:bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer shrink-0 shadow-[inset_0_1px_0_#ffffff]"
-                >
-                  <SkipForward className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-
-              {/* Swiss-Clean Bottom Bar: Non-Redundant Presets + 4 Balanced Scene Orbs */}
-              <div className="relative z-10 flex items-center justify-between gap-2 pt-1 border-t border-slate-100 vey-timer-stagger-4">
+              {/* Single Ultra-Clean Bottom Row: Compact Presets + 4 Scene Beads */}
+              <div className="relative z-10 flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 vey-timer-stagger-3">
                 <div className="inline-flex items-center p-0.5 rounded-full bg-slate-100/90 border border-slate-200/75">
                   {PRESETS.map((p) => {
                     const active =
@@ -989,7 +884,7 @@ export function FocusGenieDock() {
                         key={p.label}
                         type="button"
                         onClick={() => handleSelectPreset(p.focus, p.breakM)}
-                        className={`btn-press h-6 px-2.5 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
+                        className={`btn-press h-5.5 px-2 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
                           active
                             ? "bg-white text-[#0B1220] shadow-xs"
                             : "text-slate-500 hover:text-[#0B1220]"
@@ -1012,7 +907,7 @@ export function FocusGenieDock() {
                       autoFocus={customOpen}
                       aria-label="Custom focus minutes"
                       title="Custom minutes (5–120)"
-                      className="w-10 h-6 px-1 rounded-full bg-white text-center text-[10px] font-mono-code font-bold text-[#4F46E5] shadow-xs focus:outline-none"
+                      className="w-9 h-5.5 px-0.5 rounded-full bg-white text-center text-[10px] font-mono-code font-bold text-[#4F46E5] shadow-xs focus:outline-none"
                     />
                   ) : (
                     <button
@@ -1020,15 +915,14 @@ export function FocusGenieDock() {
                       onClick={() => setCustomOpen(true)}
                       aria-label="Set custom focus minutes"
                       title="Custom minutes"
-                      className="btn-press h-6 px-2 rounded-full text-[10px] font-bold text-slate-500 hover:text-[#0B1220] cursor-pointer"
+                      className="btn-press h-5.5 px-1.5 rounded-full text-[10px] font-bold text-slate-500 hover:text-[#0B1220] cursor-pointer"
                     >
                       +
                     </button>
                   )}
                 </div>
 
-                {/* 4 Balanced Circular Wallpaper Beads */}
-                <div className="flex items-center gap-1.5 pr-0.5">
+                <div className="flex items-center gap-1 pr-0.5">
                   {TIMER_THEMES.map((t) => {
                     const active = t.id === themeId;
                     return (
@@ -1039,10 +933,10 @@ export function FocusGenieDock() {
                         data-testid={`timer-theme-${t.id}`}
                         aria-label={`Use ${t.label} scene`}
                         title={t.label}
-                        className={`btn-press h-5 w-5 rounded-full overflow-hidden border cursor-pointer transition-transform ${
+                        className={`btn-press h-4.5 w-4.5 rounded-full overflow-hidden border cursor-pointer transition-transform ${
                           active
                             ? "border-[#4F46E5] ring-2 ring-indigo-200/90 scale-110"
-                            : "border-white shadow-xs opacity-75 hover:opacity-100"
+                            : "border-white shadow-xs opacity-75"
                         }`}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1052,12 +946,11 @@ export function FocusGenieDock() {
                   })}
                 </div>
               </div>
-              </div>
             </div>
           </div>
         )}
 
-        {/* Click Shockwave Halo + Draggable 3D Machined Glass Timepiece Orb / Pill */}
+        {/* Click Shockwave Halo + Draggable 3D Machined Glass Timepiece Orb / Pill (No Hover Tilt) */}
         {orbPulseKey > 0 && (
           <span
             key={`orb-wave-${orbPulseKey}`}
@@ -1070,10 +963,8 @@ export function FocusGenieDock() {
           type="button"
           onClick={triggerTogglePanel}
           onPointerDown={handlePillPointerDown}
-          onPointerMove={handlePillPointerMove}
           onPointerUp={handlePillPointerUp}
           onPointerCancel={handlePillPointerUp}
-          onPointerLeave={handlePillPointerLeave}
           data-testid="focus-genie-pill"
           data-timer-running={timer.running ? "true" : "false"}
           aria-expanded={open && !closing}
