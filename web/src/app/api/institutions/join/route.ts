@@ -80,6 +80,12 @@ export async function POST(request: NextRequest) {
         institutionId: inst.institutionId,
         otpCode,
       });
+      if (!otpDoc) {
+        return NextResponse.json(
+          { ok: false, error: "Could not start verification right now. Please try again shortly." },
+          { status: 503 }
+        );
+      }
       const { html, text } = buildStudentOtpHtml({
         institutionName: inst.name,
         otpCode,
@@ -154,10 +160,11 @@ export async function POST(request: NextRequest) {
       courses: courses.map(toInstitutionCourseSummary),
       member: res.member,
     });
-  } catch {
+  } catch (err) {
+    console.error("[veyskill] POST /api/institutions/join failed:", err);
     return NextResponse.json(
-      { ok: false, error: "Unable to complete enrollment right now." },
-      { status: 400 }
+      { ok: false, error: "Unable to complete enrollment right now. Please try again." },
+      { status: 503 }
     );
   }
 }

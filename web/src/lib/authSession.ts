@@ -153,6 +153,7 @@ export async function exchangeGoogleAuthCode(
         const profile = (await profileRes.json()) as {
           sub?: string;
           email?: string;
+          email_verified?: boolean;
           name?: string;
           picture?: string;
         };
@@ -166,7 +167,7 @@ export async function exchangeGoogleAuthCode(
             displayName: invalidName ? "" : googleName,
             photoUrl: profile.picture,
             provider: "google-oauth",
-            emailVerified: true,
+            emailVerified: profile.email_verified === true,
             needsNameConfirmation: invalidName,
           };
         }

@@ -5,11 +5,14 @@ import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import {
   buildInstitutionVerificationHtml,
+  hasEmailDeliveryConfigured,
+  isDevEmailSinkAllowed,
   sendVerificationEmail,
 } from "@/lib/emailService";
 import {
   buildInstitutionId,
   createInstitutionVerificationRecord,
+  deleteInstitutionDraft,
   getEmailLock,
   getInstitutionFresh,
   resolveVerifiedInstitutionCourses,
@@ -59,7 +62,7 @@ export async function POST(
   }
 
   try {
-    const body = (await request.json()) as {
+    let body: {
       name?: string;
       officialEmail?: string;
       coordinatorName?: string;
@@ -70,6 +73,14 @@ export async function POST(
       requireDomainMatchForStudents?: boolean;
       shareStudentContactsWithUniversity?: boolean;
     };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Invalid college creation payload." },
+        { status: 400 }
+      );
+    }
 
     const name = body.name?.trim().replace(/\s+/g, " ") || "";
     const officialEmail = body.officialEmail?.trim().toLowerCase() || "";
@@ -160,10 +171,25 @@ export async function POST(
       updatedAt: nowIso,
     };
 
+    if (!hasEmailDeliveryConfigured() && !isDevEmailSinkAllowed(request.nextUrl.hostname)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "EMAIL_DELIVERY_UNAVAILABLE",
+          error: "Verification email delivery is not active yet. Please try again shortly.",
+        },
+        { status: 503 }
+      );
+    }
+
     const saved = await saveInstitution(college);
     if (!saved) {
       return NextResponse.json(
-        { ok: false, error: "Could not save college draft right now." },
+        {
+          ok: false,
+          code: "STORAGE_UNAVAILABLE",
+          error: "Could not save college draft right now. Please try again shortly.",
+        },
         { status: 503 }
       );
     }
@@ -177,6 +203,17 @@ export async function POST(
       otpCode,
       rawToken,
     });
+    if (!verif) {
+      await deleteInstitutionDraft(collegeId);
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "STORAGE_UNAVAILABLE",
+          error: "Could not initialize college verification right now.",
+        },
+        { status: 503 }
+      );
+    }
 
     const verifyUrl = `${request.nextUrl.origin}/institutions/verify?vid=${encodeURIComponent(
       verif.verifId
@@ -201,20 +238,33 @@ export async function POST(
       institutionId: collegeId,
     });
 
+    if (!emailRes.ok) {
+      await deleteInstitutionDraft(collegeId, verif.verifId);
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "EMAIL_DELIVERY_UNAVAILABLE",
+          error: "Verification email delivery is temporarily unavailable.",
+        },
+        { status: 503 }
+      );
+    }
+
     await syncCollegeMirrorToUniversity(uni.institutionId, collegeId);
 
     return NextResponse.json({
       ok: true,
       collegeId,
       verifId: verif.verifId,
-      status: emailRes.ok ? "pending_verification" : "email_pending",
-      emailSent: emailRes.ok,
+      status: "pending_verification",
+      emailSent: true,
       deliveryMode: emailRes.mode === "dev-sink" ? "local-dev" : "sent",
     });
-  } catch {
+  } catch (err) {
+    console.error("[veyskill] POST /api/universities/[uniId]/colleges failed:", err);
     return NextResponse.json(
-      { ok: false, error: "Invalid college creation payload." },
-      { status: 400 }
+      { ok: false, error: "Could not create college workspace right now." },
+      { status: 503 }
     );
   }
 }

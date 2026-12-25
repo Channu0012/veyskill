@@ -18,11 +18,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = (await request.json()) as {
+    let body: {
       verifId?: string;
       otpCode?: string;
       token?: string;
     };
+    try {
+      body = (await request.json()) as {
+        verifId?: string;
+        otpCode?: string;
+        token?: string;
+      };
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Invalid verification payload." },
+        { status: 400 }
+      );
+    }
 
     const verifId = body.verifId?.trim() || "";
     if (!/^vf_[a-f0-9]{24}$/.test(verifId)) {
@@ -65,10 +77,11 @@ export async function POST(request: NextRequest) {
       dashboardHref,
       requiresSignInForDashboard: res.requiresSignInForDashboard,
     });
-  } catch {
+  } catch (err) {
+    console.error("[veyskill] POST /api/institutions/verify-email failed:", err);
     return NextResponse.json(
-      { ok: false, error: "Invalid verification payload." },
-      { status: 400 }
+      { ok: false, error: "Verification service is temporarily unavailable." },
+      { status: 503 }
     );
   }
 }

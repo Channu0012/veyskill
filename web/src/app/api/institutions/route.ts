@@ -5,11 +5,15 @@ import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import {
   buildInstitutionVerificationHtml,
+  hasEmailDeliveryConfigured,
+  isDevEmailSinkAllowed,
   sendVerificationEmail,
 } from "@/lib/emailService";
 import {
+  activateInstitutionDirectly,
   buildInstitutionId,
   createInstitutionVerificationRecord,
+  deleteInstitutionDraft,
   getActiveAffiliationsForUser,
   getEmailLock,
   resolveVerifiedInstitutionCourses,
@@ -92,7 +96,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = (await request.json()) as OnboardingBody;
+    let body: OnboardingBody;
+    try {
+      body = (await request.json()) as OnboardingBody;
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Invalid institutional registration payload." },
+        { status: 400 }
+      );
+    }
     const type: InstitutionType =
       body.type === "university"
         ? "university"
@@ -237,12 +249,56 @@ export async function POST(request: NextRequest) {
       updatedAt: nowIso,
     };
 
+    const matchesVerifiedSessionEmail =
+      user.emailVerified === true &&
+      user.email.trim().toLowerCase() === officialEmail;
+
+    if (matchesVerifiedSessionEmail) {
+      const activated = await activateInstitutionDirectly(record);
+      if (!activated.ok) {
+        return NextResponse.json(
+          { ok: false, code: activated.code, error: activated.error },
+          { status: activated.status }
+        );
+      }
+
+      const dashboardHref =
+        activated.institution.type === "university"
+          ? `/university/${activated.institution.institutionId}`
+          : `/institution/${activated.institution.institutionId}`;
+
+      return NextResponse.json({
+        ok: true,
+        instantActivated: true,
+        institutionId: activated.institution.institutionId,
+        officialEmail: activated.institution.officialEmail,
+        verificationBadge: activated.institution.verificationBadge,
+        joinCode: activated.institution.joinCode,
+        status: "active",
+        dashboardHref,
+      });
+    }
+
+    if (!hasEmailDeliveryConfigured() && !isDevEmailSinkAllowed(request.nextUrl.hostname)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "EMAIL_DELIVERY_UNAVAILABLE",
+          error:
+            "Verification email delivery is not active yet. Sign in with this exact official Google email for instant activation, or try again shortly.",
+        },
+        { status: 503 }
+      );
+    }
+
     const saved = await saveInstitution(record);
     if (!saved) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Could not save your institution draft right now. Please try again.",
+          code: "STORAGE_UNAVAILABLE",
+          error:
+            "Institutional workspace storage is temporarily unavailable right now. Please try again in a moment.",
         },
         { status: 503 }
       );
@@ -257,6 +313,18 @@ export async function POST(request: NextRequest) {
       otpCode,
       rawToken,
     });
+    if (!verif) {
+      await deleteInstitutionDraft(institutionId);
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "STORAGE_UNAVAILABLE",
+          error:
+            "Could not initialize verification right now. Please try again in a moment.",
+        },
+        { status: 503 }
+      );
+    }
 
     const origin = request.nextUrl.origin;
     const verifyUrl = `${origin}/institutions/verify?vid=${encodeURIComponent(
@@ -289,6 +357,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!emailRes.ok) {
+      await deleteInstitutionDraft(institutionId, verif.verifId);
       return NextResponse.json(
         {
           ok: false,
@@ -310,10 +379,15 @@ export async function POST(request: NextRequest) {
       expiresAt: verif.expiresAt,
       deliveryMode: emailRes.mode === "dev-sink" ? "local-dev" : "sent",
     });
-  } catch {
+  } catch (err) {
+    console.error("[veyskill] POST /api/institutions failed:", err);
     return NextResponse.json(
-      { ok: false, error: "Invalid institutional registration payload." },
-      { status: 400 }
+      {
+        ok: false,
+        code: "SERVER_ERROR",
+        error: "Could not complete institution registration right now. Please try again.",
+      },
+      { status: 503 }
     );
   }
 }

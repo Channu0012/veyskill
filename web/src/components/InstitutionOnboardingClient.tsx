@@ -271,6 +271,9 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        instantActivated?: boolean;
+        status?: string;
+        dashboardHref?: string;
         verifId?: string;
         institutionId?: string;
         officialEmail?: string;
@@ -278,7 +281,23 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
         deliveryMode?: string;
         error?: string;
       };
-      if (!res.ok || !data.ok || !data.verifId) {
+      if (!res.ok || !data.ok) {
+        setErrorMsg(data.error || "Could not start verification. Please review your details.");
+        return;
+      }
+
+      if (data.instantActivated && data.dashboardHref) {
+        try {
+          sessionStorage.removeItem(DRAFT_KEY);
+        } catch {
+          // ignore
+        }
+        await refreshAccountSync();
+        router.push(data.dashboardHref);
+        return;
+      }
+
+      if (!data.verifId) {
         setErrorMsg(data.error || "Could not start verification. Please review your details.");
         return;
       }
@@ -336,6 +355,10 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
 
   const meta = TYPE_META[type];
   const MetaIcon = meta.icon;
+  const matchesVerifiedEmail =
+    Boolean(user?.emailVerified) &&
+    officialEmail.trim().length > 0 &&
+    officialEmail.trim().toLowerCase() === (user?.email || "").trim().toLowerCase();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0B1220]">
@@ -521,6 +544,17 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
                     className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-[#F8FAFC] text-sm focus:bg-white focus:border-[#4F46E5] focus:outline-none"
                   />
                   <p className="text-[11px] text-slate-500">{meta.emailHint}</p>
+                  {matchesVerifiedEmail && (
+                    <p
+                      data-testid="verified-email-instant-hint"
+                      className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        Matches your verified sign-in email — activates instantly with no code needed.
+                      </span>
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -650,7 +684,11 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
                 )}
                 <span>
                   {submitting
-                    ? "Sending Verification Email..."
+                    ? matchesVerifiedEmail
+                      ? "Activating Dashboard..."
+                      : "Sending Verification Email..."
+                    : matchesVerifiedEmail
+                    ? "Create & Activate Dashboard"
                     : "Send Verification Email & Activate"}
                 </span>
               </button>

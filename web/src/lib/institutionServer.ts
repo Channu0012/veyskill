@@ -15,7 +15,7 @@ import {
   releaseSeatSlot,
   reserveSeatSlot,
 } from "@/lib/capacityControl";
-import { getAdminDb, getAdminRtdb } from "@/lib/firebaseAdmin";
+import { getAdminDb, getAdminRtdb, hasAdminCredentials } from "@/lib/firebaseAdmin";
 import {
   COLLEGE_SHARD_COUNT,
   generateAffiliationCode,
@@ -174,10 +174,21 @@ async function readDoc<T>(col: string, id: string): Promise<T | null> {
 async function writeDoc(col: string, id: string, data: Record<string, unknown>): Promise<boolean> {
   const db = await getAdminDb();
   if (db) {
-    await db.collection(col).doc(id).set(data);
-    return true;
+    try {
+      await db.collection(col).doc(id).set(data);
+      return true;
+    } catch (err) {
+      console.error(`[veyskill] writeDoc failed for ${col}/${id}:`, err);
+      return false;
+    }
   }
-  return setFsDoc(`${col}/${encodeURIComponent(id)}`, data);
+  const ok = await setFsDoc(`${col}/${encodeURIComponent(id)}`, data);
+  if (!ok && !hasAdminCredentials()) {
+    console.error(
+      `[veyskill] writeDoc rejected for ${col}/${id}: server admin credentials are not configured and REST fallback was denied.`
+    );
+  }
+  return ok;
 }
 
 async function patchDoc(
@@ -187,11 +198,30 @@ async function patchDoc(
 ): Promise<boolean> {
   const db = await getAdminDb();
   if (db) {
-    await db.collection(col).doc(id).set(fields, { merge: true });
-    return true;
+    try {
+      await db.collection(col).doc(id).set(fields, { merge: true });
+      return true;
+    } catch (err) {
+      console.error(`[veyskill] patchDoc failed for ${col}/${id}:`, err);
+      return false;
+    }
   }
   const res = await patchFsDocFields(`${col}/${encodeURIComponent(id)}`, fields);
   return res.ok;
+}
+
+async function deleteDoc(col: string, id: string): Promise<boolean> {
+  const db = await getAdminDb();
+  if (db) {
+    try {
+      await db.collection(col).doc(id).delete();
+      return true;
+    } catch (err) {
+      console.error(`[veyskill] deleteDoc failed for ${col}/${id}:`, err);
+      return false;
+    }
+  }
+  return deleteFsDoc(`${col}/${encodeURIComponent(id)}`);
 }
 
 async function readSubDoc<T>(
@@ -219,8 +249,13 @@ async function writeSubDoc(
 ): Promise<boolean> {
   const db = await getAdminDb();
   if (db) {
-    await db.collection(col).doc(id).collection(sub).doc(subId).set(data);
-    return true;
+    try {
+      await db.collection(col).doc(id).collection(sub).doc(subId).set(data);
+      return true;
+    } catch (err) {
+      console.error(`[veyskill] writeSubDoc failed for ${col}/${id}/${sub}/${subId}:`, err);
+      return false;
+    }
   }
   return setFsDoc(
     `${col}/${encodeURIComponent(id)}/${sub}/${encodeURIComponent(subId)}`,
@@ -243,10 +278,24 @@ async function listSubDocs<T>(col: string, id: string, sub: string, limit = 500)
 async function deleteSubDoc(col: string, id: string, sub: string, subId: string): Promise<void> {
   const db = await getAdminDb();
   if (db) {
-    await db.collection(col).doc(id).collection(sub).doc(subId).delete();
+    try {
+      await db.collection(col).doc(id).collection(sub).doc(subId).delete();
+    } catch (err) {
+      console.error(`[veyskill] deleteSubDoc failed for ${col}/${id}/${sub}/${subId}:`, err);
+    }
     return;
   }
   await deleteFsDoc(`${col}/${encodeURIComponent(id)}/${sub}/${encodeURIComponent(subId)}`);
+}
+
+export async function deleteInstitutionDraft(
+  institutionId: string,
+  verifId?: string
+): Promise<void> {
+  await Promise.all([
+    deleteDoc("institutions", institutionId),
+    verifId ? deleteDoc("institution_verifications", verifId) : Promise.resolve(true),
+  ]);
 }
 
 // ---------- Institution CRUD ----------
@@ -328,7 +377,7 @@ export async function createInstitutionVerificationRecord(args: {
   officialEmail: string;
   otpCode: string;
   rawToken: string;
-}): Promise<InstitutionVerificationDoc> {
+}): Promise<InstitutionVerificationDoc | null> {
   const nowMs = Date.now();
   const verif: InstitutionVerificationDoc = {
     verifId: `vf_${crypto.randomBytes(12).toString("hex")}`,
@@ -343,12 +392,12 @@ export async function createInstitutionVerificationRecord(args: {
     expiresAt: new Date(nowMs + VERIFICATION_TTL_MS).toISOString(),
     createdAt: new Date(nowMs).toISOString(),
   };
-  await writeDoc(
+  const saved = await writeDoc(
     "institution_verifications",
     verif.verifId,
     verif as unknown as Record<string, unknown>
   );
-  return verif;
+  return saved ? verif : null;
 }
 
 export async function getVerificationDoc(
@@ -356,6 +405,262 @@ export async function getVerificationDoc(
 ): Promise<InstitutionVerificationDoc | null> {
   if (!/^vf_[a-f0-9]{24}$/.test(verifId)) return null;
   return readDoc<InstitutionVerificationDoc>("institution_verifications", verifId);
+}
+
+async function commitInstitutionActivation(args: {
+  inst: InstitutionRecord;
+  emailLockKey: string;
+  verifId?: string;
+  createFreshInstitution?: boolean;
+}): Promise<
+  | { ok: true; institution: InstitutionRecord }
+  | { ok: false; status: number; code: string; error: string }
+> {
+  const { inst, emailLockKey, verifId, createFreshInstitution } = args;
+  const nowIso = new Date().toISOString();
+  const db = await getAdminDb();
+
+  // Check duplicate email lock before claiming
+  const existingLock = await readDoc<{ institutionId: string }>("email_locks", emailLockKey);
+  if (existingLock && existingLock.institutionId !== inst.institutionId) {
+    return {
+      ok: false,
+      status: 409,
+      code: "EMAIL_ALREADY_REGISTERED",
+      error: "This official email is already linked to another active institution.",
+    };
+  }
+
+  let finalJoinCode = inst.joinCode || generateJoinCode(inst.type === "university" ? "UNI" : "VEY");
+  const activeInstPayload: InstitutionRecord = {
+    ...inst,
+    status: "active",
+    joinCode: finalJoinCode,
+    verifiedAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  if (db) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        await db.runTransaction(async (tx) => {
+          const lockRef = db.collection("email_locks").doc(emailLockKey);
+          const lockSnap = await tx.get(lockRef);
+          if (lockSnap.exists && lockSnap.data()?.institutionId !== inst.institutionId) {
+            throw new Error("EMAIL_LOCK_CONFLICT");
+          }
+
+          const codeRef = db.collection("join_codes").doc(finalJoinCode);
+          const codeSnap = await tx.get(codeRef);
+          if (codeSnap.exists && codeSnap.data()?.institutionId !== inst.institutionId) {
+            throw new Error("JOIN_CODE_COLLISION");
+          }
+
+          const instRef = db.collection("institutions").doc(inst.institutionId);
+          const memberDocId = memberDocIdForUid(inst.coordinatorUid);
+          const memberRef = instRef.collection("members").doc(memberDocId);
+          const enrollRef = db
+            .collection("users")
+            .doc(inst.coordinatorUid)
+            .collection("enrollments")
+            .doc(inst.institutionId);
+
+          tx.set(lockRef, {
+            emailHash: emailLockKey,
+            institutionId: inst.institutionId,
+            lockedAt: nowIso,
+          });
+          tx.set(codeRef, {
+            joinCode: finalJoinCode,
+            institutionId: inst.institutionId,
+            type: inst.type,
+            active: true,
+            createdAt: nowIso,
+          });
+          if (verifId) {
+            tx.update(db.collection("institution_verifications").doc(verifId), {
+              consumed: true,
+            });
+          }
+          if (createFreshInstitution) {
+            tx.set(instRef, { ...activeInstPayload, joinCode: finalJoinCode });
+          } else {
+            tx.set(
+              instRef,
+              {
+                status: "active",
+                joinCode: finalJoinCode,
+                verifiedAt: nowIso,
+                updatedAt: nowIso,
+              },
+              { merge: true }
+            );
+          }
+          tx.set(memberRef, {
+            memberDocId,
+            uid: inst.coordinatorUid,
+            role: "admin",
+            name: inst.coordinatorName,
+            email: inst.officialEmail,
+            emailVerified: true,
+            enrolledCourseSlugs: inst.courseSlugs,
+            courseProgress: {},
+            completedCoursesCount: 0,
+            completedLessonsTotal: 0,
+            totalLessonsAssigned: 0,
+            percentComplete: 0,
+            averageQuizScore: 0,
+            certificatesCount: 0,
+            removed: false,
+            joinedAt: nowIso,
+            lastActiveAt: nowIso,
+          });
+          tx.set(enrollRef, {
+            institutionId: inst.institutionId,
+            type: inst.type,
+            name: inst.name,
+            role: "admin",
+            ...(inst.parentUniversityId
+              ? {
+                  parentUniversityId: inst.parentUniversityId,
+                  parentUniversityName: inst.parentUniversityName,
+                }
+              : {}),
+            verificationBadge: inst.verificationBadge,
+            removed: false,
+            joinedAt: nowIso,
+            updatedAt: nowIso,
+          });
+        });
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        if (msg === "EMAIL_LOCK_CONFLICT") {
+          return {
+            ok: false,
+            status: 409,
+            code: "EMAIL_ALREADY_REGISTERED",
+            error: "This official email is already registered to an active institution.",
+          };
+        }
+        if (msg === "JOIN_CODE_COLLISION") {
+          finalJoinCode = generateJoinCode(inst.type === "university" ? "UNI" : "VEY");
+          continue;
+        }
+        console.error("[veyskill] Institution activation transaction failed:", err);
+        return {
+          ok: false,
+          status: 503,
+          code: "STORAGE_UNAVAILABLE",
+          error: "Could not save your institution workspace right now. Please try again shortly.",
+        };
+      }
+    }
+  } else {
+    // REST fallback (local dev / pre-cutover)
+    const memberDocId = memberDocIdForUid(inst.coordinatorUid);
+    const results = await Promise.all([
+      writeDoc("email_locks", emailLockKey, {
+        emailHash: emailLockKey,
+        institutionId: inst.institutionId,
+        lockedAt: nowIso,
+      }),
+      writeDoc("join_codes", finalJoinCode, {
+        joinCode: finalJoinCode,
+        institutionId: inst.institutionId,
+        type: inst.type,
+        active: true,
+        createdAt: nowIso,
+      }),
+      verifId
+        ? patchDoc("institution_verifications", verifId, { consumed: true })
+        : Promise.resolve(true),
+      createFreshInstitution
+        ? writeDoc(
+            "institutions",
+            inst.institutionId,
+            { ...activeInstPayload, joinCode: finalJoinCode } as unknown as Record<string, unknown>
+          )
+        : patchDoc("institutions", inst.institutionId, {
+            status: "active",
+            joinCode: finalJoinCode,
+            verifiedAt: nowIso,
+            updatedAt: nowIso,
+          }),
+      writeSubDoc("institutions", inst.institutionId, "members", memberDocId, {
+        memberDocId,
+        uid: inst.coordinatorUid,
+        role: "admin",
+        name: inst.coordinatorName,
+        email: inst.officialEmail,
+        emailVerified: true,
+        enrolledCourseSlugs: inst.courseSlugs,
+        courseProgress: {},
+        completedCoursesCount: 0,
+        completedLessonsTotal: 0,
+        totalLessonsAssigned: 0,
+        percentComplete: 0,
+        averageQuizScore: 0,
+        certificatesCount: 0,
+        removed: false,
+        joinedAt: nowIso,
+        lastActiveAt: nowIso,
+      }),
+      writeSubDoc("users", inst.coordinatorUid, "enrollments", inst.institutionId, {
+        institutionId: inst.institutionId,
+        type: inst.type,
+        name: inst.name,
+        role: "admin",
+        ...(inst.parentUniversityId
+          ? {
+              parentUniversityId: inst.parentUniversityId,
+              parentUniversityName: inst.parentUniversityName,
+            }
+          : {}),
+        verificationBadge: inst.verificationBadge,
+        removed: false,
+        joinedAt: nowIso,
+        updatedAt: nowIso,
+      }),
+    ]);
+
+    if (!results.every(Boolean)) {
+      return {
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        error: "Could not save your institution workspace right now. Please try again shortly.",
+      };
+    }
+  }
+
+  const activeInst: InstitutionRecord = {
+    ...inst,
+    status: "active",
+    joinCode: finalJoinCode,
+    verifiedAt: nowIso,
+    updatedAt: nowIso,
+  };
+  await kvSetJson(`inst:${activeInst.institutionId}`, activeInst, 15);
+
+  if (activeInst.parentUniversityId) {
+    await syncCollegeMirrorToUniversity(activeInst.parentUniversityId, activeInst.institutionId);
+  }
+
+  return { ok: true, institution: activeInst };
+}
+
+export async function activateInstitutionDirectly(
+  inst: InstitutionRecord
+): Promise<
+  | { ok: true; institution: InstitutionRecord }
+  | { ok: false; status: number; code: string; error: string }
+> {
+  return commitInstitutionActivation({
+    inst,
+    emailLockKey: sha256EmailLock(inst.officialEmail),
+    createFreshInstitution: true,
+  });
 }
 
 export async function verifyAndActivateInstitution(args: {
@@ -440,204 +745,19 @@ export async function verifyAndActivateInstitution(args: {
     return { ok: false, status: 404, code: "INST_NOT_FOUND", error: "Institution draft not found." };
   }
 
-  const nowIso = new Date().toISOString();
-  const db = await getAdminDb();
-
-  // Check duplicate email lock before claiming
-  const existingLock = await readDoc<{ institutionId: string }>("email_locks", verif.emailLockKey);
-  if (existingLock && existingLock.institutionId !== inst.institutionId) {
-    return {
-      ok: false,
-      status: 409,
-      code: "EMAIL_ALREADY_REGISTERED",
-      error: "This official email is already linked to another active institution.",
-    };
-  }
-
-  let finalJoinCode = inst.joinCode || generateJoinCode(inst.type === "university" ? "UNI" : "VEY");
-
-  if (db) {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      try {
-        await db.runTransaction(async (tx) => {
-          const lockRef = db.collection("email_locks").doc(verif.emailLockKey);
-          const lockSnap = await tx.get(lockRef);
-          if (lockSnap.exists && lockSnap.data()?.institutionId !== inst.institutionId) {
-            throw new Error("EMAIL_LOCK_CONFLICT");
-          }
-
-          const codeRef = db.collection("join_codes").doc(finalJoinCode);
-          const codeSnap = await tx.get(codeRef);
-          if (codeSnap.exists && codeSnap.data()?.institutionId !== inst.institutionId) {
-            throw new Error("JOIN_CODE_COLLISION");
-          }
-
-          const instRef = db.collection("institutions").doc(inst.institutionId);
-          const verifRef = db.collection("institution_verifications").doc(verif.verifId);
-          const memberDocId = memberDocIdForUid(inst.coordinatorUid);
-          const memberRef = instRef.collection("members").doc(memberDocId);
-          const enrollRef = db
-            .collection("users")
-            .doc(inst.coordinatorUid)
-            .collection("enrollments")
-            .doc(inst.institutionId);
-
-          tx.set(lockRef, {
-            emailHash: verif.emailLockKey,
-            institutionId: inst.institutionId,
-            lockedAt: nowIso,
-          });
-          tx.set(codeRef, {
-            joinCode: finalJoinCode,
-            institutionId: inst.institutionId,
-            type: inst.type,
-            active: true,
-            createdAt: nowIso,
-          });
-          tx.update(verifRef, { consumed: true });
-          tx.set(
-            instRef,
-            {
-              status: "active",
-              joinCode: finalJoinCode,
-              verifiedAt: nowIso,
-              updatedAt: nowIso,
-            },
-            { merge: true }
-          );
-          tx.set(memberRef, {
-            memberDocId,
-            uid: inst.coordinatorUid,
-            role: "admin",
-            name: inst.coordinatorName,
-            email: inst.officialEmail,
-            emailVerified: true,
-            enrolledCourseSlugs: inst.courseSlugs,
-            courseProgress: {},
-            completedCoursesCount: 0,
-            completedLessonsTotal: 0,
-            totalLessonsAssigned: 0,
-            percentComplete: 0,
-            averageQuizScore: 0,
-            certificatesCount: 0,
-            removed: false,
-            joinedAt: nowIso,
-            lastActiveAt: nowIso,
-          });
-          tx.set(enrollRef, {
-            institutionId: inst.institutionId,
-            type: inst.type,
-            name: inst.name,
-            role: "admin",
-            ...(inst.parentUniversityId
-              ? {
-                  parentUniversityId: inst.parentUniversityId,
-                  parentUniversityName: inst.parentUniversityName,
-                }
-              : {}),
-            verificationBadge: inst.verificationBadge,
-            removed: false,
-            joinedAt: nowIso,
-            updatedAt: nowIso,
-          });
-        });
-        break;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "";
-        if (msg === "EMAIL_LOCK_CONFLICT") {
-          return {
-            ok: false,
-            status: 409,
-            code: "EMAIL_ALREADY_REGISTERED",
-            error: "This official email is already registered to an active institution.",
-          };
-        }
-        if (msg === "JOIN_CODE_COLLISION") {
-          finalJoinCode = generateJoinCode(inst.type === "university" ? "UNI" : "VEY");
-          continue;
-        }
-        throw err;
-      }
-    }
-  } else {
-    // REST fallback (local dev / pre-cutover)
-    const memberDocId = memberDocIdForUid(inst.coordinatorUid);
-    await Promise.all([
-      writeDoc("email_locks", verif.emailLockKey, {
-        emailHash: verif.emailLockKey,
-        institutionId: inst.institutionId,
-        lockedAt: nowIso,
-      }),
-      writeDoc("join_codes", finalJoinCode, {
-        joinCode: finalJoinCode,
-        institutionId: inst.institutionId,
-        type: inst.type,
-        active: true,
-        createdAt: nowIso,
-      }),
-      patchDoc("institution_verifications", verif.verifId, { consumed: true }),
-      patchDoc("institutions", inst.institutionId, {
-        status: "active",
-        joinCode: finalJoinCode,
-        verifiedAt: nowIso,
-        updatedAt: nowIso,
-      }),
-      writeSubDoc("institutions", inst.institutionId, "members", memberDocId, {
-        memberDocId,
-        uid: inst.coordinatorUid,
-        role: "admin",
-        name: inst.coordinatorName,
-        email: inst.officialEmail,
-        emailVerified: true,
-        enrolledCourseSlugs: inst.courseSlugs,
-        courseProgress: {},
-        completedCoursesCount: 0,
-        completedLessonsTotal: 0,
-        totalLessonsAssigned: 0,
-        percentComplete: 0,
-        averageQuizScore: 0,
-        certificatesCount: 0,
-        removed: false,
-        joinedAt: nowIso,
-        lastActiveAt: nowIso,
-      }),
-      writeSubDoc("users", inst.coordinatorUid, "enrollments", inst.institutionId, {
-        institutionId: inst.institutionId,
-        type: inst.type,
-        name: inst.name,
-        role: "admin",
-        ...(inst.parentUniversityId
-          ? {
-              parentUniversityId: inst.parentUniversityId,
-              parentUniversityName: inst.parentUniversityName,
-            }
-          : {}),
-        verificationBadge: inst.verificationBadge,
-        removed: false,
-        joinedAt: nowIso,
-        updatedAt: nowIso,
-      }),
-    ]);
-  }
-
-  const activeInst: InstitutionRecord = {
-    ...inst,
-    status: "active",
-    joinCode: finalJoinCode,
-    verifiedAt: nowIso,
-    updatedAt: nowIso,
-  };
-  await kvSetJson(`inst:${activeInst.institutionId}`, activeInst, 15);
-
-  if (activeInst.parentUniversityId) {
-    await syncCollegeMirrorToUniversity(activeInst.parentUniversityId, activeInst.institutionId);
-  }
+  const committed = await commitInstitutionActivation({
+    inst,
+    emailLockKey: verif.emailLockKey,
+    verifId: verif.verifId,
+    createFreshInstitution: false,
+  });
+  if (!committed.ok) return committed;
 
   return {
     ok: true,
-    institution: activeInst,
+    institution: committed.institution,
     requiresSignInForDashboard:
-      !args.sessionUser || args.sessionUser.uid !== activeInst.coordinatorUid,
+      !args.sessionUser || args.sessionUser.uid !== committed.institution.coordinatorUid,
   };
 }
 
@@ -1109,10 +1229,19 @@ export async function joinInstitutionAtomic(args: {
         tx.set(enrRef, enrollDoc);
       });
     } else {
-      await Promise.all([
+      const results = await Promise.all([
         writeSubDoc("institutions", inst.institutionId, "members", memberDocId, member as unknown as Record<string, unknown>),
         writeSubDoc("users", args.user.uid, "enrollments", inst.institutionId, enrollDoc as unknown as Record<string, unknown>),
       ]);
+      if (!results.every(Boolean)) {
+        await releaseSeatSlot(inst.institutionId);
+        return {
+          ok: false,
+          status: 503,
+          code: "STORAGE_UNAVAILABLE",
+          error: "Could not complete enrollment right now. Please try again shortly.",
+        };
+      }
     }
   } catch (err) {
     await releaseSeatSlot(inst.institutionId);
@@ -1523,7 +1652,7 @@ export async function createStudentOtp(args: {
   email: string;
   institutionId: string;
   otpCode: string;
-}): Promise<StudentOtpDoc> {
+}): Promise<StudentOtpDoc | null> {
   const doc: StudentOtpDoc = {
     otpId: `so_${crypto.randomBytes(10).toString("hex")}`,
     uid: args.uid,
@@ -1535,8 +1664,8 @@ export async function createStudentOtp(args: {
     expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
     createdAt: new Date().toISOString(),
   };
-  await writeDoc("student_otps", doc.otpId, doc as unknown as Record<string, unknown>);
-  return doc;
+  const saved = await writeDoc("student_otps", doc.otpId, doc as unknown as Record<string, unknown>);
+  return saved ? doc : null;
 }
 
 export async function verifyStudentOtp(args: {
