@@ -6,7 +6,7 @@ import type { CompanionPreference } from "@/lib/types";
  * Bump whenever companion video files are replaced so browsers & CDN edge
  * immediately fetch the fresh 1080p real clips instead of old immutable cache entries.
  */
-export const COMPANION_ASSET_VERSION = "v13";
+export const COMPANION_ASSET_VERSION = "v14";
 
 export function withCompanionVersion(path: string): string {
   return path.includes("?") ? path : `${path}?v=${COMPANION_ASSET_VERSION}`;
@@ -106,7 +106,7 @@ export function preloadCompanionPack(
       const img = new Image();
       img.src = withCompanionVersion(`/companions/${gender}/${name}-poster.webp`);
       await warmCompanionUrl(`/companions/${gender}/${name}.${ext}`);
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 200));
     }
   };
 

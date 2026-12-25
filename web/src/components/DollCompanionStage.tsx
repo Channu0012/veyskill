@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellOff, Volume2, VolumeX, X } from "lucide-react";
+import { Heart, X } from "lucide-react";
 import {
   getCachedCompanionUrl,
   warmCompanionUrl,
@@ -9,33 +9,16 @@ import {
 } from "@/lib/companionPreload";
 import { playWaterEnterSound, playWaterExitSound } from "@/lib/ambientAudio";
 import {
+  pickFreshCompanionLine,
+  pickReactionComeback,
+} from "@/lib/companionLines";
+import {
   getCompanionDisplayName,
   type CompanionAction,
 } from "@/lib/activity";
 import type { CompanionPreference } from "@/lib/types";
 
 export type { CompanionAction };
-
-const ACTION_COPY: Record<CompanionAction, string> = {
-  welcome: "Hey hi, you! I honestly smile the moment you open this tab.",
-  focus: "Locked in looks seriously irresistible on you. Keep glowing!",
-  checkin: "Just checking in on my favorite mind—still stealing my attention?",
-  water: "Quick sip of water for me? I want you glowing and unstoppable.",
-  celebrate: "You just made my whole day brighter—keep winning, cutie!",
-  heart: "My heart does a tiny happy flip every time you hit a goal!",
-  "heart-hands": "Making a little heart just for you—you deserve all the smiles!",
-  kiss: "Blowing you a sweet little kiss—now go crush that next lesson!",
-  cheer: "Cheering way too loud for you right now—you are magnetic!",
-  jump: "Look at you go! Honestly I cannot stop grinning at your progress.",
-  thinking: "Thinking about how ridiculously brilliant you are going to be!",
-  search: "Tell me what catches your eye—let us explore it together!",
-  create: "Building something amazing together is my favorite kind of date.",
-  quiz: "Quiz time! Show them how charming a sharp mind really is.",
-  certificate: "Certified superstar! Save the victory dance for right beside me.",
-  thumbsup: "Effortlessly brilliant as always—you keep raising the bar!",
-  coffee: "Cozy coffee break? Honestly studying feels way sweeter with you.",
-  reading: "Hard at work on notes, okay mostly admiring you right now.",
-};
 
 interface ResolvedVideo {
   webm: string;
@@ -46,9 +29,8 @@ interface ResolvedVideo {
 }
 
 /**
- * 100% real 3D AI character videos ONLY (zero synthetic static-image loops).
- * - Boy: 12 real videos (7 new 1080p + 5 full-length originals)
- * - Girl: 9 real 1080p videos (5 new 1080p + 4 full-length originals)
+ * 100% real 3D AI character videos (720px Retina VFX alpha-unmixed VP9).
+ * Plays strictly once (`loop={false}`), then melts cleanly back down.
  */
 function resolveVideo(gender: "girl" | "boy", action: CompanionAction): ResolvedVideo {
   const fallbackPoster = withCompanionVersion(`/companions/${gender}/poster.webp`);
@@ -194,15 +176,14 @@ interface DollCompanionStageProps {
   align?: "left" | "right";
   compact?: boolean;
   soundEnabled?: boolean;
-  onToggleSound?: () => void;
   onPlaybackComplete: () => void;
   onDismiss: () => void;
-  onSnooze?: () => void;
 }
 
 /**
- * Transparent 3D study buddy stage rising gracefully out of a water ripple on the bottom-LEFT.
- * Plays real 3D videos full length strictly once (`loop={false}`), then melts cleanly back down.
+ * Ultra-crisp 720p Retina 3D study buddy stage (bottom-LEFT).
+ * Clean flirting bubble: NO mute or snooze clutter inside the bubble (both stay in Settings),
+ * short witty text, subtle `♡` tap comeback, and razor-sharp zero-blur playback.
  */
 export function DollCompanionStage({
   gender,
@@ -214,15 +195,15 @@ export function DollCompanionStage({
   align = "right",
   compact = false,
   soundEnabled = true,
-  onToggleSound,
   onPlaybackComplete,
   onDismiss,
-  onSnooze,
 }: DollCompanionStageProps) {
   const [preferWebm, setPreferWebm] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [videoReadyKey, setVideoReadyKey] = useState<string | null>(null);
+  const [heartOverride, setHeartOverride] = useState<{ key: string; text: string } | null>(null);
+  const [heartPop, setHeartPop] = useState(false);
   const completeFiredRef = useRef<string | null>(null);
   const startedAtRef = useRef<number>(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -243,6 +224,16 @@ export function DollCompanionStage({
     [gender, action]
   );
   const mediaInstanceKey = action ? `${gender}-${action}-${reactionKey}` : "";
+  const defaultLine = useMemo(
+    () => (action ? message || pickFreshCompanionLine(gender, action) : ""),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gender, action, message, reactionKey]
+  );
+  const displayLine =
+    heartOverride && heartOverride.key === mediaInstanceKey
+      ? heartOverride.text
+      : defaultLine;
+
   const soundPlayedKeyRef = useRef<string | null>(null);
   const exitSoundKeyRef = useRef<string | null>(null);
   const videoFailed = Boolean(mediaInstanceKey && failedKey === mediaInstanceKey);
@@ -250,7 +241,7 @@ export function DollCompanionStage({
   const resolvedWebpSrc = media ? getCachedCompanionUrl(media.awebp) : "";
   const isVideoReady = Boolean(mediaInstanceKey && videoReadyKey === mediaInstanceKey);
 
-  // Soft water-droplet plink on rise-in & ripple melt chime on exit (strictly once per clip)
+  // Soft sound effect (controlled exclusively from Dashboard -> Settings -> Momo & Mili)
   useEffect(() => {
     if (!visible || !mediaInstanceKey || !soundEnabled || reducedMotion) return;
     if (soundPlayedKeyRef.current !== mediaInstanceKey) {
@@ -292,7 +283,6 @@ export function DollCompanionStage({
     return () => clearTimeout(guard);
   }, [visible, media, mediaInstanceKey, reducedMotion, preferWebm, videoFailed, onPlaybackComplete]);
 
-  // Play cleanly & recover smoothly if the browser tab is backgrounded mid-clip
   useEffect(() => {
     if (!visible || !media || !preferWebm || videoFailed || reducedMotion) return;
     const el = videoRef.current;
@@ -339,6 +329,16 @@ export function DollCompanionStage({
     onPlaybackComplete();
   };
 
+  const handleHeartTap = () => {
+    const nextText = pickReactionComeback(
+      gender,
+      heartOverride?.key === mediaInstanceKey ? heartOverride.text : undefined
+    );
+    setHeartOverride({ key: mediaInstanceKey, text: nextText });
+    setHeartPop(true);
+    setTimeout(() => setHeartPop(false), 320);
+  };
+
   const isHeartBeat =
     action === "kiss" ||
     action === "heart" ||
@@ -347,8 +347,9 @@ export function DollCompanionStage({
 
   const alignCol = align === "right" ? "items-end" : "items-start";
   const stageJustify = align === "right" ? "justify-end" : "justify-start";
-  const stageHeight = compact ? "h-26 sm:h-33" : "h-34 sm:h-45";
+  const stageHeight = compact ? "h-28 sm:h-36" : "h-36 sm:h-48";
   const buddyName = getCompanionDisplayName(gender);
+  const reacted = heartOverride?.key === mediaInstanceKey;
 
   return (
     <div
@@ -360,12 +361,12 @@ export function DollCompanionStage({
       data-companion-loop="false"
       data-companion-exiting={exiting ? "true" : "false"}
       aria-live="polite"
-      className={`pointer-events-none flex flex-col ${alignCol} gap-1 select-none ${
+      className={`pointer-events-none flex flex-col ${alignCol} gap-1.5 select-none ${
         exiting ? "animate-water-melt-out" : "animate-water-rise-in"
       }`}
     >
-      {/* Crisp full-text opaque speech bubble with cute Momo / Mili badge — zero truncation */}
-      <div className="pointer-events-auto relative flex items-start gap-2 pl-3 pr-2 py-2.5 rounded-2xl bg-white border border-slate-200/95 companion-bubble-shadow text-[12.5px] font-semibold leading-[1.42] text-[#0B1220] w-fit max-w-[min(calc(100vw-1.5rem),340px)]">
+      {/* Pure, uncluttered flirting bubble — zero Mute/Snooze icons inside */}
+      <div className="pointer-events-auto relative flex items-center gap-2 pl-3 pr-1.5 py-2 rounded-2xl bg-white border border-slate-200/95 companion-bubble-shadow text-[12.5px] font-semibold leading-[1.35] text-[#0B1220] w-fit max-w-[min(calc(100vw-1.5rem),288px)]">
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-1.5">
             <span
@@ -376,53 +377,51 @@ export function DollCompanionStage({
             />
             <span
               data-testid="companion-name-badge"
-              className={`text-[10.5px] font-extrabold uppercase tracking-[0.1em] ${
+              className={`text-[10px] font-extrabold uppercase tracking-[0.12em] ${
                 gender === "girl" || isHeartBeat ? "text-rose-500" : "text-indigo-600"
               }`}
             >
               {buddyName}
             </span>
           </div>
-          <p className="whitespace-normal break-words">{message || ACTION_COPY[action]}</p>
+          <p data-testid="companion-bubble-text" className="whitespace-normal break-words">
+            {displayLine}
+          </p>
         </div>
-        <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
-          {onToggleSound && (
-            <button
-              type="button"
-              onClick={onToggleSound}
-              data-testid="buddy-pill-sound-toggle"
-              title={soundEnabled ? `Mute ${buddyName} sound` : `Enable ${buddyName} sound`}
-              aria-label={soundEnabled ? `Mute ${buddyName} sound` : `Enable ${buddyName} sound`}
-              className="h-5 w-5 rounded-full text-slate-400 hover:text-sky-600 hover:bg-sky-50 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-3 h-3" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-3 h-3" aria-hidden="true" />
-              )}
-            </button>
-          )}
-          {onSnooze && (
-            <button
-              type="button"
-              onClick={onSnooze}
-              title={`Snooze ${buddyName} for 60 minutes`}
-              aria-label={`Snooze ${buddyName} for 60 minutes`}
-              className="h-5 w-5 rounded-full text-slate-400 hover:text-orange-600 hover:bg-orange-50 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
-            >
-              <BellOff className="w-3 h-3" aria-hidden="true" />
-            </button>
-          )}
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleHeartTap}
+            data-testid="companion-heart-btn"
+            aria-label={`Send heart to ${buddyName}`}
+            className={`h-6 w-6 rounded-full inline-flex items-center justify-center cursor-pointer transition-transform duration-150 ${
+              heartPop ? "scale-125" : "active:scale-90"
+            } ${
+              reacted
+                ? "bg-rose-50 text-rose-500"
+                : "text-rose-400 hover:bg-rose-50 hover:text-rose-500"
+            }`}
+          >
+            <Heart
+              className="w-3.5 h-3.5"
+              fill={reacted ? "currentColor" : "none"}
+              aria-hidden="true"
+            />
+          </button>
+
           <button
             type="button"
             onClick={onDismiss}
+            data-testid="companion-dismiss-btn"
             aria-label={`Dismiss ${buddyName}`}
-            className="h-5 w-5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+            className="h-5 w-5 rounded-full text-slate-300 hover:text-slate-600 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-3 h-3" aria-hidden="true" />
           </button>
         </div>
-        {/* Crisp solid pointer tail toward the character (zero blur) */}
+
+        {/* Crisp solid pointer tail toward character (zero blur) */}
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute -bottom-[6px] w-3 h-3 rotate-45 bg-white border-r border-b border-slate-200/95 ${
@@ -431,83 +430,82 @@ export function DollCompanionStage({
         />
       </div>
 
-      {/* Clean, razor-sharp 3D character stage — zero ripples, dots, blur, or halo smudge */}
+      {/* Razor-sharp 720p Retina 3D character stage — zero filter, blur, or upscaling */}
       <div
         className={`relative ${stageHeight} w-auto max-w-[calc(100vw-2rem)] flex items-end ${stageJustify}`}
       >
-        {/* Subtle elliptical ground contact shadow via radial gradient (ZERO CSS blur) */}
         <span
           aria-hidden="true"
           style={{
             background:
-              "radial-gradient(ellipse at center, rgba(15, 23, 42, 0.2) 0%, rgba(15, 23, 42, 0.06) 52%, transparent 74%)",
+              "radial-gradient(ellipse at center, rgba(15, 23, 42, 0.2) 0%, rgba(15, 23, 42, 0.05) 54%, transparent 74%)",
           }}
-          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[62%] h-2.5 -z-10"
+          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[60%] h-2.5 -z-10"
         />
 
         <div className="relative h-full w-auto flex items-end transform-gpu">
-        {reducedMotion ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={media.poster}
-            alt={`${buddyName} study companion`}
-            className="h-full w-auto max-w-full object-contain object-bottom"
-          />
-        ) : preferWebm && !videoFailed ? (
-          <>
-            {!isVideoReady && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={media.poster}
-                alt=""
-                aria-hidden="true"
-                className="h-full w-auto max-w-full object-contain object-bottom"
+          {reducedMotion ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={media.poster}
+              alt={`${buddyName} study companion`}
+              className="h-full w-auto max-w-full object-contain object-bottom"
+            />
+          ) : preferWebm && !videoFailed ? (
+            <>
+              {!isVideoReady && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={media.poster}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-full w-auto max-w-full object-contain object-bottom"
+                />
+              )}
+              <video
+                ref={videoRef}
+                key={`${mediaInstanceKey}-vid`}
+                src={resolvedWebmSrc}
+                autoPlay
+                muted
+                loop={false}
+                playsInline
+                disablePictureInPicture
+                preload="auto"
+                onLoadedData={markReady}
+                onCanPlay={markReady}
+                onPlaying={markReady}
+                onTimeUpdate={markReady}
+                onEnded={handleEnded}
+                onStalled={() => {
+                  const el = videoRef.current;
+                  if (el && el.paused && !el.ended) {
+                    el.play().catch(() => {});
+                  }
+                }}
+                onError={() => setFailedKey(mediaInstanceKey)}
+                className={`h-full w-auto max-w-full object-contain object-bottom ${
+                  isVideoReady
+                    ? "opacity-100"
+                    : `opacity-0 absolute inset-y-0 ${align === "right" ? "right-0" : "left-0"} pointer-events-none`
+                }`}
               />
-            )}
-            <video
-              ref={videoRef}
-              key={`${mediaInstanceKey}-vid`}
-              src={resolvedWebmSrc}
-              autoPlay
-              muted
-              loop={false}
-              playsInline
-              disablePictureInPicture
-              preload="auto"
-              onLoadedData={markReady}
-              onCanPlay={markReady}
-              onPlaying={markReady}
-              onTimeUpdate={markReady}
-              onEnded={handleEnded}
-              onStalled={() => {
-                const el = videoRef.current;
-                if (el && el.paused && !el.ended) {
-                  el.play().catch(() => {});
+            </>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={`${mediaInstanceKey}-webp`}
+              src={resolvedWebpSrc}
+              alt={`${buddyName} study companion`}
+              onError={(e) => {
+                const target = e.currentTarget;
+                if (!target.src.endsWith(media.fallbackPoster)) {
+                  target.src = media.fallbackPoster;
                 }
               }}
-              onError={() => setFailedKey(mediaInstanceKey)}
-              className={`h-full w-auto max-w-full object-contain object-bottom ${
-                isVideoReady
-                  ? "opacity-100"
-                  : `opacity-0 absolute inset-y-0 ${align === "right" ? "right-0" : "left-0"} pointer-events-none`
-              }`}
+              className="h-full w-auto max-w-full object-contain object-bottom"
             />
-          </>
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={`${mediaInstanceKey}-webp`}
-            src={resolvedWebpSrc}
-            alt={`${buddyName} study companion`}
-            onError={(e) => {
-              const target = e.currentTarget;
-              if (!target.src.endsWith(media.fallbackPoster)) {
-                target.src = media.fallbackPoster;
-              }
-            }}
-            className="h-full w-auto max-w-full object-contain object-bottom"
-          />
-        )}
+          )}
         </div>
       </div>
     </div>

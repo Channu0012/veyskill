@@ -462,15 +462,10 @@ export function DashboardSettingsPanel() {
                     setCompanionAutoEnabled(true);
                     clearCompanionSnooze();
                     setPreviewGenderTab(opt.id);
-                    const name = opt.id === "girl" ? "Mili" : "Momo";
-                    triggerCompanionEvent(
-                      "welcome",
-                      `Hey hi! I'm ${name}—honestly my favorite part of the day is studying beside you.`,
-                      {
-                        force: true,
-                        genderOverride: opt.id,
-                      }
-                    );
+                    triggerCompanionEvent("welcome", undefined, {
+                      force: true,
+                      genderOverride: opt.id,
+                    });
                   }
                 }}
                 className={`btn-press h-10 rounded-xl border cursor-pointer transition-colors ${
@@ -504,7 +499,7 @@ export function DashboardSettingsPanel() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(
                   [
-                    { id: "charming" as const, label: "Lovely", sub: "5m · 7m · 10m" },
+                    { id: "charming" as const, label: "Lovely", sub: "3–13m varied" },
                     { id: "active" as const, label: "Active", sub: "10m / 25m" },
                     { id: "calm" as const, label: "Calm", sub: "20m / 45m" },
                     { id: "milestones" as const, label: "Milestones", sub: "No auto" },
