@@ -1092,48 +1092,75 @@ h4,
   animation: veyRankCorePulse 2.2s ease-in-out infinite;
 }
 
-/* Draggable 3D Spatial Timepiece & Unfold Deck */
-@keyframes veyTimer3DOpen {
+/* Draggable 3D Spatial Timepiece — Dynamic-Island-Style Bloom & Materialize */
+@keyframes veyTimerBloomIn {
   0% {
     opacity: 0;
-    transform: perspective(960px) rotateX(-16deg) rotateY(7deg) scale(0.86) translate3d(0, 14px, -24px);
+    filter: blur(5px);
+    transform: perspective(1040px) rotateX(-13deg) scale(0.86) translate3d(0, 12px, -22px);
   }
-  62% {
+  58% {
     opacity: 1;
-    transform: perspective(960px) rotateX(2.5deg) rotateY(-1deg) scale(1.015) translate3d(0, -2px, 6px);
+    filter: blur(0px);
+    transform: perspective(1040px) rotateX(1.8deg) scale(1.012) translate3d(0, -1px, 6px);
   }
   100% {
     opacity: 1;
-    transform: perspective(960px) rotateX(0deg) rotateY(0deg) scale(1) translate3d(0, 0, 0);
+    filter: blur(0px);
+    transform: perspective(1040px) rotateX(0deg) scale(1) translate3d(0, 0, 0);
   }
 }
 
-@keyframes veyTimer3DClose {
+@keyframes veyTimerFoldOut {
   0% {
     opacity: 1;
-    transform: perspective(960px) rotateX(0deg) scale(1) translate3d(0, 0, 0);
+    filter: blur(0px);
+    transform: perspective(1040px) rotateX(0deg) scale(1) translate3d(0, 0, 0);
   }
   100% {
     opacity: 0;
-    transform: perspective(960px) rotateX(-12deg) scale(0.88) translate3d(0, 10px, -18px);
+    filter: blur(3px);
+    transform: perspective(1040px) rotateX(-10deg) scale(0.88) translate3d(0, 8px, -16px);
+  }
+}
+
+@keyframes veyTimerItemRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes veyTimerShockwave {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
   }
 }
 
 @keyframes veyTimerGyroCW {
   0% {
-    transform: rotateX(66deg) rotateZ(0deg);
+    transform: rotateX(68deg) rotateZ(0deg);
   }
   100% {
-    transform: rotateX(66deg) rotateZ(360deg);
+    transform: rotateX(68deg) rotateZ(360deg);
   }
 }
 
 @keyframes veyTimerGyroCCW {
   0% {
-    transform: rotateX(70deg) rotateY(-18deg) rotateZ(360deg);
+    transform: rotateX(72deg) rotateY(-18deg) rotateZ(360deg);
   }
   100% {
-    transform: rotateX(70deg) rotateY(-18deg) rotateZ(0deg);
+    transform: rotateX(72deg) rotateY(-18deg) rotateZ(0deg);
   }
 }
 
@@ -1148,36 +1175,56 @@ h4,
 
 @keyframes veyTimerSheenPass {
   0% {
-    transform: translate3d(-120%, 0, 0) skewX(-22deg);
+    transform: translate3d(-130%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
   30% {
-    opacity: 0.7;
+    opacity: 0.65;
   }
   100% {
-    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    transform: translate3d(280%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
 }
 
 .vey-timer-3d-open {
-  animation: veyTimer3DOpen 380ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+  animation: veyTimerBloomIn 400ms cubic-bezier(0.22, 1.16, 0.36, 1) both;
   transform-style: preserve-3d;
 }
 
 .vey-timer-3d-close {
-  animation: veyTimer3DClose 200ms var(--ease-out) both;
+  animation: veyTimerFoldOut 190ms var(--ease-out) both;
   transform-style: preserve-3d;
+}
+
+.vey-timer-stagger-1 {
+  animation: veyTimerItemRise 340ms var(--ease-out) 45ms both;
+}
+
+.vey-timer-stagger-2 {
+  animation: veyTimerItemRise 340ms var(--ease-out) 85ms both;
+}
+
+.vey-timer-stagger-3 {
+  animation: veyTimerItemRise 340ms var(--ease-out) 125ms both;
+}
+
+.vey-timer-stagger-4 {
+  animation: veyTimerItemRise 340ms var(--ease-out) 160ms both;
+}
+
+.vey-timer-shockwave {
+  animation: veyTimerShockwave 520ms var(--ease-out) forwards;
 }
 
 .vey-timer-rim-live {
   background: conic-gradient(
     from var(--beam-angle),
-    rgba(14, 165, 233, 0.96) 0deg,
-    rgba(79, 70, 229, 0.9) 110deg,
-    rgba(45, 212, 191, 0.95) 230deg,
-    rgba(255, 255, 255, 0.65) 300deg,
-    rgba(14, 165, 233, 0.96) 360deg
+    rgba(79, 70, 229, 0.95) 0deg,
+    rgba(14, 165, 233, 0.95) 115deg,
+    rgba(13, 148, 136, 0.95) 235deg,
+    rgba(255, 255, 255, 0.72) 305deg,
+    rgba(79, 70, 229, 0.95) 360deg
   );
   animation: veyTimerRimSweep 3.4s linear infinite;
 }
@@ -1185,10 +1232,10 @@ h4,
 .vey-timer-rim-break {
   background: conic-gradient(
     from var(--beam-angle),
-    rgba(20, 184, 166, 0.96) 0deg,
-    rgba(56, 189, 248, 0.85) 130deg,
+    rgba(13, 148, 136, 0.95) 0deg,
+    rgba(45, 212, 191, 0.92) 135deg,
     rgba(167, 243, 208, 0.95) 250deg,
-    rgba(20, 184, 166, 0.96) 360deg
+    rgba(13, 148, 136, 0.95) 360deg
   );
   animation: veyTimerRimSweep 4.2s linear infinite;
 }
@@ -1196,38 +1243,37 @@ h4,
 .vey-timer-rim-idle {
   background: conic-gradient(
     from var(--beam-angle),
-    rgba(79, 70, 229, 0.42) 0deg,
-    rgba(14, 165, 233, 0.36) 120deg,
-    rgba(13, 148, 136, 0.4) 240deg,
-    rgba(226, 232, 240, 0.7) 300deg,
-    rgba(79, 70, 229, 0.42) 360deg
+    rgba(79, 70, 229, 0.36) 0deg,
+    rgba(13, 148, 136, 0.34) 140deg,
+    rgba(226, 232, 240, 0.78) 260deg,
+    rgba(79, 70, 229, 0.36) 360deg
   );
   animation: veyTimerRimSweep 9s linear infinite;
 }
 
 .vey-timer-gyro-a {
-  animation: veyTimerGyroCW 14s linear infinite;
+  animation: veyTimerGyroCW 13s linear infinite;
 }
 
 .vey-timer-gyro-b {
-  animation: veyTimerGyroCCW 19s linear infinite;
+  animation: veyTimerGyroCCW 18s linear infinite;
 }
 
 .vey-timer-sheen {
-  animation: veyTimerSheenPass 880ms var(--ease-out) 120ms both;
+  animation: veyTimerSheenPass 920ms var(--ease-out) 110ms both;
 }
 
 .vey-timer-orb-shadow {
   box-shadow:
-    0 18px 34px -10px rgba(11, 18, 32, 0.24),
-    0 8px 18px -6px rgba(14, 165, 233, 0.18),
+    0 18px 34px -10px rgba(11, 18, 32, 0.22),
+    0 8px 18px -6px rgba(79, 70, 229, 0.16),
     inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
 }
 
 .vey-timer-orb-shadow-dark {
   box-shadow:
     0 20px 38px -10px rgba(8, 21, 38, 0.56),
-    0 10px 26px -6px rgba(14, 165, 233, 0.38),
+    0 10px 26px -6px rgba(79, 70, 229, 0.42),
     inset 0 1.5px 1px rgba(255, 255, 255, 0.35);
 }
 
@@ -1240,9 +1286,10 @@ h4,
 
 .vey-timer-deck-shadow {
   box-shadow:
-    0 34px 72px -18px rgba(11, 18, 32, 0.34),
-    0 16px 36px -12px rgba(79, 70, 229, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    0 36px 80px -20px rgba(11, 18, 32, 0.26),
+    0 16px 38px -14px rgba(79, 70, 229, 0.18),
+    0 0 0 1px rgba(226, 232, 240, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1253,6 +1300,11 @@ h4,
   .vey-rank-live-dot,
   .vey-timer-3d-open,
   .vey-timer-3d-close,
+  .vey-timer-stagger-1,
+  .vey-timer-stagger-2,
+  .vey-timer-stagger-3,
+  .vey-timer-stagger-4,
+  .vey-timer-shockwave,
   .vey-timer-rim-live,
   .vey-timer-rim-break,
   .vey-timer-rim-idle,
