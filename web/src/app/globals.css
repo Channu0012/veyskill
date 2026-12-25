@@ -1092,22 +1092,22 @@ h4,
   animation: veyRankCorePulse 2.2s ease-in-out infinite;
 }
 
-/* Draggable 3D Spatial Timepiece — Dynamic-Island-Style Bloom & Materialize */
+/* Draggable 3D Spatial Timepiece — Dynamic-Island Bloom + True 3D Tourbillon Parallax */
 @keyframes veyTimerBloomIn {
   0% {
     opacity: 0;
-    filter: blur(5px);
-    transform: perspective(1040px) rotateX(-13deg) scale(0.86) translate3d(0, 12px, -22px);
+    filter: blur(6px);
+    transform: perspective(1120px) rotateY(-24deg) rotateX(14deg) scale(0.8) translate3d(0, 18px, -42px);
   }
-  58% {
+  56% {
     opacity: 1;
     filter: blur(0px);
-    transform: perspective(1040px) rotateX(1.8deg) scale(1.012) translate3d(0, -1px, 6px);
+    transform: perspective(1120px) rotateY(3.5deg) rotateX(-2.2deg) scale(1.018) translate3d(0, -2px, 12px);
   }
   100% {
     opacity: 1;
     filter: blur(0px);
-    transform: perspective(1040px) rotateX(0deg) scale(1) translate3d(0, 0, 0);
+    transform: perspective(1120px) rotateY(0deg) rotateX(0deg) scale(1) translate3d(0, 0, 0);
   }
 }
 
@@ -1115,12 +1115,12 @@ h4,
   0% {
     opacity: 1;
     filter: blur(0px);
-    transform: perspective(1040px) rotateX(0deg) scale(1) translate3d(0, 0, 0);
+    transform: perspective(1120px) rotateY(0deg) rotateX(0deg) scale(1) translate3d(0, 0, 0);
   }
   100% {
     opacity: 0;
-    filter: blur(3px);
-    transform: perspective(1040px) rotateX(-10deg) scale(0.88) translate3d(0, 8px, -16px);
+    filter: blur(4px);
+    transform: perspective(1120px) rotateY(16deg) rotateX(-12deg) scale(0.82) translate3d(0, 12px, -30px);
   }
 }
 
@@ -1148,20 +1148,78 @@ h4,
 
 @keyframes veyTimerGyroCW {
   0% {
-    transform: rotateX(68deg) rotateZ(0deg);
+    transform: rotateX(70deg) rotateZ(0deg);
   }
   100% {
-    transform: rotateX(68deg) rotateZ(360deg);
+    transform: rotateX(70deg) rotateZ(360deg);
   }
 }
 
 @keyframes veyTimerGyroCCW {
   0% {
-    transform: rotateX(72deg) rotateY(-18deg) rotateZ(360deg);
+    transform: rotateX(66deg) rotateY(46deg) rotateZ(360deg);
   }
   100% {
-    transform: rotateX(72deg) rotateY(-18deg) rotateZ(0deg);
+    transform: rotateX(66deg) rotateY(46deg) rotateZ(0deg);
   }
+}
+
+@keyframes veyTimerGyroAxisC {
+  0% {
+    transform: rotateX(66deg) rotateY(-46deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(66deg) rotateY(-46deg) rotateZ(360deg);
+  }
+}
+
+@keyframes veyTimerZeroG {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0);
+  }
+}
+
+@keyframes veyTimerSecFlip {
+  0% {
+    transform: perspective(260px) rotateX(-52deg) scale(0.92);
+    opacity: 0.68;
+  }
+  60% {
+    transform: perspective(260px) rotateX(8deg) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(260px) rotateX(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+.vey-timer-gyro-a {
+  animation: veyTimerGyroCW 9.5s linear infinite;
+  transform-style: preserve-3d;
+}
+
+.vey-timer-gyro-b {
+  animation: veyTimerGyroCCW 13s linear infinite;
+  transform-style: preserve-3d;
+}
+
+.vey-timer-gyro-c {
+  animation: veyTimerGyroAxisC 16s linear infinite;
+  transform-style: preserve-3d;
+}
+
+.vey-timer-zero-g {
+  animation: veyTimerZeroG 4.4s ease-in-out infinite;
+}
+
+.vey-timer-sec-flip {
+  display: inline-block;
+  animation: veyTimerSecFlip 280ms var(--ease-out) both;
 }
 
 @keyframes veyTimerRimSweep {
@@ -1251,14 +1309,6 @@ h4,
   animation: veyTimerRimSweep 9s linear infinite;
 }
 
-.vey-timer-gyro-a {
-  animation: veyTimerGyroCW 13s linear infinite;
-}
-
-.vey-timer-gyro-b {
-  animation: veyTimerGyroCCW 18s linear infinite;
-}
-
 .vey-timer-sheen {
   animation: veyTimerSheenPass 920ms var(--ease-out) 110ms both;
 }
@@ -1310,6 +1360,9 @@ h4,
   .vey-timer-rim-idle,
   .vey-timer-gyro-a,
   .vey-timer-gyro-b,
+  .vey-timer-gyro-c,
+  .vey-timer-zero-g,
+  .vey-timer-sec-flip,
   .vey-timer-sheen {
     animation: none !important;
   }

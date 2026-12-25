@@ -162,6 +162,8 @@ export function FocusGenieDock() {
   const [customOpen, setCustomOpen] = useState(false);
   const pillWrapRef = useRef<HTMLDivElement | null>(null);
   const pillBtnRef = useRef<HTMLButtonElement | null>(null);
+  const deckTiltRef = useRef<HTMLDivElement | null>(null);
+  const deckGlareRef = useRef<HTMLDivElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Drag physics refs (1:1 tracking, zero layout thrash)
@@ -445,6 +447,33 @@ export function FocusGenieDock() {
     }
   };
 
+  // True 3D multi-layer parallax tilt + moving glass glare across the open chronometer
+  const handleDeckPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || !deckTiltRef.current) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = deckTiltRef.current.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    const rx = (-ny * 13).toFixed(2);
+    const ry = (nx * 15).toFixed(2);
+    deckTiltRef.current.style.transform = `perspective(1050px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(8px)`;
+    if (deckGlareRef.current) {
+      const gx = (nx + 0.5) * 100;
+      const gy = (ny + 0.5) * 100;
+      deckGlareRef.current.style.background = `radial-gradient(circle 190px at ${gx.toFixed(1)}% ${gy.toFixed(1)}%, rgba(255,255,255,0.42), rgba(79,70,229,0.06) 45%, transparent 72%)`;
+      deckGlareRef.current.style.opacity = "1";
+    }
+  };
+
+  const handleDeckPointerLeave = () => {
+    if (deckTiltRef.current) {
+      deckTiltRef.current.style.transform = "perspective(1050px) rotateX(0deg) rotateY(0deg) translateZ(0px)";
+    }
+    if (deckGlareRef.current) {
+      deckGlareRef.current.style.opacity = "0";
+    }
+  };
+
   const triggerTogglePanel = () => {
     if (dragMovedRef.current) return;
     setOrbPulseKey((k) => k + 1);
@@ -614,27 +643,40 @@ export function FocusGenieDock() {
         className="no-print fixed z-40"
         aria-label="Draggable 3D study focus timer"
       >
-        {/* Unified Porcelain 3D Chronometer Bloom Deck */}
+        {/* Unified Porcelain 3D Chronometer Bloom Deck with True Multi-Layer Parallax */}
         {open && (
           <div
             data-testid="focus-genie-panel"
             style={{ transformOrigin: panelOrigin }}
+            onPointerMove={handleDeckPointerMove}
+            onPointerLeave={handleDeckPointerLeave}
             className={`absolute ${panelPositionClass} ${
               closing ? "vey-timer-3d-close" : "vey-timer-3d-open"
-            } w-[274px] sm:w-[286px] max-w-[calc(100vw-24px)] p-[1.5px] rounded-[30px] ${rimClass} vey-timer-deck-shadow`}
+            } w-[278px] sm:w-[290px] max-w-[calc(100vw-24px)] [perspective:1100px]`}
           >
-            <div className="relative rounded-[28.5px] bg-white/95 backdrop-blur-2xl overflow-hidden p-3.5 space-y-3.5">
-              {/* Soft Ambient Corner Tint Matching Veyskill Brand */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-12 inset-x-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.09),rgba(13,148,136,0.05)_52%,transparent_75%)]"
-              />
+            <div
+              ref={deckTiltRef}
+              className={`relative p-[1.5px] rounded-[30px] ${rimClass} vey-timer-deck-shadow transition-transform duration-200 ease-out [transform-style:preserve-3d]`}
+            >
+              <div className="relative rounded-[28.5px] bg-white/95 backdrop-blur-2xl overflow-hidden p-3.5 space-y-3.5 [transform-style:preserve-3d]">
+                {/* Dynamic Cursor-Following 3D Glass Glare */}
+                <div
+                  ref={deckGlareRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200"
+                />
 
-              {/* Single Specular Sheen Sweep on Bloom Open */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 -left-16 w-24 bg-gradient-to-r from-transparent via-white/75 to-transparent z-30 vey-timer-sheen"
-              />
+                {/* Soft Ambient Corner Tint Matching Veyskill Brand */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-12 inset-x-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.09),rgba(13,148,136,0.05)_52%,transparent_75%)]"
+                />
+
+                {/* Single Specular Sheen Sweep on Bloom Open */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -left-16 w-24 bg-gradient-to-r from-transparent via-white/75 to-transparent z-30 vey-timer-sheen"
+                />
 
               {/* Minimal Top Bar: Interactive Focus/Break Pill + Clean Icons */}
               <div className="relative z-20 flex items-center justify-between gap-2 vey-timer-stagger-1">
@@ -720,28 +762,47 @@ export function FocusGenieDock() {
                 </div>
               </div>
 
-              {/* Hero Centerpiece: Sculptural Porcelain + Watchmaker 3D Chronometer Dial */}
-              <div className="relative z-10 flex items-center justify-center py-1 [perspective:700px] [transform-style:preserve-3d] vey-timer-stagger-2">
-                {/* Counter-tilted ultra-thin 3D gyroscope halo arcs */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute w-[206px] h-[206px] rounded-full border border-indigo-400/28 vey-timer-gyro-a"
-                  style={{ animationPlayState: timer.running ? "running" : "paused" }}
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute w-[194px] h-[194px] rounded-full border border-dashed border-teal-500/28 vey-timer-gyro-b"
-                  style={{ animationPlayState: timer.running ? "running" : "paused" }}
-                />
+              {/* Hero Centerpiece: 3-Axis Tourbillon Astrolabe + Raised Floating 3D Dial */}
+              <div className="relative z-10 flex items-center justify-center py-2 [perspective:780px] [transform-style:preserve-3d] vey-timer-stagger-2">
+                <div className="vey-timer-zero-g relative flex items-center justify-center [transform-style:preserve-3d]">
+                  {/* Orbit Axis A (Indigo + glowing bead) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute w-[208px] h-[208px] rounded-full border border-indigo-500/38 vey-timer-gyro-a"
+                    style={{
+                      animationDuration: timer.running ? "6.5s" : "11s",
+                      transform: "translateZ(20px)",
+                    }}
+                  >
+                    <span className="absolute -top-1 left-1/2 -translate-x-1/2 h-2 w-2 rounded-full bg-[#4F46E5] shadow-[0_0_10px_rgba(79,70,229,0.85)]" />
+                  </div>
 
-                {/* Clickable 176×176 Sculptural Watch Dial */}
-                <button
-                  type="button"
-                  onClick={handleStartPause}
-                  data-testid="jelly-clock-face"
-                  aria-label={timer.running ? "Pause focus timer" : "Start focus timer"}
-                  className="group relative h-[176px] w-[176px] rounded-full flex items-center justify-center cursor-pointer transition-transform duration-150 ease-out active:scale-95"
-                >
+                  {/* Orbit Axis B (Teal dashed + glowing bead) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute w-[198px] h-[198px] rounded-full border border-dashed border-teal-500/42 vey-timer-gyro-b"
+                    style={{ animationDuration: timer.running ? "8.5s" : "14s" }}
+                  >
+                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-1.5 w-1.5 rounded-full bg-[#0D9488] shadow-[0_0_8px_rgba(13,148,136,0.85)]" />
+                  </div>
+
+                  {/* Orbit Axis C (Gold accent micro-ring completing the 3D astrolabe sphere) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute w-[216px] h-[216px] rounded-full border border-amber-400/28 vey-timer-gyro-c"
+                    style={{ animationDuration: timer.running ? "11s" : "18s" }}
+                  >
+                    <span className="absolute top-1/2 -right-1 -translate-y-1/2 h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.9)]" />
+                  </div>
+
+                  {/* Clickable 176×176 Sculptural Watch Dial (multi-depth translateZ layers) */}
+                  <button
+                    type="button"
+                    onClick={handleStartPause}
+                    data-testid="jelly-clock-face"
+                    aria-label={timer.running ? "Pause focus timer" : "Start focus timer"}
+                    className="group relative h-[176px] w-[176px] rounded-full flex items-center justify-center cursor-pointer transition-transform duration-150 ease-out active:scale-95 [transform-style:preserve-3d]"
+                  >
                   {rippleKey > 0 && (
                     <span
                       key={`dial-rip-${rippleKey}`}
@@ -776,8 +837,13 @@ export function FocusGenieDock() {
                     <span className="absolute inset-x-4 bottom-0 h-6 bg-gradient-to-t from-sky-200/22 to-transparent rounded-full" />
                   </span>
 
-                  {/* Watchmaker 60-tick Bezel + Luminous Gradient Progress Arc */}
-                  <svg viewBox="0 0 176 176" className="relative z-10 w-full h-full" aria-hidden="true">
+                  {/* Watchmaker 60-tick Bezel + Luminous Gradient Progress Arc (elevated in 3D) */}
+                  <svg
+                    viewBox="0 0 176 176"
+                    className="relative z-10 w-full h-full"
+                    style={{ transform: "translateZ(18px)" }}
+                    aria-hidden="true"
+                  >
                     <defs>
                       <linearGradient id="veyTimerArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stopColor={isBreak ? "#0D9488" : "#4F46E5"} />
@@ -830,11 +896,14 @@ export function FocusGenieDock() {
                     />
                   </svg>
 
-                  {/* Crisp Floating Watch Numerals */}
-                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center">
+                  {/* Crisp Floating 3D Numerals (levitating above the glass dome with per-second 3D flip!) */}
+                  <div
+                    className="absolute inset-0 z-20 flex flex-col items-center justify-center"
+                    style={{ transform: "translateZ(38px)" }}
+                  >
                     <span
                       key={`clk-pop-${clockPopKey}`}
-                      className={`font-display font-extrabold text-[2.2rem] leading-none tracking-[-0.045em] tabular-nums text-white drop-shadow-[0_3px_14px_rgba(7,35,61,0.78)] inline-flex items-baseline ${
+                      className={`font-display font-extrabold text-[2.2rem] leading-none tracking-[-0.045em] tabular-nums text-white drop-shadow-[0_6px_18px_rgba(7,35,61,0.82)] inline-flex items-baseline ${
                         clockPopKey > 0 ? "animate-jelly-clock-pop" : ""
                       }`}
                     >
@@ -844,13 +913,21 @@ export function FocusGenieDock() {
                       >
                         :
                       </span>
-                      <span className="inline-block min-w-[2ch] text-left">{clock.ss}</span>
+                      <span
+                        key={timer.running ? `sec-${clock.ss}` : "sec-idle"}
+                        className={`inline-block min-w-[2ch] text-left ${
+                          timer.running ? "vey-timer-sec-flip" : ""
+                        }`}
+                      >
+                        {clock.ss}
+                      </span>
                     </span>
-                    <span className="mt-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-white/80 group-hover:text-white transition-colors">
+                    <span className="mt-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-white/85 group-hover:text-white transition-colors">
                       {timer.running ? "Tap to pause" : "Tap to start"}
                     </span>
                   </div>
                 </button>
+                </div>
               </div>
 
               {/* Clean Tactile Transport Buttons */}
@@ -974,6 +1051,7 @@ export function FocusGenieDock() {
                     );
                   })}
                 </div>
+              </div>
               </div>
             </div>
           </div>
