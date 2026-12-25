@@ -578,14 +578,16 @@ export async function issueCourseCertificate(
   }
 
   const now = new Date();
-  const issueYear = now.getFullYear();
+  // Use Veyskill 2027 credential series prefix (matches live ledger rules VCR-2027 / VTM-2027 / VEY-2027)
+  // while keeping issuedAt as the exact real calendar timestamp.
+  const seriesYear = Math.max(2027, now.getFullYear());
   const issuedIso = now.toISOString();
   const cleanCertTitle = buildCourseCertificateTitle(course);
 
   const payload = `VEYSKILL|${course.slug}|${cleanName}|${Math.round(averageScore)}|${issuedIso}`;
   const sha256Hash = await sha256Hex(payload);
   const shortCode = generateShortCodeFromSeed(`${course.slug}|${cleanName}|${sha256Hash}`);
-  const certId = `VEY-${issueYear}-${shortCode}`;
+  const certId = `VEY-${seriesYear}-${shortCode}`;
 
   const cert: IssuedCertificate = {
     certId,
@@ -600,7 +602,7 @@ export async function issueCourseCertificate(
     averageScore: Math.max(70, Math.min(100, Math.round(averageScore))),
     totalHours: course.durationHours,
     skills: course.skills.slice(0, 5),
-    verifyPath: `/c/${shortCode}`,
+    verifyPath: `/verify/${certId}`,
     assessmentMethod: options?.assessmentMethod ?? "checkpoints",
     ...(options?.ownerUid ? { ownerUid: options.ownerUid } : {}),
   };

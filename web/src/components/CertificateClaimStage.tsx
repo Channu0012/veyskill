@@ -116,7 +116,7 @@ export function CertificateClaimStage({
       {/* Live Official Template Preview */}
       {eligible && (
         <div className="space-y-3">
-          <OfficialCertificateCanvas cert={previewCert} />
+          <OfficialCertificateCanvas cert={previewCert} isPreview />
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
             <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
               <ShieldCheck className="w-3.5 h-3.5" />

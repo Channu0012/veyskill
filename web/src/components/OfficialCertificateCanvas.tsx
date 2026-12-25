@@ -13,17 +13,19 @@ import type { IssuedCertificate } from "@/lib/types";
 interface OfficialCertificateCanvasProps {
   cert: IssuedCertificate;
   className?: string;
+  isPreview?: boolean;
 }
 
 export function OfficialCertificateCanvas({
   cert,
   className = "",
+  isPreview = false,
 }: OfficialCertificateCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [readyKey, setReadyKey] = useState<string>("");
   const [renderFailed, setRenderFailed] = useState(false);
 
-  const renderSignature = `${cert.certId}|${cert.learnerName}|${getCertificateDisplayTitle(cert)}|${cert.issuedAt}|${cert.averageScore}|${cert.shortCode ?? ""}`;
+  const renderSignature = `${cert.certId}|${cert.learnerName}|${getCertificateDisplayTitle(cert)}|${cert.issuedAt}|${cert.averageScore}|${cert.shortCode ?? ""}|${isPreview ? "p" : "l"}`;
   const isReady = readyKey === renderSignature;
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export function OfficialCertificateCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    renderCertificateToCanvas(canvas, cert)
+    renderCertificateToCanvas(canvas, cert, { isPreview })
       .then(() => {
         if (active) {
           setRenderFailed(false);
@@ -45,7 +47,7 @@ export function OfficialCertificateCanvas({
     return () => {
       active = false;
     };
-  }, [cert, renderSignature]);
+  }, [cert, renderSignature, isPreview]);
 
   return (
     <div

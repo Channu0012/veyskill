@@ -214,7 +214,7 @@ export async function POST(request: NextRequest) {
       skills: Array.isArray(courseDoc?.skills ?? body.skills)
         ? (courseDoc?.skills ?? body.skills ?? []).slice(0, 6)
         : [],
-      verifyPath: `/c/${shortCode}`,
+      verifyPath: `/verify/${cleanCertId}`,
       assessmentMethod:
         body.assessmentMethod === "checkpoints-plus-defense"
           ? "checkpoints-plus-defense"

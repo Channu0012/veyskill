@@ -311,16 +311,15 @@ export function buildShortVerifyUrl(
   cert: Pick<IssuedCertificate, "shortCode" | "certId" | "sha256Hash">,
   origin = "https://veyskill.in"
 ): string {
-  const code = getCertificateShortCode(cert);
   const cleanOrigin = origin.replace(/\/+$/, "");
-  return `${cleanOrigin}/c/${code}`;
+  // Encode direct /verify/<certId> so every QR scan resolves in O(1) directly from the public ledger
+  return `${cleanOrigin}/verify/${encodeURIComponent(cert.certId)}`;
 }
 
 export function buildShortVerifyLabel(
   cert: Pick<IssuedCertificate, "shortCode" | "certId" | "sha256Hash">
 ): string {
-  const code = getCertificateShortCode(cert);
-  return `veyskill.in/c/${code}`;
+  return `veyskill.in/verify/${cert.certId}`;
 }
 
 export function formatIssuedDate(isoString: string): string {

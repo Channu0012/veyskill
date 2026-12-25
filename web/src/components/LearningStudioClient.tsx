@@ -9,9 +9,9 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
-  Compass,
   FileText,
   Maximize2,
   Minimize2,
@@ -20,14 +20,17 @@ import {
   PanelLeftOpen,
   PenLine,
   Play,
+  Plus,
+  Search,
   Sparkles,
+  Subtitles,
   Sun,
   Users,
 } from "lucide-react";
 import { AskVeyskillDrawer } from "@/components/AskVeyskillDrawer";
 import { CertificateClaimStage } from "@/components/CertificateClaimStage";
-import { CreatorAttributionCard } from "@/components/CreatorAttributionCard";
 import { ModuleAssessmentStage } from "@/components/ModuleAssessmentStage";
+import { StudioNotesPanel, parseNotesEntries } from "@/components/StudioNotesPanel";
 import {
   VeyskillYouTubePlayer,
   type PlayerNextStep,
@@ -101,7 +104,10 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
 
   const [selectedLessonId, setSelectedLessonId] = useState<string>("");
   const [stageMode, setStageMode] = useState<StageMode>({ kind: "video" });
-  const [belowTab, setBelowTab] = useState<"overview" | "notes">("overview");
+  const [belowTab, setBelowTab] = useState<"overview" | "notes" | "transcript">("overview");
+  const [transcriptQuery, setTranscriptQuery] = useState("");
+  const playbackTimeRef = useRef<number>(0);
+  const noteSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [seekRequest, setSeekRequest] = useState<{ seconds: number; nonce: number } | null>(null);
   const seekNonceRef = useRef<number>(0);
   const [darkMode, setDarkMode] = useState<boolean>(false);
@@ -129,6 +135,8 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
         setSidebarOpen((v) => !v);
       } else if (e.key.toLowerCase() === "d") {
         setDarkMode((v) => !v);
+      } else if (e.key.toLowerCase() === "n") {
+        setBelowTab("notes");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -400,7 +408,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
               {course.title}
             </h1>
             <p className={`text-[11px] truncate ${mutedText}`}>
-              {course.instructor} · {passedModulesCount}/{course.modules.length} modules passed
+              {passedModulesCount}/{course.modules.length} modules passed · {completion.completedLessons}/{completion.totalLessons} lessons
             </p>
           </div>
         </div>
@@ -486,6 +494,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
             type="button"
             onClick={() => setDarkMode((d) => !d)}
             aria-label="Toggle studio dark focus mode"
+            title="Focus theme (D)"
             className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors ${
               darkMode
                 ? "border-slate-800 bg-slate-900 text-amber-300"
@@ -494,14 +503,6 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
           >
             {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
-
-          <Link
-            href="/explore"
-            className="hidden sm:inline-flex h-8 px-3 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold items-center gap-1.5 transition-colors"
-          >
-            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Explore</span>
-          </Link>
         </div>
       </header>
 
@@ -707,6 +708,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 lesson={activeLesson}
                 nextStep={playerNextStep}
                 seekRequest={seekRequest}
+                playbackTimeRef={playbackTimeRef}
                 darkSurface={darkMode}
                 onLessonFinished={(id) => {
                   toggleLessonCompleted(course.slug, id, true);
@@ -737,11 +739,26 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {lessonIdxInMod > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => selectLesson(activeModule.lessons[lessonIdxInMod - 1].id)}
+                      aria-label="Previous lesson"
+                      title="Previous lesson"
+                      className={`h-9 w-9 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors ${
+                        darkMode
+                          ? "bg-slate-800 border-slate-700 text-slate-200 hover:border-indigo-400"
+                          : "bg-white border-slate-200 text-slate-700 hover:border-indigo-300"
+                      }`}
+                    >
+                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setBelowTab("notes");
-                    }}
+                    onClick={() => setBelowTab("notes")}
+                    title="Open study notes (N)"
                     className={`h-9 px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       belowTab === "notes"
                         ? "border-indigo-300 bg-indigo-50 text-[#4F46E5]"
@@ -795,18 +812,39 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 </div>
               </div>
 
-              {/* Clean Below-Video Tabs: Overview & Chapters + Notes ONLY */}
+              {/* Clean Distraction-Free 3-Tab Workspace: Overview & Chapters · Notes · Transcript */}
               <div className={`rounded-2xl border overflow-hidden ${cardSurface}`}>
                 <div
                   role="tablist"
-                  aria-label="Lesson notes and chapters"
-                  className={`flex border-b px-2 ${
+                  aria-label="Lesson workspace tabs"
+                  className={`flex border-b px-2 overflow-x-auto no-scrollbar ${
                     darkMode ? "border-slate-800 bg-slate-900" : "border-slate-100 bg-[#F8FAFC]"
                   }`}
                 >
                   {[
-                    { id: "overview" as const, label: "Overview & Chapters", icon: BookOpen },
-                    { id: "notes" as const, label: "My Notes", icon: FileText },
+                    {
+                      id: "overview" as const,
+                      label: `Overview & Chapters`,
+                      count: activeLesson.chapters.length,
+                      icon: BookOpen,
+                    },
+                    {
+                      id: "notes" as const,
+                      label: "Notes",
+                      count: parseNotesEntries(currentNote).length,
+                      icon: FileText,
+                    },
+                    ...(activeLesson.transcriptSegments &&
+                    activeLesson.transcriptSegments.length > 0
+                      ? [
+                          {
+                            id: "transcript" as const,
+                            label: "Transcript",
+                            count: activeLesson.transcriptSegments.length,
+                            icon: Subtitles,
+                          },
+                        ]
+                      : []),
                   ].map((tab) => {
                     const Icon = tab.icon;
                     const active = belowTab === tab.id;
@@ -816,10 +854,9 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => {
-                          setBelowTab(tab.id);
-                        }}
-                        className={`py-3 px-4 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                        data-testid={`studio-tab-${tab.id}`}
+                        onClick={() => setBelowTab(tab.id)}
+                        className={`py-3 px-4 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                           active
                             ? "border-[#4F46E5] text-[#4F46E5]"
                             : `border-transparent ${mutedText} hover:text-[#4F46E5]`
@@ -827,6 +864,19 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                       >
                         <Icon className="w-4 h-4" aria-hidden="true" />
                         <span>{tab.label}</span>
+                        {tab.count > 0 && (
+                          <span
+                            className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-mono-code font-bold ${
+                              active
+                                ? "bg-indigo-50 text-[#4F46E5]"
+                                : darkMode
+                                ? "bg-slate-800 text-slate-400"
+                                : "bg-slate-200/70 text-slate-600"
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -866,87 +916,125 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                         </div>
                       )}
 
-                      {activeLesson.transcriptSegments &&
-                        activeLesson.transcriptSegments.length > 0 && (
-                          <div className="pt-3 border-t border-slate-200/30 space-y-2">
-                            <p className="font-display font-bold text-xs uppercase tracking-wider text-slate-500">
-                              Synced Transcript ({activeLesson.transcriptSegments.length} lines)
-                            </p>
-                            <div
-                              className={`max-h-52 overflow-y-auto rounded-xl border p-2.5 space-y-1 ${
-                                darkMode
-                                  ? "bg-slate-950/60 border-slate-800"
-                                  : "bg-[#F8FAFC] border-slate-200/80"
-                              }`}
-                            >
-                              {activeLesson.transcriptSegments.map((seg, sIdx) => (
+                      <div className="pt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                        <span>Shortcuts:</span>
+                        <span>
+                          <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono-code text-slate-600">T</kbd>{" "}
+                          Theater
+                        </span>
+                        <span>
+                          <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono-code text-slate-600">N</kbd>{" "}
+                          Notes
+                        </span>
+                        <span>
+                          <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono-code text-slate-600">D</kbd>{" "}
+                          Theme
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {belowTab === "notes" && (
+                    <StudioNotesPanel
+                      lessonTitle={activeLesson.title}
+                      courseTitle={course.title}
+                      rawNote={currentNote}
+                      darkMode={darkMode}
+                      onGetCurrentSeconds={() =>
+                        playbackTimeRef.current > 0
+                          ? playbackTimeRef.current
+                          : activeLesson.startSeconds ?? 0
+                      }
+                      onSeekTo={(sec) => jumpToSeconds(sec)}
+                      onChangeNote={(nextRaw) => {
+                        saveLessonNote(course.slug, activeLesson.id, nextRaw);
+                        if (user) {
+                          if (noteSyncTimerRef.current) clearTimeout(noteSyncTimerRef.current);
+                          noteSyncTimerRef.current = setTimeout(() => {
+                            void recordLessonProgressDelta({
+                              courseSlug: course.slug,
+                              lessonId: activeLesson.id,
+                              note: nextRaw,
+                            });
+                          }, 900);
+                        }
+                      }}
+                    />
+                  )}
+
+                  {belowTab === "transcript" &&
+                    activeLesson.transcriptSegments &&
+                    activeLesson.transcriptSegments.length > 0 && (
+                      <div className="space-y-3">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={transcriptQuery}
+                            onChange={(e) => setTranscriptQuery(e.target.value)}
+                            placeholder="Search transcript lines..."
+                            className={`w-full h-9 pl-9 pr-3 rounded-xl border text-xs focus:outline-none focus:border-[#4F46E5] ${
+                              darkMode
+                                ? "bg-slate-950/60 border-slate-700 text-slate-100"
+                                : "bg-[#F8FAFC] border-slate-200 text-[#0B1220]"
+                            }`}
+                          />
+                        </div>
+                        <div
+                          className={`max-h-72 overflow-y-auto rounded-xl border p-2 space-y-1 ${
+                            darkMode
+                              ? "bg-slate-950/60 border-slate-800"
+                              : "bg-[#F8FAFC] border-slate-200/80"
+                          }`}
+                        >
+                          {activeLesson.transcriptSegments
+                            .filter((seg) =>
+                              transcriptQuery.trim()
+                                ? seg.text
+                                    .toLowerCase()
+                                    .includes(transcriptQuery.trim().toLowerCase())
+                                : true
+                            )
+                            .map((seg, sIdx) => (
+                              <div
+                                key={`${seg.startSeconds}-${sIdx}`}
+                                className={`group flex items-start justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors ${
+                                  darkMode ? "hover:bg-slate-800" : "hover:bg-white"
+                                }`}
+                              >
                                 <button
-                                  key={`${seg.startSeconds}-${sIdx}`}
                                   type="button"
                                   onClick={() => jumpToSeconds(seg.startSeconds)}
-                                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-start gap-2.5 cursor-pointer transition-colors ${
-                                    darkMode ? "hover:bg-slate-800" : "hover:bg-white"
-                                  }`}
+                                  className="flex-1 min-w-0 text-left flex items-start gap-2.5 cursor-pointer"
                                 >
                                   <span className="font-mono-code font-bold text-[#4F46E5] shrink-0">
                                     {seg.timeLabel}
                                   </span>
                                   <span className={mutedText}>{seg.text}</span>
                                 </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                    </div>
-                  )}
-
-                  {belowTab === "notes" && (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-display font-bold text-sm">
-                          Personal Study Notes
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const marker = `\n[${
-                              activeLesson.chapters[0]?.timeLabel ?? "00:00"
-                            }] Key insight: `;
-                            saveLessonNote(
-                              course.slug,
-                              activeLesson.id,
-                              currentNote + marker
-                            );
-                          }}
-                          className="text-xs font-semibold text-[#4F46E5] hover:underline cursor-pointer"
-                        >
-                          + Insert Timestamp Marker
-                        </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const line = `[${seg.timeLabel}] ${seg.text}`;
+                                    const nextRaw = currentNote.trim()
+                                      ? `${currentNote.trim()}\n${line}`
+                                      : line;
+                                    saveLessonNote(course.slug, activeLesson.id, nextRaw);
+                                    setBelowTab("notes");
+                                  }}
+                                  title="Save line as timestamped note"
+                                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 px-2 py-0.5 rounded-md bg-indigo-50 text-[#4F46E5] text-[10.5px] font-bold inline-flex items-center gap-0.5 shrink-0 cursor-pointer transition-opacity"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>Note</span>
+                                </button>
+                              </div>
+                            ))}
+                        </div>
                       </div>
-                      <textarea
-                        rows={7}
-                        value={currentNote}
-                        onChange={(e) =>
-                          saveLessonNote(course.slug, activeLesson.id, e.target.value)
-                        }
-                        placeholder="Capture key takeaways, code patterns, or questions while studying..."
-                        aria-label="Personal lesson study notes"
-                        className={`w-full p-3.5 rounded-xl border text-sm leading-relaxed focus:outline-none focus:border-[#4F46E5] ${
-                          darkMode
-                            ? "bg-slate-950 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-[#0B1220]"
-                        }`}
-                      />
-                    </div>
-                  )}
+                    )}
                 </div>
               </div>
-
-              <CreatorAttributionCard
-                course={course}
-                activeLesson={activeLesson}
-                darkSurface={darkMode}
-              />
             </>
           )}
 

@@ -85,6 +85,7 @@ interface VeyskillYouTubePlayerProps {
   lesson: Lesson;
   nextStep: PlayerNextStep | null;
   seekRequest: { seconds: number; nonce: number } | null;
+  playbackTimeRef?: React.MutableRefObject<number>;
   darkSurface?: boolean;
   onLessonFinished: (lessonId: string) => void;
   onAdvanceNext: () => void;
@@ -96,6 +97,7 @@ export function VeyskillYouTubePlayer({
   lesson,
   nextStep,
   seekRequest,
+  playbackTimeRef,
   darkSurface = false,
   onLessonFinished,
   onAdvanceNext,
@@ -166,6 +168,9 @@ export function VeyskillYouTubePlayer({
         if (!active || endedGuardRef.current) return;
         try {
           const current = target.getCurrentTime();
+          if (playbackTimeRef) {
+            playbackTimeRef.current = Number.isFinite(current) ? current : 0;
+          }
           if (typeof endSec === "number" && endSec > startSec) {
             // Stop cleanly before chapter cut so YouTube never shows unrelated cards
             if (current >= endSec - 0.5) {
@@ -269,7 +274,7 @@ export function VeyskillYouTubePlayer({
       } catch {}
       playerRef.current = null;
     };
-  }, [lesson.id, lesson.youtubeId, startSec, endSec, reloadNonce]);
+  }, [lesson.id, lesson.youtubeId, startSec, endSec, reloadNonce, playbackTimeRef]);
 
   useEffect(() => {
     if (!seekRequest || !playerRef.current) return;

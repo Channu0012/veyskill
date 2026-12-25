@@ -352,7 +352,7 @@ export async function getCloudCertificateByShortCode(
   if (/^[A-HJ-NP-Z2-9]{6,8}$/.test(clean)) {
     const nowYear = new Date().getFullYear();
     const candidateYears = Array.from(
-      new Set([nowYear, 2026, 2027, nowYear - 1, nowYear + 1])
+      new Set([2027, nowYear, 2026, nowYear + 1, nowYear - 1])
     );
     const hits = await Promise.all(
       candidateYears.map((yr) => getCloudCertificate(`VEY-${yr}-${clean}`))

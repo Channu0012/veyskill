@@ -151,7 +151,7 @@ export function VerifyCertClient({
       ? window.location.origin
       : "https://veyskill.in";
   const shareUrl = buildShortVerifyUrl(cert, publicOrigin);
-  const canonicalShareUrl = `https://veyskill.in/c/${resolvedCode}`;
+  const canonicalShareUrl = `https://veyskill.in/verify/${encodeURIComponent(cert.certId)}`;
   const linkedInAddUrl = buildLinkedInCertUrl(cert, canonicalShareUrl);
   const shareText = `I just earned a verified Veyskill certificate for ${cleanCourseTitle} (${cert.averageScore}% mastery). Verify here:`;
 
@@ -424,7 +424,7 @@ export function VerifyCertClient({
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5" />
-                <span className="font-mono-code">veyskill.in/c/{resolvedCode}</span>
+                <span className="font-mono-code">veyskill.in/verify/{cert.certId}</span>
               </>
             )}
           </button>
@@ -458,9 +458,9 @@ export function VerifyCertClient({
                 </div>
                 <div>
                   <span className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-                    Short Verification Link
+                    Public Verification Link
                   </span>
-                  <span className="font-mono-code text-[#4F46E5]">{canonicalShareUrl}</span>
+                  <span className="font-mono-code text-[#4F46E5] break-all">{canonicalShareUrl}</span>
                 </div>
               </div>
               <div>
