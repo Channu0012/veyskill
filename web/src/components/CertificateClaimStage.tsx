@@ -27,9 +27,12 @@ interface CertificateClaimStageProps {
   learnerName: string;
   learnerEmail?: string;
   claiming: boolean;
+  isSignedIn?: boolean;
+  claimError?: string | null;
   darkSurface?: boolean;
   onLearnerNameChange: (name: string) => void;
   onOpenModule: (moduleIdx: number) => void;
+  onRequestSignIn?: () => void;
   onClaimCertificate: () => void;
 }
 
@@ -41,9 +44,12 @@ export function CertificateClaimStage({
   learnerName,
   learnerEmail,
   claiming,
+  isSignedIn = true,
+  claimError = null,
   darkSurface = false,
   onLearnerNameChange,
   onOpenModule,
+  onRequestSignIn,
   onClaimCertificate,
 }: CertificateClaimStageProps) {
   const cardBg = darkSurface
@@ -167,6 +173,33 @@ export function CertificateClaimStage({
             <p role="alert" className="text-xs font-semibold text-rose-600">
               Please enter your real full name — email addresses or usernames cannot be printed on
               Veyskill certificates.
+            </p>
+          )}
+
+          {!isSignedIn && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
+              <span>
+                <strong>Sign in required:</strong> issuing links your QR code securely so anyone
+                scanning it can verify and download your official certificate.
+              </span>
+              {onRequestSignIn && (
+                <button
+                  type="button"
+                  onClick={onRequestSignIn}
+                  className="font-bold text-[#4F46E5] hover:underline cursor-pointer shrink-0"
+                >
+                  Sign in now →
+                </button>
+              )}
+            </div>
+          )}
+
+          {claimError && (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+            >
+              {claimError}
             </p>
           )}
         </div>

@@ -337,12 +337,73 @@ export async function getCloudCertificateByShortCode(
   shortCode: string
 ): Promise<IssuedCertificate | null> {
   const clean = shortCode.trim().toUpperCase();
+  // 1. Direct lookup on short_certs mapping (preferred once rules cutover is live)
   const mapping = await getShortCertMap(clean);
   if (mapping?.certId) {
-    return getCloudCertificate(mapping.certId);
+    const mapped = await getCloudCertificate(mapping.certId);
+    if (mapped) return mapped;
   }
+  // 2. Direct full certId lookup (VEY-YYYY-...)
   if (/^VEY-20[2-9][0-9]-[A-Z0-9-]{4,36}$/.test(clean)) {
     return getCloudCertificate(clean);
+  }
+  // 3. Direct O(1) fallback against certificates/VEY-YYYY-<SHORTCODE>
+  //    (works seamlessly even when live rules only expose `certificates`)
+  if (/^[A-HJ-NP-Z2-9]{6,8}$/.test(clean)) {
+    const nowYear = new Date().getFullYear();
+    const candidateYears = Array.from(
+      new Set([nowYear, 2026, 2027, nowYear - 1, nowYear + 1])
+    );
+    const hits = await Promise.all(
+      candidateYears.map((yr) => getCloudCertificate(`VEY-${yr}-${clean}`))
+    );
+    const directHit = hits.find((c): c is IssuedCertificate => Boolean(c));
+    if (directHit) return directHit;
+
+    // 4. Bounded structured query fallback on certificates.shortCode (legacy IDs)
+    if (PROJECT_ID) {
+      try {
+        const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          PROJECT_ID
+        )}/databases/(default)/documents:runQuery`;
+        const url = API_KEY ? `${base}?key=${encodeURIComponent(API_KEY)}` : base;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: "certificates" }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: "shortCode" },
+                  op: "EQUAL",
+                  value: { stringValue: clean },
+                },
+              },
+              limit: 1,
+            },
+          }),
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const rows = (await res.json()) as Array<{ document?: FirestoreDocResponse }>;
+          const fields = rows?.[0]?.document?.fields;
+          if (fields) {
+            const obj: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(fields)) {
+              obj[k] = fromFsValue(v);
+            }
+            if (obj.certId) return obj as unknown as IssuedCertificate;
+          }
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
   }
   return null;
 }

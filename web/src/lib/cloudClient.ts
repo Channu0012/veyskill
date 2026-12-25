@@ -142,13 +142,21 @@ export async function syncUserBundleToCloud(
   }
 }
 
+export interface PersistCertificateResult {
+  ok: boolean;
+  persisted: boolean;
+  status: number;
+  cert?: IssuedCertificate;
+  error?: string;
+}
+
 export async function persistCertificateToCloud(
   cert: IssuedCertificate,
   uid?: string
-): Promise<boolean> {
+): Promise<PersistCertificateResult> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    const timer = setTimeout(() => controller.abort(), 8000);
     const res = await fetch("/api/certificates", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -159,9 +167,31 @@ export async function persistCertificateToCloud(
       signal: controller.signal,
     });
     clearTimeout(timer);
-    return res.ok;
+    let data: {
+      ok?: boolean;
+      persisted?: boolean;
+      cert?: IssuedCertificate;
+      error?: string;
+    } = {};
+    try {
+      data = (await res.json()) as typeof data;
+    } catch {
+      data = {};
+    }
+    return {
+      ok: res.ok && Boolean(data.ok),
+      persisted: Boolean(data.persisted),
+      status: res.status,
+      cert: data.cert,
+      error: data.error,
+    };
   } catch {
-    return false;
+    return {
+      ok: false,
+      persisted: false,
+      status: 0,
+      error: "Network error while securing your certificate. Please try again.",
+    };
   }
 }
 

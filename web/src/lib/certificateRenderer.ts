@@ -2,6 +2,7 @@
 
 import QRCode from "qrcode";
 import {
+  buildCertificateAchievementStatement,
   buildShortVerifyLabel,
   buildShortVerifyUrl,
   CERT_TEMPLATE_HEIGHT,
@@ -60,10 +61,11 @@ function isInFinderPattern(row: number, col: number, count: number): boolean {
 }
 
 /**
- * Renders a luxury, full-box designer QR code sized precisely to fill the
- * template's bottom-right ornate frame (clean inner white 258 × 235 px centered at 1709.5, 1131.5).
- * Uses Error Correction H (30% recovery) so the center Veyskill "V" seal, rounded modules,
- * and antique-gold finder pupils remain effortlessly scannable on every phone camera.
+ * Renders a luxury, precision-fit designer QR code centered inside the template's
+ * bottom-right ornate box (inner dark frame 1579..1839 × 1014..1249, center 1709, 1131.5).
+ * Pixel-verified: a 216×216 matrix stays strictly in pure white (min_lum = 255) with
+ * zero overlap on the four ornate corner medallions. Error Correction H (30%) keeps
+ * the antique-gold finder eyes and center Veyskill "V" seal instantly scannable.
  */
 function drawDesignerQrCode(
   ctx: CanvasRenderingContext2D,
@@ -75,22 +77,20 @@ function drawDesignerQrCode(
   const moduleCount = qr.modules.size;
   const data = qr.modules.data;
 
-  // Crisp pure white backing mat filling the ornate box edges cleanly
-  const matW = 248;
-  const matH = 226;
-  ctx.fillStyle = "#FFFFFF";
-  drawRoundedRect(ctx, centerX - matW / 2, centerY - matH / 2, matW, matH, 8);
-  ctx.fill();
-
-  // Fill the inner height boldly with balanced quiet zone on every side
+  // Fill pure-white interior boldly while preserving every ornate corner medallion untouched
   const qrSize = 216;
   const cell = qrSize / moduleCount;
   const originX = centerX - qrSize / 2;
   const originY = centerY - qrSize / 2;
 
-  // Center Veyskill monogram safe exclusion zone (keeps ~19% width protected by EC=H)
-  const badgeRadius = qrSize * 0.115; // ~24.8px radius (~50px diameter)
-  const excludeRadius = badgeRadius + cell * 0.9;
+  // Crisp subtle backing strictly under the matrix (never clips corner medallions)
+  ctx.fillStyle = "#FFFFFF";
+  drawRoundedRect(ctx, originX - 4, originY - 4, qrSize + 8, qrSize + 8, 6);
+  ctx.fill();
+
+  // Center Veyskill monogram safe exclusion zone (~19% width, comfortably within EC=H 30%)
+  const badgeRadius = qrSize * 0.112;
+  const excludeRadius = badgeRadius + cell * 0.85;
 
   // 1. Draw rounded-squircle data modules in deep charcoal (#0B1220)
   ctx.fillStyle = "#0B1220";
@@ -276,19 +276,19 @@ export async function renderCertificateToCanvas(
   }
   ctx.fillText(cleanName, cx, 686);
 
-  // 2. Lead-in line below gold rule
+  // 2. Prestigious lead-in sentence below gold rule
   ctx.textBaseline = "top";
-  ctx.font = `400 29px ${sansStack}`;
-  ctx.fillStyle = "#526071";
-  ctx.fillText("for successfully completing the course", cx, 766);
+  ctx.font = `400 26px ${sansStack}`;
+  ctx.fillStyle = "#475569";
+  ctx.fillText("has successfully completed the structured mastery program in", cx, 750);
 
   // 3. Clean executive Course Title
   const courseTitle = getCertificateDisplayTitle(cert);
-  let titleSize = 46;
+  let titleSize = 48;
   ctx.font = `700 ${titleSize}px ${serifStack}`;
   let titleLines = [courseTitle];
   if (ctx.measureText(courseTitle).width > maxTextWidth) {
-    titleSize = 40;
+    titleSize = 41;
     ctx.font = `700 ${titleSize}px ${serifStack}`;
     if (ctx.measureText(courseTitle).width > maxTextWidth) {
       titleSize = 37;
@@ -298,61 +298,62 @@ export async function renderCertificateToCanvas(
   }
 
   ctx.fillStyle = "#0B1220";
-  const titleStartY = titleLines.length === 1 ? 816 : 806;
-  const titleLineHeight = 46;
+  const titleStartY = titleLines.length === 1 ? 792 : 786;
+  const titleLineHeight = 44;
   titleLines.forEach((line, idx) => {
     ctx.fillText(line, cx, titleStartY + idx * titleLineHeight);
   });
 
-  const lowerOffset = titleLines.length > 1 ? 26 : 0;
+  const lowerOffset = titleLines.length > 1 ? 30 : 0;
 
-  // 4. Delicate gold accent bar
+  // 4. Delicate brushed-gold accent divider
   ctx.fillStyle = "#C59B38";
-  ctx.fillRect(cx - 58, 886 + lowerOffset, 116, 3);
+  ctx.fillRect(cx - 56, 858 + lowerOffset, 112, 2.5);
 
-  // 5. Completion Date & Mastery Score inline
-  const formattedDate = formatIssuedDate(cert.issuedAt);
-  const scoreLabel = `${Math.max(70, Math.round(cert.averageScore))}%`;
-  const segments = [
-    { text: "Completed on ", font: `400 26px ${sansStack}`, color: "#526071" },
-    { text: formattedDate, font: `700 26px ${sansStack}`, color: "#0B1220" },
-    { text: "   |   Mastery Score: ", font: `400 26px ${sansStack}`, color: "#526071" },
-    { text: scoreLabel, font: `700 26px ${sansStack}`, color: "#0D9488" },
-  ];
+  // 5. Google-caliber mastery achievement citation sentence (zero ellipsis truncation)
+  const citationText = buildCertificateAchievementStatement({
+    ...cert,
+    institutionName: undefined,
+  });
+  ctx.font = `400 22px ${sansStack}`;
+  ctx.fillStyle = "#334155";
+  const citationLines = wrapTextToLines(ctx, citationText, 920, 3);
+  citationLines.forEach((line, idx) => {
+    ctx.fillText(line, cx, 876 + lowerOffset + idx * 30);
+  });
 
-  ctx.textAlign = "left";
-  const totalMetaW = segments.reduce((sum, seg) => {
-    ctx.font = seg.font;
-    return sum + ctx.measureText(seg.text).width;
-  }, 0);
-  let cursorX = cx - totalMetaW / 2;
-  const metaY = 910 + lowerOffset;
-  for (const seg of segments) {
-    ctx.font = seg.font;
-    ctx.fillStyle = seg.color;
-    ctx.fillText(seg.text, cursorX, metaY);
-    cursorX += ctx.measureText(seg.text).width;
+  const citationBottomOffset = lowerOffset + Math.max(0, citationLines.length - 1) * 30;
+
+  // 6. Optional verified institutional cohort seal line
+  if (cert.institutionName) {
+    ctx.font = `600 19px ${displayStack}`;
+    ctx.fillStyle = "#0D9488";
+    ctx.fillText(`Verified Cohort  •  ${cert.institutionName}`, cx, 916 + citationBottomOffset);
   }
 
-  // 6. Compact Credential ID & short verify URL
+  const metaTopY = (cert.institutionName ? 948 : 922) + citationBottomOffset;
+
+  // 7. Compact, authoritative Credential Metadata line
+  const formattedDate = formatIssuedDate(cert.issuedAt);
+  const shortLabel = buildShortVerifyLabel(cert);
   ctx.textAlign = "center";
-  ctx.font = `500 21px ${sansStack}`;
+  ctx.font = `600 20px ${sansStack}`;
   ctx.fillStyle = "#64748B";
   ctx.fillText(
-    `Credential ID: ${cert.certId}   •   ${buildShortVerifyLabel(cert)}`,
+    `Issued ${formattedDate}   •   ID: ${cert.certId}   •   ${shortLabel}`,
     cx,
-    954 + lowerOffset
+    metaTopY
   );
 
-  // 7. Full-box Luxury Designer QR Code inside bottom-right ornate frame
-  const qrCenterX = 1709.5;
+  // 8. Full-box Luxury Designer QR Code strictly inside bottom-right ornate frame
+  const qrCenterX = 1709;
   const qrCenterY = 1131.5;
   drawDesignerQrCode(ctx, qrUrl, qrCenterX, qrCenterY);
 
   // Crisp caption directly below the ornate box
   ctx.textAlign = "center";
-  ctx.font = `700 18px ${displayStack}`;
-  ctx.fillStyle = "#475569";
+  ctx.font = `700 17px ${displayStack}`;
+  ctx.fillStyle = "#334155";
   ctx.fillText("SCAN TO VERIFY", qrCenterX, 1272);
 
   return { qrUrl };

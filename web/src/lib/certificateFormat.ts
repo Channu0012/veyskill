@@ -356,3 +356,57 @@ export function buildCourseCertificateTitle(course: Pick<Course, "slug" | "title
     categoryLabel: course.categoryLabel,
   });
 }
+
+function formatSkillsPhrase(skills?: string[]): string {
+  const clean = (skills ?? [])
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2)
+    .slice(0, 3);
+  if (clean.length === 0) return "core concepts, practical execution, and applied problem-solving";
+  if (clean.length === 1) return `${clean[0]} and applied problem-solving`;
+  if (clean.length === 2) return `${clean[0]} and ${clean[1]}`;
+  return `${clean[0]}, ${clean[1]}, and ${clean[2]}`;
+}
+
+/**
+ * Generates an authoritative, human-written Google-Career-Certificate-caliber
+ * citation sentence for both the rendered credential and public verification page.
+ */
+export function buildCertificateAchievementStatement(
+  cert: Pick<
+    IssuedCertificate,
+    "skills" | "totalHours" | "averageScore" | "assessmentMethod" | "institutionName"
+  >
+): string {
+  const skillsPhrase = formatSkillsPhrase(cert.skills);
+  const hours = Math.max(1, Math.round(Number(cert.totalHours) || 1));
+  const score = Math.max(70, Math.min(100, Math.round(Number(cert.averageScore) || 70)));
+  const evalPhrase =
+    cert.assessmentMethod === "checkpoints-plus-defense"
+      ? "assessed quizzes & concept defense"
+      : "structured lessons & assessed quizzes";
+  const cohortTail = cert.institutionName ? ` · Cohort: ${cert.institutionName}` : "";
+  return `demonstrating verified proficiency in ${skillsPhrase} across ${hours} ${
+    hours === 1 ? "hour" : "hours"
+  } of ${evalPhrase} (${score}% Mastery)${cohortTail}.`;
+}
+
+export function buildPublicVerificationSummary(
+  cert: Pick<
+    IssuedCertificate,
+    | "learnerName"
+    | "certificateTitle"
+    | "courseTitle"
+    | "courseSlug"
+    | "instructor"
+    | "skills"
+    | "totalHours"
+    | "averageScore"
+    | "assessmentMethod"
+    | "institutionName"
+  >
+): string {
+  const title = getCertificateDisplayTitle(cert);
+  const achievement = buildCertificateAchievementStatement(cert);
+  return `This certifies that ${cert.learnerName} has successfully completed ${title}, ${achievement}`;
+}

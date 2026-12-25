@@ -22,6 +22,7 @@ import { Footer } from "@/components/Footer";
 import { OfficialCertificateCanvas } from "@/components/OfficialCertificateCanvas";
 import {
   buildLinkedInCertUrl,
+  buildPublicVerificationSummary,
   buildShortVerifyUrl,
   formatIssuedDate,
   getCertificateDisplayTitle,
@@ -66,6 +67,7 @@ export function VerifyCertClient({
       : null;
 
   const cert = initialCert ?? cloudCert ?? localCert;
+  const verifiedOnLedger = Boolean(initialCert || cloudCert);
   const checked = Boolean(cert) || (rev >= 0 && cloudLookupDone);
 
   useEffect(() => {
@@ -139,6 +141,7 @@ export function VerifyCertClient({
   }
 
   const cleanCourseTitle = getCertificateDisplayTitle(cert);
+  const achievementSummary = buildPublicVerificationSummary(cert);
   const formattedDate = formatIssuedDate(cert.issuedAt);
   const resolvedCode = getCertificateShortCode(cert);
   const publicOrigin =
@@ -226,39 +229,62 @@ export function VerifyCertClient({
         <section
           aria-label="Verified credential summary"
           data-testid="verified-summary-card"
-          className="rounded-3xl bg-white border border-emerald-200/85 p-5 sm:p-6 shadow-[0_16px_42px_-24px_rgba(13,148,136,0.22)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className={`rounded-3xl bg-white border p-5 sm:p-7 shadow-[0_16px_42px_-24px_rgba(13,148,136,0.22)] space-y-4 ${
+            verifiedOnLedger ? "border-emerald-200/90" : "border-amber-200/90"
+          }`}
         >
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
-                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>QR-Verified Authentic Credential</span>
-              </span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold tabular-nums">
-                {cert.averageScore}% Score
-              </span>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                {verifiedOnLedger ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Verified Official Record · Read-Only</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Local Copy · Re-issue while signed in for QR scan</span>
+                  </span>
+                )}
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200/80 text-[#3730A3] text-[11px] font-bold tabular-nums">
+                  {cert.averageScore}% Mastery
+                </span>
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
+                  {Math.max(1, Math.round(cert.totalHours || 1))} hrs coursework
+                </span>
+                {cert.institutionName && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-bold">
+                    {cert.institutionName}
+                  </span>
+                )}
+              </div>
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B1220] tracking-tight truncate">
+                {cert.learnerName}
+              </h1>
+              <p className="text-sm font-semibold text-[#0B1220]">
+                {cleanCourseTitle}{" "}
+                <span className="font-normal text-[#526071]">· Issued {formattedDate}</span>
+              </p>
             </div>
-            <h1 className="font-display font-extrabold text-xl sm:text-2xl text-[#0B1220] tracking-tight truncate">
-              {cert.learnerName}
-            </h1>
-            <p className="text-sm text-[#526071]">
-              Completed <strong className="text-[#0B1220]">{cleanCourseTitle}</strong> ·{" "}
-              <span className="whitespace-nowrap">{formattedDate}</span>
-            </p>
+
+            <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+              <code className="px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-mono-code font-bold text-[#0B1220]">
+                {cert.certId}
+              </code>
+              <Link
+                href="/certificates"
+                className="text-xs font-semibold text-[#4F46E5] hover:underline inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                All Credentials
+              </Link>
+            </div>
           </div>
 
-          <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
-            <code className="px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-mono-code font-bold text-[#0B1220]">
-              {cert.certId}
-            </code>
-            <Link
-              href="/certificates"
-              className="text-xs font-semibold text-[#4F46E5] hover:underline inline-flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              All Credentials
-            </Link>
-          </div>
+          <p className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 px-4 py-3 text-xs sm:text-[13.5px] leading-relaxed text-slate-700">
+            {achievementSummary}
+          </p>
         </section>
 
         {/* Official 2000×1414 Veyskill Certificate Preview */}

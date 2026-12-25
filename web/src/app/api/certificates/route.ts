@@ -43,7 +43,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, found: false, cert: null });
   }
 
-  return NextResponse.json({ ok: true, found: true, cert });
+  return NextResponse.json(
+    { ok: true, found: true, cert },
+    { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -158,7 +161,16 @@ export async function POST(request: NextRequest) {
       )
       .digest("hex");
 
-    const shortCode = generateShortCodeFromSeed(`${cleanCertId}|${serverSha256}`);
+    // Preserve certId suffix as shortCode so /c/<code> always resolves directly against certificates/VEY-YYYY-<code>
+    const certIdSuffixMatch = cleanCertId.match(/^VEY-20[2-9][0-9]-([A-HJ-NP-Z2-9]{6,8})$/);
+    const bodyShortCode =
+      body.shortCode && /^[A-HJ-NP-Z2-9]{6,8}$/.test(body.shortCode.trim().toUpperCase())
+        ? body.shortCode.trim().toUpperCase()
+        : null;
+    const shortCode =
+      certIdSuffixMatch?.[1] ??
+      bodyShortCode ??
+      generateShortCodeFromSeed(`${cleanCertId}|${serverSha256}`);
 
     const cleanCertTitle =
       body.certificateTitle?.trim() ||
@@ -211,13 +223,13 @@ export async function POST(request: NextRequest) {
       ...institutionMeta,
     };
 
-    const [persisted] = await Promise.all([
+    const [savedCert] = await Promise.all([
       saveCloudCertificate(cert),
       saveShortCertMap({
         shortCode,
         certId: cert.certId,
         createdAt: issuedAt,
-      }),
+      }).catch(() => false),
     ]);
 
     if (serverProgress) {
@@ -230,7 +242,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ ok: true, persisted, cert });
+    return NextResponse.json(
+      { ok: true, persisted: savedCert, cert },
+      { status: savedCert ? 200 : 503 }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to process certificate ledger write." },

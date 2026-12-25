@@ -327,7 +327,7 @@ export function VeyskillYouTubePlayer({
     countdownSeconds !== null ? strokeDash * ((3 - countdownSeconds) / 3) : 0;
 
   return (
-    <div className="relative rounded-2xl overflow-hidden bg-[#0B1220] shadow-[0_24px_60px_-28px_rgba(11,18,32,0.45)] ring-1 ring-black/10 aspect-video">
+    <div className="relative rounded-[20px] overflow-hidden bg-[#070B14] shadow-[0_28px_72px_-30px_rgba(11,18,32,0.52)] ring-1 ring-slate-900/15 aspect-video">
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Connecting / Buffering / Slow Connection Overlay */}

@@ -13,9 +13,12 @@ import {
   ClipboardCheck,
   Compass,
   FileText,
+  Maximize2,
+  Minimize2,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  PenLine,
   Play,
   Sparkles,
   Sun,
@@ -45,6 +48,7 @@ import {
   getLearnerName,
   issueCourseCertificate,
   recordModuleAssessmentScore,
+  saveAuthoritativeCertificate,
   saveLessonNote,
   setLastVisitedLesson,
   setLearnerName,
@@ -109,10 +113,27 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
     () => true
   );
 
-  const { user } = useVeyskillAuth();
+  const { user, openAuthModal } = useVeyskillAuth();
   const [learnerNameOverride, setLearnerNameOverride] = useState<string | null>(null);
   const [claimingCert, setClaimingCert] = useState<boolean>(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
   const [liveLearners, setLiveLearners] = useState<number>(1);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName?.toUpperCase() || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.metaKey || e.ctrlKey) {
+        return;
+      }
+      if (e.key.toLowerCase() === "t") {
+        setSidebarOpen((v) => !v);
+      } else if (e.key.toLowerCase() === "d") {
+        setDarkMode((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const courseSlugForPresence = course?.slug ?? "";
   useEffect(() => {
@@ -263,40 +284,56 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
 
   const handleClaimCertificate = async () => {
     if (!completion.eligibleForCertificate || claimingCert) return;
+    if (!user) {
+      setClaimError("Please sign in so your certificate is verified and scannable from any phone.");
+      openAuthModal();
+      return;
+    }
     setClaimingCert(true);
+    setClaimError(null);
     try {
       setLearnerName(learnerNameInput);
       // Ensure canonical server-side progress reflects all completed lessons & quizzes before cert mint
-      if (user) {
-        const allLessonsPayload = course.modules.flatMap((m) =>
-          m.lessons.map((l) => ({
-            lessonId: l.id,
-            completed: true,
-            quizScore: Math.max(70, safeProgress.quizScores?.[l.id] ?? completion.averageQuizScore),
-          }))
-        );
-        await recordLessonProgressDelta({
-          courseSlug: course.slug,
-          lessons: allLessonsPayload,
-          idempotencyKey: `${course.slug}:cert-flush:${allLessonsPayload.length}`,
-        });
-      }
+      const allLessonsPayload = course.modules.flatMap((m) =>
+        m.lessons.map((l) => ({
+          lessonId: l.id,
+          completed: true,
+          quizScore: Math.max(70, safeProgress.quizScores?.[l.id] ?? completion.averageQuizScore),
+        }))
+      );
+      await recordLessonProgressDelta({
+        courseSlug: course.slug,
+        lessons: allLessonsPayload,
+        idempotencyKey: `${course.slug}:cert-flush:${allLessonsPayload.length}`,
+      });
       const hasDefense = course.modules.some((m) =>
         m.lessons.some((l) => Boolean(safeProgress.defenseByLesson?.[l.id]?.passed))
       );
-      const cert = await issueCourseCertificate(
+      const localDraft = await issueCourseCertificate(
         course,
         learnerNameInput,
         Math.max(70, completion.averageQuizScore),
         {
           assessmentMethod: hasDefense ? "checkpoints-plus-defense" : "checkpoints",
-          ownerUid: user?.uid,
-          email: user?.email,
+          ownerUid: user.uid,
+          email: user.email,
         }
       );
-      await persistCertificateToCloud(cert, user?.uid);
+      const cloudRes = await persistCertificateToCloud(localDraft, user.uid);
+      if (!cloudRes.ok || !cloudRes.persisted || !cloudRes.cert) {
+        setClaimError(
+          cloudRes.error ||
+            "Could not save your verified certificate right now. Please try again in a moment."
+        );
+        return;
+      }
+      saveAuthoritativeCertificate(cloudRes.cert);
       triggerCompanionEvent("celebrate", "Certificate earned! So proud!");
-      router.push(cert.verifyPath);
+      router.push(cloudRes.cert.verifyPath);
+    } catch (err) {
+      setClaimError(
+        err instanceof Error ? err.message : "Could not issue your certificate right now."
+      );
     } finally {
       setClaimingCert(false);
     }
@@ -380,17 +417,53 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
             <span className="tabular-nums">{liveLearners} live</span>
           </span>
 
-          <div className="hidden md:flex items-center gap-2 pr-1">
-            <div className="w-24 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-[width] duration-300"
-                style={{ width: `${completion.percentComplete}%` }}
+          <div className="hidden md:flex items-center gap-2 pr-1" title={`${completion.percentComplete}% complete`}>
+            <svg className="w-7 h-7 -rotate-90" viewBox="0 0 32 32" aria-hidden="true">
+              <circle
+                cx="16"
+                cy="16"
+                r="12"
+                fill="none"
+                stroke={darkMode ? "#1E293B" : "#E2E8F0"}
+                strokeWidth="3"
               />
-            </div>
+              <circle
+                cx="16"
+                cy="16"
+                r="12"
+                fill="none"
+                stroke="#10B981"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 12}
+                strokeDashoffset={2 * Math.PI * 12 * (1 - completion.percentComplete / 100)}
+                className="transition-[stroke-dashoffset] duration-500 ease-out"
+              />
+            </svg>
             <span className="text-[11px] font-bold tabular-nums text-emerald-600">
               {completion.percentComplete}%
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label={sidebarOpen ? "Enter theater mode" : "Exit theater mode"}
+            title={sidebarOpen ? "Theater mode" : "Show course path"}
+            className={`hidden lg:inline-flex h-8 w-8 rounded-lg border items-center justify-center cursor-pointer transition-colors ${
+              !sidebarOpen
+                ? "border-indigo-300 bg-indigo-50 text-[#4F46E5]"
+                : darkMode
+                ? "border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {sidebarOpen ? (
+              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+          </button>
 
           <button
             type="button"
@@ -667,6 +740,23 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                   <button
                     type="button"
                     onClick={() => {
+                      setBelowTab("notes");
+                    }}
+                    className={`h-9 px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      belowTab === "notes"
+                        ? "border-indigo-300 bg-indigo-50 text-[#4F46E5]"
+                        : darkMode
+                        ? "bg-slate-800 border-slate-700 text-slate-200 hover:border-indigo-400"
+                        : "bg-white border-slate-200 text-slate-700 hover:border-indigo-300"
+                    }`}
+                  >
+                    <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Notes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       const nextDone = !isLessonDone;
                       toggleLessonCompleted(course.slug, activeLesson.id);
                       if (user && nextDone) {
@@ -693,7 +783,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                   <button
                     type="button"
                     onClick={handleAdvanceNext}
-                    className="h-9 px-4 rounded-xl bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.97]"
+                    className="btn-press h-9 px-4 rounded-xl bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.97]"
                   >
                     <span>
                       {nextLessonInModule
@@ -756,21 +846,21 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                               key={ch.timeLabel + ch.label}
                               type="button"
                               onClick={() => jumpToSeconds(ch.seconds)}
-                              className={`text-left p-3 rounded-xl border flex items-start justify-between gap-2.5 cursor-pointer transition-colors ${
+                              className={`group text-left p-3.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-[border-color,background-color,box-shadow] duration-150 ${
                                 darkMode
                                   ? "bg-slate-800/50 border-slate-700 hover:border-indigo-400"
-                                  : "bg-[#F8FAFC] border-slate-200/80 hover:border-[#4F46E5]/60 hover:bg-white"
+                                  : "bg-[#F8FAFC] border-slate-200/80 hover:border-[#4F46E5]/55 hover:bg-white hover:shadow-xs"
                               }`}
                             >
-                              <div className="min-w-0 space-y-0.5">
-                                <span className="font-mono-code text-[11px] font-bold text-[#4F46E5]">
+                              <div className="min-w-0 flex items-center gap-2.5">
+                                <span className="h-7 px-2 rounded-lg bg-indigo-50 text-[#4F46E5] font-mono-code text-[11px] font-bold inline-flex items-center shrink-0">
                                   {ch.timeLabel}
                                 </span>
                                 <p className="font-semibold text-xs sm:text-sm line-clamp-1">
                                   {ch.label}
                                 </p>
                               </div>
-                              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                              <Play className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#4F46E5] group-hover:fill-[#4F46E5] shrink-0 transition-colors" />
                             </button>
                           ))}
                         </div>
@@ -931,11 +1021,15 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
               learnerName={learnerNameInput}
               learnerEmail={user?.email}
               claiming={claimingCert}
+              isSignedIn={Boolean(user)}
+              claimError={claimError}
               darkSurface={darkMode}
               onLearnerNameChange={(name) => {
                 setLearnerNameOverride(name);
                 setLearnerName(name);
+                setClaimError(null);
               }}
+              onRequestSignIn={openAuthModal}
               onOpenModule={(idx) => {
                 const targetMod = course.modules[idx];
                 const st = moduleStatuses[idx];

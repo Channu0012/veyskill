@@ -609,3 +609,8 @@ export async function issueCourseCertificate(
   writeJson(STORAGE_KEYS.certificates, next);
   return cert;
 }
+
+export function saveAuthoritativeCertificate(cert: IssuedCertificate): void {
+  const next = [cert, ...getEarnedCertificates().filter((c) => c.courseSlug !== cert.courseSlug)];
+  writeJson(STORAGE_KEYS.certificates, next);
+}
