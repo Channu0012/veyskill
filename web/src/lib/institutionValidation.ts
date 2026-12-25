@@ -155,16 +155,7 @@ export function evaluateInstitutionDomainPolicy(args: {
   }
 
   const isFreeWebmail = FREE_WEBMAIL_DOMAINS.has(domain);
-  if ((args.type === "college" || args.type === "university") && isFreeWebmail) {
-    return {
-      ok: false,
-      code: "OFFICIAL_DOMAIN_REQUIRED",
-      error:
-        "Colleges and universities must register with an official institutional domain email (not Gmail, Yahoo, or Outlook).",
-    };
-  }
-
-  if (args.type === "coaching" && isFreeWebmail && PROTECTED_NAME_RE.test(args.institutionName)) {
+  if (isFreeWebmail && PROTECTED_NAME_RE.test(args.institutionName)) {
     return {
       ok: false,
       code: "PROTECTED_NAME_REQUIRES_DOMAIN",

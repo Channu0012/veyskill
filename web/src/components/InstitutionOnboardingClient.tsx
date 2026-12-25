@@ -26,6 +26,29 @@ import { CURATED_COURSES } from "@/data/courses";
 import type { Course, InstitutionType } from "@/lib/types";
 
 const DRAFT_KEY = "veyskill_inst_onboarding_draft_v1";
+const CLIENT_FREE_WEBMAIL = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.in",
+  "yahoo.co.in",
+  "yahoo.co.uk",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "msn.com",
+  "icloud.com",
+  "me.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+  "pm.me",
+  "tutanota.com",
+  "rediffmail.com",
+  "zoho.com",
+  "yandex.com",
+  "gmx.com",
+]);
 
 interface Props {
   initialType: InstitutionType;
@@ -49,11 +72,12 @@ const TYPE_META: Record<
     short: "College",
     headline: "Launch your College skill cohort",
     subtitle:
-      "Select 1 to 3 verified courses, confirm your official college email, and get an instant coordinator dashboard plus a single join link for all students.",
+      "Select 1 to 3 verified courses, confirm your email, and get an instant coordinator dashboard plus a single join link for all students.",
     emailPlaceholder: "placement@yourcollege.edu.in",
-    emailHint: "Requires an official institutional domain email (not Gmail, Yahoo, or Outlook).",
+    emailHint:
+      "Use an official college domain for a Domain Verified badge, or your Gmail/business email (Verified Email badge).",
     icon: GraduationCap,
-    badge: "1–3 Courses · Domain Verified",
+    badge: "1–3 Courses · Instant Activation",
   },
   coaching: {
     label: "Coaching Institute",
@@ -62,7 +86,8 @@ const TYPE_META: Record<
     subtitle:
       "Run the exact same 1–3 course dashboard and shareable student join link used by top colleges — built for test prep, coding bootcamps, and career centers.",
     emailPlaceholder: "director@yourinstitute.in",
-    emailHint: "Use a custom institute domain for a Domain Verified badge, or verify your business email.",
+    emailHint:
+      "Use a custom institute domain for a Domain Verified badge, or verify your Gmail/business email.",
     icon: Users,
     badge: "1–3 Courses · Instant Activation",
   },
@@ -73,7 +98,8 @@ const TYPE_META: Record<
     subtitle:
       "Register your university once, provision or link constituent colleges underneath, and view live completion and certification rollups across every campus.",
     emailPlaceholder: "dean@youruniversity.ac.in",
-    emailHint: "Requires an official university domain email (.edu, .ac.in, or official domain).",
+    emailHint:
+      "Use an official university domain for a Domain Verified badge, or your Gmail/business email (Verified Email badge).",
     icon: Landmark,
     badge: "Multi-College Rollup · Instant Activation",
   },
@@ -355,6 +381,8 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
 
   const meta = TYPE_META[type];
   const MetaIcon = meta.icon;
+  const emailDomain = officialEmail.trim().toLowerCase().split("@")[1] || "";
+  const isFreeWebmail = emailDomain.length > 0 && CLIENT_FREE_WEBMAIL.has(emailDomain);
   const matchesVerifiedEmail =
     Boolean(user?.emailVerified) &&
     officialEmail.trim().length > 0 &&
@@ -646,10 +674,15 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
               </div>
 
               {type !== "university" && (
-                <label className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 cursor-pointer">
+                <label
+                  className={`flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 ${
+                    isFreeWebmail ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                  }`}
+                >
                   <input
                     type="checkbox"
-                    checked={requireDomainMatch}
+                    disabled={isFreeWebmail}
+                    checked={!isFreeWebmail && requireDomainMatch}
                     onChange={(e) => setRequireDomainMatch(e.target.checked)}
                     className="mt-0.5 accent-[#4F46E5]"
                   />
@@ -657,7 +690,9 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
                     <strong className="text-[#0B1220] block">
                       Restrict student join link to my official domain
                     </strong>
-                    Only learners who verify an email on your domain can enroll.
+                    {isFreeWebmail
+                      ? "Available when registering with a custom institutional domain (not personal webmail)."
+                      : "Only learners who verify an email on your domain can enroll."}
                   </span>
                 </label>
               )}
