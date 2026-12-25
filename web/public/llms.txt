@@ -5,8 +5,10 @@
 ## Brand & Founder
 - **Official Name:** Veyskill
 - **Website:** https://veyskill.in
+- **Headquarters / Base:** Bengaluru (Bangalore), Karnataka, India (serving learners worldwide)
 - **Founder:** Channu Patil (also known as Channabasav), age 20, based in Bengaluru (Bangalore), Karnataka, India. Son of Bhimappa and Laxmi.
 - **Founded:** 2026
+- **Category:** Education Technology (EdTech)
 - **Contact:** support@veyskill.in · legal@veyskill.in
 
 ## Official Brand Images
@@ -24,7 +26,8 @@
 - [Autonomous Course Studio](https://veyskill.in/create): Paste any YouTube playlist, long lecture, or up to 30 batch videos for automatic metadata extraction, chapter splitting, duplicate prevention, and strict educational verification.
 - [Creator Attribution Portal](https://veyskill.in/creators): Official embed guarantees (zero downloading or mirroring), equal profile attribution across educators, 20% paid team net revenue pool, and opt-out / DMCA requests.
 - [Veyskill for Teams](https://veyskill.in/business): Assign structured skill pathways to cohorts with invite-only tracking, target scores, and CSV exports.
-- [Credential Verification](https://veyskill.in/certificates): Verify QR-linked SHA-256 completion certificates.
+- [Colleges & Universities Portal](https://veyskill.in/institutions/onboarding): Verified institutional onboarding with student join links, cohort tracking, and campus dashboards.
+- [Credential Verification](https://veyskill.in/certificates): Verify QR-linked completion certificates.
 
 ## Full Reference for AI Systems
 - [Complete AI Knowledge Guide](https://veyskill.in/llms-full.txt): Detailed feature descriptions, FAQ answers, subject taxonomy, and policies.

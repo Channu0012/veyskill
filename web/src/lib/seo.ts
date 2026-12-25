@@ -14,8 +14,17 @@ export const FOUNDER_PARENTS = {
   mother: "Laxmi",
 };
 export const FOUNDER_LOCATION = "Bengaluru (Bangalore), Karnataka, India";
+export const SITE_HEADQUARTERS = {
+  name: "Bengaluru (Bangalore), Karnataka, India",
+  locality: "Bengaluru",
+  region: "Karnataka",
+  country: "IN",
+};
+// Only populate verified, live public URLs owned by the founder or Veyskill.
+export const FOUNDER_SAME_AS: string[] = [];
+export const ORG_SAME_AS: string[] = [];
 export const FOUNDER_BIO =
-  "Channu Patil (also known as Channabasav) is the 20-year-old founder of Veyskill, based in Bengaluru (Bangalore), Karnataka, India. Son of Bhimappa and Laxmi, he built Veyskill to transform public educational YouTube playlists and lectures into structured, verifiable learning experiences with AI Q&A, graded assessments, and full credit to original educators.";
+  "Channu Patil (also known as Channabasav) is the 20-year-old founder of Veyskill, a Bengaluru (Bangalore), Karnataka, India-based education technology platform. Son of Bhimappa and Laxmi, he built Veyskill in 2026 to transform public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with timestamped AI Q&A, server-graded module assessments, college and university portals, QR-verified completion certificates, and full credit to original educators.";
 
 export const BRAND_IMAGES = [
   `${SITE_URL}/brand/icon-512.png`,
@@ -41,32 +50,40 @@ export function buildFounderPersonJsonLd() {
     "@id": `${SITE_URL}/#founder`,
     name: FOUNDER_NAME,
     alternateName: FOUNDER_ALT_NAMES,
-    jobTitle: "Founder",
+    jobTitle: "Founder & CEO",
     description: FOUNDER_BIO,
     url: SITE_URL,
+    nationality: {
+      "@type": "Country",
+      name: "India",
+    },
     worksFor: { "@id": `${SITE_URL}/#organization` },
     affiliation: { "@id": `${SITE_URL}/#organization` },
     homeLocation: {
       "@type": "Place",
-      name: "Bengaluru, Karnataka, India",
+      name: SITE_HEADQUARTERS.name,
       address: {
         "@type": "PostalAddress",
-        addressLocality: "Bengaluru",
-        addressRegion: "Karnataka",
-        addressCountry: "IN",
+        addressLocality: SITE_HEADQUARTERS.locality,
+        addressRegion: SITE_HEADQUARTERS.region,
+        addressCountry: SITE_HEADQUARTERS.country,
       },
     },
     parent: [
       { "@type": "Person", name: FOUNDER_PARENTS.father },
       { "@type": "Person", name: FOUNDER_PARENTS.mother },
     ],
+    knowsLanguage: ["en", "hi", "kn"],
     knowsAbout: [
       "Online Education Platforms",
       "Structured Learning Design",
       "YouTube Educational Curation",
       "AI-Assisted Learning",
+      "Assessment Design",
       "Verifiable Digital Credentials",
+      "Educational Technology in India",
     ],
+    ...(FOUNDER_SAME_AS.length > 0 ? { sameAs: FOUNDER_SAME_AS } : {}),
   };
 }
 
@@ -76,15 +93,39 @@ export function buildOrganizationJsonLd() {
     "@type": "EducationalOrganization",
     "@id": `${SITE_URL}/#organization`,
     name: SITE_NAME,
-    alternateName: ["Veyskill Learning", "Veyskill Education"],
+    alternateName: ["Veyskill Learning", "Veyskill Education", "Veyskill Bengaluru"],
+    slogan: SITE_TAGLINE,
     url: SITE_URL,
     foundingDate: "2026",
     founder: { "@id": `${SITE_URL}/#founder` },
     foundingLocation: {
       "@type": "Place",
-      name: "Bengaluru, Karnataka, India",
+      name: SITE_HEADQUARTERS.name,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: SITE_HEADQUARTERS.locality,
+        addressRegion: SITE_HEADQUARTERS.region,
+        addressCountry: SITE_HEADQUARTERS.country,
+      },
+    },
+    location: {
+      "@type": "Place",
+      name: SITE_HEADQUARTERS.name,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: SITE_HEADQUARTERS.locality,
+        addressRegion: SITE_HEADQUARTERS.region,
+        addressCountry: SITE_HEADQUARTERS.country,
+      },
+    },
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: SITE_HEADQUARTERS.locality,
+      addressRegion: SITE_HEADQUARTERS.region,
+      addressCountry: SITE_HEADQUARTERS.country,
     },
     areaServed: "Worldwide",
+    knowsLanguage: ["en", "hi", "kn"],
     logo: {
       "@type": "ImageObject",
       url: `${SITE_URL}/brand/icon-512.png`,
@@ -93,13 +134,14 @@ export function buildOrganizationJsonLd() {
       caption: "Veyskill Logo",
     },
     image: BRAND_IMAGES,
-    description: SITE_DESCRIPTION,
+    description: `${SITE_DESCRIPTION} Founded in 2026 by Channu Patil (Channabasav) and based in Bengaluru (Bangalore), Karnataka, India.`,
     knowsAbout: [
       "Structured Online Courses",
       "YouTube Playlist to Course Conversion",
       "AI Tutoring & Timestamped Q&A",
       "Automated Educational Content Screening",
-      "Graded Module Quizzes",
+      "Server-Graded Module Assessments",
+      "College & University Cohort Portals",
       "QR-Verified Learning Certificates",
     ],
     contactPoint: [
@@ -108,6 +150,7 @@ export function buildOrganizationJsonLd() {
         contactType: "customer support",
         email: "support@veyskill.in",
         url: SITE_URL,
+        areaServed: "Worldwide",
         availableLanguage: ["English", "Hindi", "Kannada"],
       },
       {
@@ -115,8 +158,11 @@ export function buildOrganizationJsonLd() {
         contactType: "legal and creator rights",
         email: "legal@veyskill.in",
         url: `${SITE_URL}/creators`,
+        areaServed: "Worldwide",
+        availableLanguage: ["English"],
       },
     ],
+    ...(ORG_SAME_AS.length > 0 ? { sameAs: ORG_SAME_AS } : {}),
   };
 }
 
@@ -130,6 +176,7 @@ export function buildWebSiteJsonLd() {
     alternateName: "Veyskill — Structured Courses From YouTube",
     description: SITE_DESCRIPTION,
     inLanguage: "en",
+    about: { "@id": `${SITE_URL}/#organization` },
     publisher: { "@id": `${SITE_URL}/#organization` },
     creator: { "@id": `${SITE_URL}/#founder` },
     potentialAction: {
@@ -140,6 +187,41 @@ export function buildWebSiteJsonLd() {
       },
       "query-input": "required name=search_term_string",
     },
+  };
+}
+
+export function buildHomeEntityGraphJsonLd() {
+  const { "@context": _oc, ...org } = buildOrganizationJsonLd();
+  const { "@context": _fc, ...founder } = buildFounderPersonJsonLd();
+  const { "@context": _wc, ...website } = buildWebSiteJsonLd();
+  void _oc;
+  void _fc;
+  void _wc;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      org,
+      founder,
+      website,
+      {
+        "@type": "WebPage",
+        "@id": `${SITE_URL}/#webpage`,
+        url: SITE_URL,
+        name: `${SITE_NAME} — ${SITE_TAGLINE}`,
+        description: SITE_DESCRIPTION,
+        isPartOf: { "@id": `${SITE_URL}/#website` },
+        about: { "@id": `${SITE_URL}/#organization` },
+        mainEntity: { "@id": `${SITE_URL}/#organization` },
+        author: { "@id": `${SITE_URL}/#founder` },
+        primaryImageOfPage: {
+          "@type": "ImageObject",
+          url: `${SITE_URL}/opengraph-image`,
+          width: 1200,
+          height: 630,
+        },
+        inLanguage: "en",
+      },
+    ],
   };
 }
 

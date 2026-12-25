@@ -37,6 +37,9 @@ export const metadata: Metadata = {
     "study focus timer",
     "Channu Patil",
     "Channabasav",
+    "Veyskill founder",
+    "Veyskill Bengaluru",
+    "Veyskill Bangalore",
   ],
   robots: {
     index: true,
@@ -85,7 +88,12 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
   other: {
-    founder: "Channu Patil (Channabasav), Bengaluru, Karnataka, India",
+    founder: "Channu Patil (Channabasav), Bengaluru (Bangalore), Karnataka, India",
+    "geo.region": "IN-KA",
+    "geo.placename": "Bengaluru, Karnataka, India",
+    "DC.creator": "Channu Patil (Channabasav)",
+    "DC.publisher": "Veyskill",
+    "DC.coverage": "Bengaluru, Karnataka, India; Worldwide",
   },
 };
 
