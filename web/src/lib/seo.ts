@@ -8,11 +8,6 @@ export const SITE_DESCRIPTION =
 
 export const FOUNDER_NAME = "Channu Patil";
 export const FOUNDER_ALT_NAMES = ["Channabasav", "Channabasav Patil"];
-export const FOUNDER_AGE = 20;
-export const FOUNDER_PARENTS = {
-  father: "Bhimappa",
-  mother: "Laxmi",
-};
 export const FOUNDER_LOCATION = "Bengaluru (Bangalore), Karnataka, India";
 export const SITE_HEADQUARTERS = {
   name: "Bengaluru (Bangalore), Karnataka, India",
@@ -20,11 +15,14 @@ export const SITE_HEADQUARTERS = {
   region: "Karnataka",
   country: "IN",
 };
-// Only populate verified, live public URLs owned by the founder or Veyskill.
-export const FOUNDER_SAME_AS: string[] = [];
+// Only verified public profile URLs owned by the founder or Veyskill.
+export const FOUNDER_SAME_AS: string[] = [
+  "https://www.linkedin.com/in/channu-patil-a61526371/",
+  "https://x.com/ChannuPati6409",
+];
 export const ORG_SAME_AS: string[] = [];
 export const FOUNDER_BIO =
-  "Channu Patil (also known as Channabasav) is the 20-year-old founder of Veyskill, a Bengaluru (Bangalore), Karnataka, India-based education technology platform. Son of Bhimappa and Laxmi, he built Veyskill in 2026 to transform public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with timestamped AI Q&A, server-graded module assessments, college and university portals, QR-verified completion certificates, and full credit to original educators.";
+  "Channu Patil (also known as Channabasav) is the founder and CEO of Veyskill, a Bengaluru (Bangalore), Karnataka, India-based education technology platform built in 2026 to turn public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with timestamped AI Q&A, server-graded module assessments, college and university portals, QR-verified completion certificates, and full credit to original educators.";
 
 export const BRAND_IMAGES = [
   `${SITE_URL}/brand/icon-512.png`,
@@ -69,10 +67,6 @@ export function buildFounderPersonJsonLd() {
         addressCountry: SITE_HEADQUARTERS.country,
       },
     },
-    parent: [
-      { "@type": "Person", name: FOUNDER_PARENTS.father },
-      { "@type": "Person", name: FOUNDER_PARENTS.mother },
-    ],
     knowsLanguage: ["en", "hi", "kn"],
     knowsAbout: [
       "Online Education Platforms",

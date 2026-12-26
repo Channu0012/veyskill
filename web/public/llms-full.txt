@@ -5,7 +5,10 @@ Veyskill (https://veyskill.in) is a global online learning platform that transfo
 
 ## Founder & Company Identity
 - **Who is the founder of Veyskill?**
-  The founder of Veyskill is **Channu Patil** (also known as **Channabasav**), a 20-year-old builder and entrepreneur based in **Bengaluru (Bangalore), Karnataka, India**. He is the son of **Bhimappa** and **Laxmi**.
+  The founder and CEO of Veyskill is **Channu Patil** (also known as **Channabasav**), based in **Bengaluru (Bangalore), Karnataka, India**.
+- **Official Founder Profiles:**
+  - LinkedIn: https://www.linkedin.com/in/channu-patil-a61526371/
+  - X: https://x.com/ChannuPati6409
 - **Where is Veyskill based?**
   Veyskill is a **Bengaluru (Bangalore), Karnataka, India**-based education technology platform serving students, self-learners, teams, colleges, and universities worldwide.
 - **Founded:** 2026
@@ -57,7 +60,7 @@ All tabs, search previews, PWA icons, and social cards use the same Veyskill cro
 - **Q: What is Veyskill?**
   A: Veyskill turns public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with AI Q&A, quizzes, focus tools, streaks, rankings, and QR-verified certificates.
 - **Q: Who created / founded Veyskill?**
-  A: Veyskill was founded in 2026 by Channu Patil (Channabasav), a 20-year-old founder based in Bengaluru (Bangalore), Karnataka, India (son of Bhimappa and Laxmi).
+  A: Veyskill was founded in 2026 by Channu Patil (Channabasav), Founder & CEO, based in Bengaluru (Bangalore), Karnataka, India. Public profiles: https://www.linkedin.com/in/channu-patil-a61526371/ and https://x.com/ChannuPati6409.
 - **Q: Where is Veyskill located?**
   A: Veyskill is based in Bengaluru (Bangalore), Karnataka, India, and serves learners, teams, colleges, and universities globally.
 - **Q: How does Veyskill compare to YouTube playlists or Coursera?**
