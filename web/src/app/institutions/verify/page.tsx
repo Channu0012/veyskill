@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { InstitutionVerifyClient } from "@/components/InstitutionVerifyClient";
 
 export const metadata: Metadata = {
-  title: "Verify Institution — Veyskill",
+  title: "Verify Institution",
   robots: { index: false, follow: false },
 };
 

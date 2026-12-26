@@ -12,11 +12,11 @@ const DESCRIPTION =
   "Browse curated and community-built YouTube courses with structured modules, timestamped AI Q&A, quizzes, and QR-verified certificates.";
 
 export const metadata: Metadata = {
-  title: "Explore Courses",
+  title: "Structured YouTube Courses With Certificates",
   description: DESCRIPTION,
   alternates: { canonical: "/explore" },
   openGraph: {
-    title: "Explore Courses | Veyskill",
+    title: "Structured YouTube Courses With Certificates | Veyskill",
     description: DESCRIPTION,
     url: "https://veyskill.in/explore",
   },

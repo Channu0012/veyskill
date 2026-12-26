@@ -5,8 +5,43 @@ import { listCloudCourses } from "@/lib/serverFirestoreRest";
 
 export const revalidate = 3600;
 
+const SITE_LAST_UPDATED = new Date("2026-12-26T00:00:00.000Z");
+
+function xmlEscape(value: string): string {
+  return value
+    .replace(/&(?!amp;|lt;|gt;|quot;|apos;)/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function sanitizeSitemapImageUrl(raw?: string): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  // Strip expiring signed query strings on YouTube CDN thumbnails (e.g. ?sqp=...&rs=...)
+  // so XML stays valid and Googlebot-Image never crawls expired URLs.
+  if (/^i\d*\.ytimg\.com$/i.test(parsed.hostname) || /^img\.youtube\.com$/i.test(parsed.hostname)) {
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.toString();
+  }
+  return xmlEscape(parsed.toString());
+}
+
+function parseRealLastMod(candidate?: string): Date | undefined {
+  if (!candidate) return undefined;
+  const d = new Date(candidate);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
   const cloudCourses = await listCloudCourses();
 
   const staticRoutes: {
@@ -21,7 +56,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/creators", changeFrequency: "weekly", priority: 0.8 },
     { path: "/business", changeFrequency: "monthly", priority: 0.8 },
     { path: "/institutions/onboarding", changeFrequency: "monthly", priority: 0.75 },
-    { path: "/institutions/verify", changeFrequency: "monthly", priority: 0.55 },
     { path: "/certificates", changeFrequency: "monthly", priority: 0.7 },
     { path: "/guides", changeFrequency: "weekly", priority: 0.8 },
     {
@@ -48,13 +82,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const categoryRoutes: MetadataRoute.Sitemap = CATEGORIES.filter((c) => c.id !== "all").map(
     (cat) => ({
       url: absoluteUrl(`/categories/${cat.id}`),
-      lastModified: now,
+      lastModified: SITE_LAST_UPDATED,
       changeFrequency: "weekly",
       priority: 0.8,
     })
   );
 
-  // Only include curated + active EduGate-approved courses with rich thumbnail images
+  // Only include curated + active EduGate-approved courses with XML-safe thumbnail URLs
   const seenSlugs = new Set<string>();
   const courseEntries: MetadataRoute.Sitemap = [];
 
@@ -64,24 +98,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (c.eduGate?.verdict === "blocked") continue;
     if (/^(guard-test|qa-test|test-)/i.test(c.slug)) continue;
     seenSlugs.add(c.slug);
+    const safeThumb = sanitizeSitemapImageUrl(c.thumbnailUrl);
+    const courseLastMod =
+      parseRealLastMod(c.eduGate?.checkedAt) ||
+      SITE_LAST_UPDATED;
     courseEntries.push({
-      url: absoluteUrl(`/courses/${c.slug}`),
-      lastModified: now,
+      url: xmlEscape(absoluteUrl(`/courses/${c.slug}`)),
+      lastModified: courseLastMod,
       changeFrequency: "weekly",
       priority: CURATED_COURSES.some((cc) => cc.slug === c.slug) ? 0.85 : 0.75,
-      ...(c.thumbnailUrl && /^https:\/\//.test(c.thumbnailUrl)
-        ? { images: [c.thumbnailUrl] }
-        : {}),
+      ...(safeThumb ? { images: [safeThumb] } : {}),
     });
   }
 
   return [
     ...staticRoutes.map((r) => ({
-      url: absoluteUrl(r.path),
-      lastModified: now,
+      url: xmlEscape(absoluteUrl(r.path)),
+      lastModified: SITE_LAST_UPDATED,
       changeFrequency: r.changeFrequency,
       priority: r.priority,
-      ...(r.images ? { images: r.images } : {}),
+      ...(r.images
+        ? {
+            images: r.images
+              .map((img) => sanitizeSitemapImageUrl(img))
+              .filter((img): img is string => Boolean(img)),
+          }
+        : {}),
     })),
     ...categoryRoutes,
     ...courseEntries,
