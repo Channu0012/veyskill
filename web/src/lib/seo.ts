@@ -27,7 +27,9 @@ export const FOUNDER_SAME_AS: string[] = [
   "https://www.linkedin.com/in/channu-patil-a61526371/",
   "https://x.com/ChannuPati6409",
 ];
-export const ORG_SAME_AS: string[] = [];
+export const ORG_SAME_AS: string[] = [
+  "https://www.linkedin.com/company/veyskill/",
+];
 export const FOUNDER_BIO =
   "Channu Patil (also known as Channabasav) is the founder and CEO of Veyskill, a Bengaluru (Bangalore), Karnataka, India-based education technology platform built in 2026 to turn public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with timestamped AI Q&A, server-graded module assessments, college and university portals, QR-verified completion certificates, and full credit to original educators.";
 

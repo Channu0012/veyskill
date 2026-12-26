@@ -21,6 +21,7 @@ import {
   FOUNDER_BIO,
   FOUNDER_NAME,
   FOUNDER_SAME_AS,
+  ORG_SAME_AS,
   SITE_URL,
 } from "@/lib/seo";
 
@@ -92,6 +93,7 @@ const FAQS = [
 export default function AboutPage() {
   const linkedInUrl = FOUNDER_SAME_AS.find((u) => u.includes("linkedin.com"));
   const xUrl = FOUNDER_SAME_AS.find((u) => u.includes("x.com"));
+  const companyLinkedInUrl = ORG_SAME_AS.find((u) => u.includes("linkedin.com/company"));
 
   const aboutPageGraph = {
     "@context": "https://schema.org",
@@ -266,6 +268,17 @@ export default function AboutPage() {
               >
                 Creator Portal
               </Link>
+              {companyLinkedInUrl && (
+                <a
+                  href={companyLinkedInUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-press h-11 px-5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-sm font-semibold inline-flex items-center gap-1.5"
+                >
+                  <span>Veyskill on LinkedIn</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </div>
         </section>
