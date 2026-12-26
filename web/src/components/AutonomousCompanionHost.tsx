@@ -206,12 +206,20 @@ export function AutonomousCompanionHost() {
 
   useEffect(() => {
     if (!hydrated || hiddenByRoute || resolvedCompanion === "hidden") return;
+    // Never eagerly fetch companion video bytes on public SEO/landing pages or mobile/save-data connections.
+    const isWorkspaceRoute =
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/learn/") ||
+      pathname.startsWith("/create");
+    if (!isWorkspaceRoute || window.innerWidth < 768) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (conn?.saveData || conn?.effectiveType === "2g" || conn?.effectiveType === "slow-2g") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const ua = navigator.userAgent || "";
     const isSafariOnly =
       /Safari/i.test(ua) && !/Chrome|Chromium|Edg|Android/i.test(ua);
     preloadCompanionPack(resolvedCompanion, !isSafariOnly);
-  }, [hydrated, hiddenByRoute, resolvedCompanion]);
+  }, [hydrated, hiddenByRoute, pathname, resolvedCompanion]);
 
   // Welcome once per session with organic 0.9s - 1.8s delay & time-of-day flirting line
   useEffect(() => {

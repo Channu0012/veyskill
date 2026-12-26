@@ -93,21 +93,11 @@ export function preloadCompanionPack(
         ];
 
   const runQueue = async () => {
-    for (const name of clips.slice(0, 3)) {
-      const img = new Image();
-      img.src = withCompanionVersion(`/companions/${gender}/${name}-poster.webp`);
-    }
-    await Promise.all(
-      clips
-        .slice(0, 3)
-        .map((name) => warmCompanionUrl(`/companions/${gender}/${name}.${ext}`))
-    );
-    for (const name of clips.slice(3)) {
-      const img = new Image();
-      img.src = withCompanionVersion(`/companions/${gender}/${name}-poster.webp`);
-      await warmCompanionUrl(`/companions/${gender}/${name}.${ext}`);
-      await new Promise((r) => setTimeout(r, 200));
-    }
+    // Only warm the single lightweight welcome clip + poster (avoid downloading 13-18 MB of video on load).
+    const first = clips[0] || "welcome";
+    const img = new Image();
+    img.src = withCompanionVersion(`/companions/${gender}/${first}-poster.webp`);
+    await warmCompanionUrl(`/companions/${gender}/${first}.${ext}`);
   };
 
   const ric = (

@@ -310,7 +310,21 @@ export function FocusGenieDock() {
   }, [hydrated, timer.running, timer.endAtMs, timer.mode, timer.chimeEnabled, timer.focusMinutes]);
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-  if (!hydrated || hiddenByRoute || (cookieBannerVisible && !open && !zenOpen)) {
+  const isWorkspaceRoute =
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/learn/") ||
+    pathname.startsWith("/create") ||
+    pathname.startsWith("/team/") ||
+    pathname.startsWith("/institution/") ||
+    pathname.startsWith("/university/");
+  const isCompactMobile = typeof window !== "undefined" && window.innerWidth < 768;
+  // On phones, keep marketing/catalog CTAs unobstructed; show the floating timer inside study workspaces.
+  if (
+    !hydrated ||
+    hiddenByRoute ||
+    (isCompactMobile && !isWorkspaceRoute && !open && !zenOpen) ||
+    (cookieBannerVisible && !open && !zenOpen)
+  ) {
     return null;
   }
 

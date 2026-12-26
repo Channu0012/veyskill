@@ -225,7 +225,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
 
             {marqueeCreators.length > 0 && (
               <div className="space-y-3">
-                <p className="text-center text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                <p className="text-center text-[11px] font-bold uppercase tracking-[0.18em] text-slate-600">
                   Educators Across Courses Added on Veyskill
                 </p>
                 <div

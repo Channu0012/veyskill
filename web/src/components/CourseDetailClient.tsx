@@ -207,7 +207,8 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-slate-500" aria-hidden="true" />
-                  {course.level} · {completion.totalLessons} lessons
+                  {course.level} · {completion.totalLessons}{" "}
+                  {completion.totalLessons === 1 ? "lesson" : "lessons"}
                 </span>
                 {course.language && (
                   <span className="inline-flex items-center gap-1.5">

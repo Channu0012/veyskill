@@ -295,6 +295,13 @@ export function buildCourseJsonLd(course: Course) {
       courseMode: "online",
       courseWorkload: workload,
     },
+    isAccessibleForFree: true,
+    offers: {
+      "@type": "Offer",
+      category: "Free",
+      price: 0,
+      priceCurrency: "INR",
+    },
     ...(totalLessons > 0 ? { numberOfCredits: totalLessons } : {}),
   };
 }

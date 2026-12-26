@@ -55,7 +55,7 @@ export function VeyskillLogo({
           className={`font-display font-extrabold tracking-tight leading-none ${textSize}`}
         >
           <span className="text-[#0B1220]">Vey</span>
-          <span className="text-[#0EA597]">skill</span>
+          <span className="text-[#0B8A7E]">skill</span>
         </span>
       )}
     </span>
