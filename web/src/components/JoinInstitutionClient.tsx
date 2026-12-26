@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -32,6 +32,46 @@ interface JoinData {
     joinCode: string;
   };
   courses: InstitutionCourseSummary[];
+}
+
+function JoinCourseThumb({ src, title }: { src?: string; title: string }) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const activeSrc = !failed ? src || "" : "";
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (!el || !activeSrc) return;
+    if (el.complete) {
+      if (el.naturalWidth === 0) setFailed(true);
+      else setLoaded(true);
+    }
+  }, [activeSrc]);
+
+  return (
+    <div className="relative w-full h-full bg-gradient-to-br from-indigo-100 via-slate-50 to-teal-100 flex items-center justify-center overflow-hidden">
+      <span aria-hidden="true" className="text-[#4F46E5] font-display font-extrabold text-sm select-none">
+        {title.slice(0, 1).toUpperCase()}
+      </span>
+      {activeSrc && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          ref={imgRef}
+          src={activeSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+            loaded ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      )}
+    </div>
+  );
 }
 
 export function JoinInstitutionClient({
@@ -232,34 +272,40 @@ export function JoinInstitutionClient({
             )}
           </div>
 
-          {/* Assigned 1-3 Courses */}
-          <div className="space-y-2.5">
+          {/* Assigned 1-3 Courses with Rich Thumbnails */}
+          <div className="space-y-3">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Assigned Courses ({courses.length})
+              Assigned Verified Courses ({courses.length})
             </p>
-            <div className="space-y-2.5">
-              {courses.map((course) => (
+            <div className="grid grid-cols-1 gap-2.5">
+              {courses.map((course, idx) => (
                 <div
                   key={course.slug}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5"
+                  className="group flex items-center justify-between gap-3.5 rounded-2xl border border-slate-200 hover:border-[#4F46E5]/45 bg-[#F8FAFC] p-3 transition-colors"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={course.thumbnailUrl}
-                      alt=""
-                      className="w-20 h-12 rounded-xl object-cover shrink-0 bg-slate-200"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#0B1220] truncate">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="relative w-24 sm:w-28 aspect-video rounded-xl overflow-hidden shrink-0 border border-slate-200/80">
+                      <JoinCourseThumb src={course.thumbnailUrl} title={course.title} />
+                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-[#0B1220]/75 text-white text-[9px] font-mono-code font-bold leading-none">
+                        #{idx + 1}
+                      </span>
+                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-[#0B1220]/75 text-white text-[9px] font-mono-code font-bold leading-none">
+                        {course.durationHours}h
+                      </span>
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-bold text-[#0B1220] line-clamp-2 leading-snug">
                         {course.title}
                       </p>
                       <p className="text-xs text-slate-500 truncate">
-                        {course.instructor} · {course.totalLessons} lessons · {course.durationHours}h
+                        {course.instructor} · {course.totalLessons} lessons
                       </p>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 pt-0.5">
+                        <Award className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        QR-Verified Certificate
+                      </span>
                     </div>
                   </div>
-                  <Award className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
                 </div>
               ))}
             </div>

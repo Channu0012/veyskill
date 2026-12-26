@@ -35,6 +35,7 @@ import {
   deleteFsDoc,
   getCloudCourse,
   getFsDoc,
+  listCloudCourses,
   listCloudTeamMembers,
   listCloudTeamPathways,
   listFsCollection,
@@ -112,6 +113,65 @@ export interface StatsShardDoc {
     }
   >;
   updatedAt?: string;
+}
+
+export interface InstitutionCatalogItem {
+  slug: string;
+  title: string;
+  instructor: string;
+  category: string;
+  categoryLabel: string;
+  level: string;
+  language: string;
+  durationHours: number;
+  totalLessons: number;
+  moduleCount: number;
+  thumbnailUrl: string;
+  primaryYoutubeId: string;
+}
+
+export function toInstitutionCatalogItem(course: Course): InstitutionCatalogItem {
+  const totalLessons = (course.modules ?? []).reduce(
+    (sum, mod) => sum + (mod.lessons?.length ?? 0),
+    0
+  );
+  return {
+    slug: course.slug,
+    title: course.title,
+    instructor: course.instructor,
+    category: course.category,
+    categoryLabel: course.categoryLabel,
+    level: course.level,
+    language: course.language || "English",
+    durationHours: course.durationHours,
+    totalLessons,
+    moduleCount: (course.modules ?? []).length,
+    thumbnailUrl: course.coverThumbnailUrl || course.thumbnailUrl,
+    primaryYoutubeId: course.primaryYoutubeId,
+  };
+}
+
+/**
+ * Lightweight SSR-ready course catalog for Institutions pickers.
+ * Strips heavy lesson/transcript payloads so initial HTML stays ultra-fast.
+ */
+export async function getInstitutionCourseCatalog(): Promise<InstitutionCatalogItem[]> {
+  let cloud: Course[] = [];
+  try {
+    cloud = await listCloudCourses();
+  } catch {
+    cloud = [];
+  }
+
+  const bySlug = new Map<string, InstitutionCatalogItem>();
+  for (const c of [...CURATED_COURSES, ...cloud]) {
+    if (!c?.slug || bySlug.has(c.slug)) continue;
+    if (c.status === "deleted") continue;
+    if (c.eduGate?.verdict === "blocked") continue;
+    if (c.certEligible === false) continue;
+    bySlug.set(c.slug, toInstitutionCatalogItem(c));
+  }
+  return Array.from(bySlug.values());
 }
 
 export function toInstitutionCourseSummary(course: Course): InstitutionCourseSummary {

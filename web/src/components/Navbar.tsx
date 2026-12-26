@@ -121,6 +121,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
   const instCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const affCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOpenedAtRef = useRef<number>(0);
+  const instHoverOpenedAtRef = useRef<number>(0);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -336,7 +337,10 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     }
     setExploreOpen(false);
     setSearchFocused(false);
-    setInstitutionsOpen(true);
+    setInstitutionsOpen((prev) => {
+      if (!prev) instHoverOpenedAtRef.current = Date.now();
+      return true;
+    });
   };
 
   const openAffHover = () => {
@@ -577,6 +581,10 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                   aria-haspopup="menu"
                   onClick={() => {
                     setExploreOpen(false);
+                    if (Date.now() - instHoverOpenedAtRef.current < 500) {
+                      setInstitutionsOpen(true);
+                      return;
+                    }
                     setInstitutionsOpen((prev) => !prev);
                   }}
                   className={`inline-flex items-center gap-1 py-1.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${

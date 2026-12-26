@@ -82,6 +82,7 @@ export async function GET(
   const page = Math.max(1, Number(request.nextUrl.searchParams.get("page") || 1));
   const pageSize = Math.min(50, Math.max(5, Number(request.nextUrl.searchParams.get("limit") || 25)));
   const search = (request.nextUrl.searchParams.get("q") || "").trim().toLowerCase();
+  const sortParam = (request.nextUrl.searchParams.get("sort") || "progress").toLowerCase();
 
   const [members, courses] = await Promise.all([
     listInstitutionMembers(instId, 1000),
@@ -99,6 +100,13 @@ export async function GET(
         : true
     )
     .sort((a, b) => {
+      if (sortParam === "quiz") {
+        const qDiff = (b.averageQuizScore ?? 0) - (a.averageQuizScore ?? 0);
+        if (qDiff !== 0) return qDiff;
+      } else if (sortParam === "certs") {
+        const cDiff = (b.certificatesCount ?? 0) - (a.certificatesCount ?? 0);
+        if (cDiff !== 0) return cDiff;
+      }
       const pctDiff = (b.percentComplete ?? 0) - (a.percentComplete ?? 0);
       if (pctDiff !== 0) return pctDiff;
       return (b.averageQuizScore ?? 0) - (a.averageQuizScore ?? 0);
@@ -141,7 +149,7 @@ export async function GET(
       role: isCoordinator ? "admin" : "university-viewer",
       institution: {
         ...inst,
-        joinCode: isCoordinator ? inst.joinCode : inst.joinCode,
+        joinCode: isCoordinator ? inst.joinCode : "",
       },
       assignedCourses: courses.map(toInstitutionCourseSummary),
       stats,

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { InstitutionOnboardingClient } from "@/components/InstitutionOnboardingClient";
+import { getInstitutionCourseCatalog } from "@/lib/institutionServer";
 import type { InstitutionType } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Institution Onboarding — Veyskill for Colleges, Universities & Coaching",
@@ -13,7 +16,10 @@ export default async function InstitutionOnboardingPage({
 }: {
   searchParams: Promise<{ type?: string }>;
 }) {
-  const sp = await searchParams;
+  const [sp, initialCourses] = await Promise.all([
+    searchParams,
+    getInstitutionCourseCatalog(),
+  ]);
   const rawType = (sp.type || "").toLowerCase();
   const initialType: InstitutionType =
     rawType === "university"
@@ -21,5 +27,10 @@ export default async function InstitutionOnboardingPage({
       : rawType === "coaching"
       ? "coaching"
       : "college";
-  return <InstitutionOnboardingClient initialType={initialType} />;
+  return (
+    <InstitutionOnboardingClient
+      initialType={initialType}
+      initialCourses={initialCourses}
+    />
+  );
 }

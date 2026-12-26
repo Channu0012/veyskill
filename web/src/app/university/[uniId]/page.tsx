@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getServerSessionUser } from "@/lib/authSession";
+import { getInstitutionCourseCatalog } from "@/lib/institutionServer";
 import { UniversityDashboardClient } from "@/components/UniversityDashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +16,18 @@ export default async function UniversityDashboardPage({
 }: {
   params: Promise<{ uniId: string }>;
 }) {
-  const { uniId } = await params;
-  const user = await getServerSessionUser();
+  const [{ uniId }, user, initialCourses] = await Promise.all([
+    params,
+    getServerSessionUser(),
+    getInstitutionCourseCatalog(),
+  ]);
   if (!user) {
     redirect(`/login?next=${encodeURIComponent(`/university/${uniId}`)}`);
   }
-  return <UniversityDashboardClient uniId={uniId} />;
+  return (
+    <UniversityDashboardClient
+      uniId={uniId}
+      initialCourses={initialCourses}
+    />
+  );
 }

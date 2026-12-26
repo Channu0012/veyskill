@@ -32,7 +32,7 @@ import {
 } from "@/lib/activity";
 import { getConsentSnapshot, subscribeConsent } from "@/lib/consent";
 
-const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
+const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/", "/institutions/onboarding"];
 const TIMER_POS_KEY = "veyskill_timer_pos_v1";
 const MARGIN = 14;
 const PILL_W_EST = 132;

@@ -5,25 +5,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Award,
   Building2,
   CheckCircle2,
   GraduationCap,
   Landmark,
   Loader2,
   Mail,
-  Plus,
-  Search,
   ShieldCheck,
   Sparkles,
   Users,
-  X,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { InstitutionCoursePicker } from "@/components/InstitutionCoursePicker";
 import { useVeyskillAuth } from "@/lib/authContext";
-import { CURATED_COURSES } from "@/data/courses";
-import type { Course, InstitutionType } from "@/lib/types";
+import type { InstitutionCatalogItem } from "@/lib/institutionServer";
+import type { InstitutionType } from "@/lib/types";
 
 const DRAFT_KEY = "veyskill_inst_onboarding_draft_v1";
 const CLIENT_FREE_WEBMAIL = new Set([
@@ -52,6 +49,7 @@ const CLIENT_FREE_WEBMAIL = new Set([
 
 interface Props {
   initialType: InstitutionType;
+  initialCourses: InstitutionCatalogItem[];
 }
 
 const TYPE_META: Record<
@@ -105,7 +103,7 @@ const TYPE_META: Record<
   },
 };
 
-export function InstitutionOnboardingClient({ initialType }: Props) {
+export function InstitutionOnboardingClient({ initialType, initialCourses }: Props) {
   const router = useRouter();
   const { user, openAuthModal, refreshAccountSync } = useVeyskillAuth();
 
@@ -126,8 +124,6 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
   const [estimatedStudents, setEstimatedStudents] = useState("");
   const [requireDomainMatch, setRequireDomainMatch] = useState(false);
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
-  const [courseSearch, setCourseSearch] = useState("");
-  const [cloudCourses, setCloudCourses] = useState<Course[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -142,7 +138,7 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
   const [otpInput, setOtpInput] = useState("");
   const [verifying, setVerifying] = useState(false);
 
-  // Load draft + catalog courses
+  // Load saved draft once (catalog arrives SSR at 0ms — zero client waterfall!)
   useEffect(() => {
     const t = setTimeout(() => {
       try {
@@ -176,15 +172,6 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
       }
     }, 0);
 
-    fetch("/api/courses")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { courses?: Course[] } | null) => {
-        if (Array.isArray(data?.courses)) {
-          setCloudCourses(data.courses);
-        }
-      })
-      .catch(() => {});
-
     return () => clearTimeout(t);
   }, []);
 
@@ -196,25 +183,29 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
     return () => clearTimeout(t);
   }, [user, coordinatorName]);
 
+  // Debounced draft save (avoids blocking JSON.stringify on every keystroke)
   useEffect(() => {
-    try {
-      sessionStorage.setItem(
-        DRAFT_KEY,
-        JSON.stringify({
-          name,
-          officialEmail,
-          coordinatorName,
-          coordinatorRole,
-          city,
-          state,
-          websiteUrl,
-          estimatedStudents,
-          selectedSlugs,
-        })
-      );
-    } catch {
-      // Ignore quota errors
-    }
+    const t = setTimeout(() => {
+      try {
+        sessionStorage.setItem(
+          DRAFT_KEY,
+          JSON.stringify({
+            name,
+            officialEmail,
+            coordinatorName,
+            coordinatorRole,
+            city,
+            state,
+            websiteUrl,
+            estimatedStudents,
+            selectedSlugs,
+          })
+        );
+      } catch {
+        // Ignore quota errors
+      }
+    }, 200);
+    return () => clearTimeout(t);
   }, [
     name,
     officialEmail,
@@ -228,39 +219,12 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
   ]);
 
   const catalog = useMemo(() => {
-    const map = new Map<string, Course>();
-    for (const c of [...CURATED_COURSES, ...cloudCourses]) {
-      if (c?.slug && c.status !== "deleted" && !map.has(c.slug)) {
-        map.set(c.slug, c);
-      }
+    const map = new Map<string, InstitutionCatalogItem>();
+    for (const c of initialCourses) {
+      if (c?.slug && !map.has(c.slug)) map.set(c.slug, c);
     }
     return Array.from(map.values());
-  }, [cloudCourses]);
-
-  const filteredCatalog = useMemo(() => {
-    const q = courseSearch.trim().toLowerCase();
-    if (!q) return catalog.slice(0, 18);
-    return catalog
-      .filter(
-        (c) =>
-          c.title.toLowerCase().includes(q) ||
-          c.categoryLabel.toLowerCase().includes(q) ||
-          c.instructor.toLowerCase().includes(q)
-      )
-      .slice(0, 18);
-  }, [catalog, courseSearch]);
-
-  const toggleCourse = (slug: string) => {
-    setErrorMsg(null);
-    setSelectedSlugs((prev) => {
-      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
-      if (prev.length >= 3) {
-        setErrorMsg("Maximum 3 courses allowed per college or coaching workspace.");
-        return prev;
-      }
-      return [...prev, slug];
-    });
-  };
+  }, [initialCourses]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -392,7 +356,7 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0B1220]">
       <Navbar />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-24 lg:pb-14">
         {/* Segment Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div className="inline-flex items-center p-1 rounded-full bg-white border border-slate-200/90 shadow-xs">
@@ -436,7 +400,7 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
         </div>
 
         {/* Hero Heading */}
-        <div className="max-w-2xl mb-8">
+        <div className="max-w-2xl mb-6">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#4F46E5] mb-2">
             <MetaIcon className="w-4 h-4" aria-hidden="true" />
             <span>Veyskill for {meta.label}s</span>
@@ -448,6 +412,44 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
             {meta.subtitle}
           </p>
         </div>
+
+        {/* Clean Visual Stepper */}
+        {!pendingVerif && (
+          <div className="mb-6 flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
+                name.trim().length >= 3 && officialEmail.includes("@")
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                  : "bg-white border-indigo-200 text-[#4F46E5]"
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>1. {meta.short} Details</span>
+            </span>
+            <ArrowRight className="w-3.5 h-3.5 text-slate-300" aria-hidden="true" />
+            {type !== "university" && (
+              <>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
+                    selectedSlugs.length > 0
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                      : "bg-white border-slate-200 text-slate-600"
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>2. Tick 1–3 Courses ({selectedSlugs.length}/3)</span>
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-300" aria-hidden="true" />
+              </>
+            )}
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border bg-white border-slate-200 text-slate-600">
+              <span>
+                {type === "university" ? "2" : "3"}.{" "}
+                {matchesVerifiedEmail ? "Instant Activation" : "Verify & Launch"}
+              </span>
+            </span>
+          </div>
+        )}
 
         {!user && (
           <div className="mb-6 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -534,7 +536,7 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
         ) : (
           <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Form Details */}
-            <div className="min-w-0 lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 shadow-[0_18px_50px_-24px_rgba(11,18,32,0.1)] space-y-5">
+            <div className="min-w-0 lg:col-span-6 rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 shadow-[0_18px_50px_-24px_rgba(11,18,32,0.1)] space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2 space-y-1.5">
                   <label htmlFor="inst-name" className="text-xs font-semibold text-slate-700">
@@ -729,8 +731,8 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
               </button>
             </div>
 
-            {/* Right Column: 1-3 Course Selector (Colleges & Coaching) or University Info */}
-            <div className="min-w-0 lg:col-span-5 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_18px_50px_-24px_rgba(11,18,32,0.1)] space-y-4">
+            {/* Right Column: Rich Thumbnail + Tick Course Picker (Colleges & Coaching) or University Info */}
+            <div className="min-w-0 lg:col-span-6 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_18px_50px_-24px_rgba(11,18,32,0.1)] space-y-4">
               {type === "university" ? (
                 <div className="space-y-4">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
@@ -751,7 +753,7 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
                     </li>
                     <li className="flex gap-2.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Each college selects 1–3 verified courses and gets its own dashboard and student join link.</span>
+                      <span>Each college selects 1–3 verified courses with thumbnails &amp; ticks and gets its own dashboard and student join link.</span>
                     </li>
                     <li className="flex gap-2.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -761,114 +763,19 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-lg font-bold text-[#0B1220]">
-                        Select 1–3 Courses
-                      </h2>
-                      <p className="text-xs text-slate-500">
-                        Only verified educational tracks appear here.
-                      </p>
-                    </div>
-                    <span
-                      data-testid="course-cap-badge"
-                      className={`px-2.5 py-1 rounded-full text-xs font-mono-code font-bold ${
-                        selectedSlugs.length >= 3
-                          ? "bg-amber-50 text-amber-800 border border-amber-200"
-                          : "bg-indigo-50 text-[#4F46E5] border border-indigo-200"
-                      }`}
-                    >
-                      {selectedSlugs.length}/3
-                    </span>
-                  </div>
-
-                  {selectedSlugs.length > 0 && (
-                    <div className="space-y-1.5">
-                      {selectedSlugs.map((slug) => {
-                        const c = catalog.find((x) => x.slug === slug);
-                        return (
-                          <div
-                            key={slug}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-2 text-xs"
-                          >
-                            <span className="font-semibold text-[#0B1220] truncate">
-                              {c?.title || slug}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => toggleCourse(slug)}
-                              aria-label={`Remove ${c?.title || slug}`}
-                              className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={courseSearch}
-                      onChange={(e) => setCourseSearch(e.target.value)}
-                      placeholder="Filter courses by title or topic..."
-                      className="w-full h-10 pl-10 pr-3 rounded-xl border border-slate-200 bg-[#F8FAFC] text-xs focus:bg-white focus:border-[#4F46E5] focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="max-h-[340px] overflow-y-auto space-y-2 pr-1">
-                    {filteredCatalog.map((c) => {
-                      const picked = selectedSlugs.includes(c.slug);
-                      const disabled = !picked && selectedSlugs.length >= 3;
-                      return (
-                        <button
-                          key={c.slug}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => toggleCourse(c.slug)}
-                          data-testid={`pick-course-${c.slug}`}
-                          className={`w-full text-left rounded-xl border p-3 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                            picked
-                              ? "border-[#4F46E5] bg-indigo-50/60"
-                              : "border-slate-200 hover:border-slate-300 bg-white"
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#0B1220] line-clamp-1">
-                                {c.title}
-                              </p>
-                              <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                                {c.instructor} · {c.categoryLabel} · {c.durationHours}h
-                              </p>
-                            </div>
-                            <span
-                              className={`h-5 w-5 rounded-full shrink-0 inline-flex items-center justify-center border ${
-                                picked
-                                  ? "bg-[#4F46E5] border-[#4F46E5] text-white"
-                                  : "border-slate-300 text-slate-400"
-                              }`}
-                            >
-                              {picked ? (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              ) : (
-                                <Plus className="w-3 h-3" />
-                              )}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <InstitutionCoursePicker
+                    courses={catalog}
+                    selectedSlugs={selectedSlugs}
+                    onChange={(next) => {
+                      setErrorMsg(null);
+                      setSelectedSlugs(next);
+                    }}
+                    onCapHit={(msg) => setErrorMsg(msg)}
+                    maxListHeightClass="max-h-[430px]"
+                  />
 
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                    <span className="inline-flex items-center gap-1">
-                      <Award className="w-3.5 h-3.5 text-emerald-600" />
-                      All eligible for QR certificates
-                    </span>
+                    <span>Showing {catalog.length} verified courses</span>
                     <Link
                       href="/create"
                       className="font-semibold text-[#4F46E5] hover:underline"
@@ -879,6 +786,29 @@ export function InstitutionOnboardingClient({ initialType }: Props) {
                 </>
               )}
             </div>
+
+            {/* Sticky Mobile Summary Bar */}
+            {type !== "university" && (
+              <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-xl border-t border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#0B1220] tabular-nums">
+                    {selectedSlugs.length}/3 courses ticked
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {matchesVerifiedEmail ? "Instant activation ready" : "Email verification next"}
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-press h-10 px-5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{matchesVerifiedEmail ? "Activate" : "Continue"}</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </form>
         )}
       </main>
