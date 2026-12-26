@@ -13,6 +13,8 @@ const FOOTER_COLUMNS = [
       { label: "Computer Science", href: "/categories/computer-science" },
       { label: "Cloud & DevOps", href: "/categories/devops-cloud" },
       { label: "Data Science & SQL", href: "/categories/data-science" },
+      { label: "UI/UX & Product Design", href: "/categories/design-ux" },
+      { label: "Digital Marketing", href: "/categories/business-marketing" },
     ],
   },
   {
@@ -38,6 +40,7 @@ const FOOTER_COLUMNS = [
     heading: "Teams & Creators",
     links: [
       { label: "Veyskill for Teams", href: "/business" },
+      { label: "Colleges & Universities", href: "/institutions/onboarding" },
       { label: "Creator Partner Portal", href: "/creators" },
       { label: "Credential Verification", href: "/certificates" },
       { label: "Creator Rights & DMCA", href: "/copyright" },

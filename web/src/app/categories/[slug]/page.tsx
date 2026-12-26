@@ -11,6 +11,7 @@ import {
   absoluteUrl,
   buildBreadcrumbJsonLd,
   buildCollectionPageJsonLd,
+  DEFAULT_OG_IMAGE,
 } from "@/lib/seo";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
 import type { Course } from "@/lib/types";
@@ -128,6 +129,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: `${title} | Veyskill`,
       description,
       url: absoluteUrl(canonicalPath),
+      images: [DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} | Veyskill`,
+      description,
+      images: [DEFAULT_OG_IMAGE.url],
     },
   };
 }
@@ -143,7 +151,19 @@ export default async function CategoryHubPage({ params }: PageProps) {
     if (!c?.slug || bySlug.has(c.slug)) continue;
     if (c.status === "deleted" || c.eduGate?.verdict === "blocked") continue;
     if (/^(guard-test|qa-test|test-)/i.test(c.slug)) continue;
-    if (c.category === cat.id) bySlug.set(c.slug, c);
+    if (c.category === cat.id) {
+      bySlug.set(c.slug, {
+        ...c,
+        modules: c.modules.map((m) => ({
+          ...m,
+          lessons: m.lessons.map((l) => {
+            const { transcriptSegments: _t, ...rest } = l;
+            void _t;
+            return rest;
+          }),
+        })),
+      });
+    }
   }
   const courses = Array.from(bySlug.values());
   const copy = CATEGORY_COPY[cat.id];

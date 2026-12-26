@@ -9,9 +9,10 @@ import {
   absoluteUrl,
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
+  DEFAULT_OG_IMAGE,
 } from "@/lib/seo";
 
-const TITLE = "How to Learn From YouTube Like Coursera (Step-by-Step Guide)";
+const TITLE = "How to Learn From YouTube Like Coursera";
 const DESCRIPTION =
   "Turn scattered YouTube playlists and long lectures into structured courses with active recall, timestamped notes, module quizzes, and calm focus.";
 const PATH = "/guides/learn-from-youtube-like-coursera";
@@ -25,6 +26,13 @@ export const metadata: Metadata = {
     title: `${TITLE} | Veyskill`,
     description: DESCRIPTION,
     url: absoluteUrl(PATH),
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${TITLE} | Veyskill`,
+    description: DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
@@ -37,6 +45,8 @@ export default function LearnFromYoutubeGuidePage() {
             headline: TITLE,
             description: DESCRIPTION,
             path: PATH,
+            datePublished: "2026-12-20",
+            dateModified: "2026-12-26",
           }),
           buildBreadcrumbJsonLd([
             { name: "Home", path: "/" },

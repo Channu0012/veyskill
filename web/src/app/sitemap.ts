@@ -69,6 +69,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.75,
     },
     {
+      path: "/guides/free-dsa-course-cpp-python-roadmap",
+      changeFrequency: "monthly",
+      priority: 0.85,
+    },
+    {
       path: "/compare/veyskill-vs-youtube-playlists-vs-coursera",
       changeFrequency: "monthly",
       priority: 0.8,

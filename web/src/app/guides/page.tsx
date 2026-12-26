@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, Scale, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Code2, Scale, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
@@ -8,6 +8,7 @@ import {
   absoluteUrl,
   buildBreadcrumbJsonLd,
   buildCollectionPageJsonLd,
+  DEFAULT_OG_IMAGE,
 } from "@/lib/seo";
 
 const DESCRIPTION =
@@ -21,6 +22,13 @@ export const metadata: Metadata = {
     title: "Learning Guides & Platform Comparisons | Veyskill",
     description: DESCRIPTION,
     url: absoluteUrl("/guides"),
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Learning Guides & Platform Comparisons | Veyskill",
+    description: DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
@@ -40,6 +48,14 @@ const GUIDES = [
     description:
       "Side-by-side comparison of structure, creator attribution, recommendation noise, quizzes, AI support, QR verification, and when accredited university programs make more sense.",
     icon: Scale,
+  },
+  {
+    href: "/guides/free-dsa-course-cpp-python-roadmap",
+    eyebrow: "CS Interview Roadmap",
+    title: "Free DSA Course Roadmap in C++ & Python (With Certificate)",
+    description:
+      "Structured 10-week C++ vs Python data structures & algorithms plan using public YouTube lectures, module quizzes, interview checkpoints, and QR-verified certificates.",
+    icon: Code2,
   },
   {
     href: "/guides/verifiable-learning-certificates",
@@ -91,7 +107,7 @@ export default function GuidesIndexPage() {
           </div>
         </section>
 
-        <section className="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <section className="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 md:grid-cols-2 gap-6">
           {GUIDES.map((g) => {
             const Icon = g.icon;
             return (

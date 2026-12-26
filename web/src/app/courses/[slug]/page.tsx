@@ -23,6 +23,35 @@ async function resolveCourse(slug: string) {
   );
 }
 
+function compactSeoTitle(rawTitle: string): string {
+  const clean = rawTitle.replace(/\s+/g, " ").trim();
+  // Normalize aggressive ALL-CAPS YouTube titles so SERP CTR stays clean
+  const normalized =
+    clean.length > 18 && clean === clean.toUpperCase()
+      ? clean.replace(/\w\S*/g, (w) => w[0] + w.slice(1).toLowerCase())
+      : clean;
+  if (normalized.length <= 60) return normalized;
+  const slice = normalized.slice(0, 57);
+  const lastSpace = slice.lastIndexOf(" ");
+  return `${(lastSpace > 36 ? slice.slice(0, lastSpace) : slice).replace(/[\s|—:-]+$/, "")}…`;
+}
+
+function stripHeavyCoursePayload<T extends { modules: { lessons: { transcriptSegments?: unknown }[] }[] }>(
+  course: T
+): T {
+  return {
+    ...course,
+    modules: course.modules.map((m) => ({
+      ...m,
+      lessons: m.lessons.map((l) => {
+        const { transcriptSegments: _t, ...rest } = l;
+        void _t;
+        return rest;
+      }),
+    })),
+  };
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const course = await resolveCourse(slug);
@@ -33,28 +62,28 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
+  const seoTitle = compactSeoTitle(course.title);
   const description = (
-    course.subtitle ||
-    `Learn ${course.title} by ${course.instructor} in structured YouTube modules with timestamped AI Q&A, quizzes, and a QR-verified certificate.`
-  ).slice(0, 160);
+    course.subtitle && course.subtitle.length >= 90
+      ? course.subtitle
+      : `Learn ${course.title} by ${course.instructor} in structured YouTube modules with timestamped AI Q&A, quizzes, and a QR-verified certificate.`
+  ).slice(0, 158);
   const canonicalPath = `/courses/${course.slug}`;
 
   return {
-    title: course.title,
+    title: seoTitle,
     description,
     alternates: { canonical: canonicalPath },
     openGraph: {
       type: "article",
-      title: `${course.title} | Veyskill`,
+      title: `${seoTitle} | Veyskill`,
       description,
       url: absoluteUrl(canonicalPath),
-      images: course.thumbnailUrl
-        ? [{ url: course.thumbnailUrl, width: 1280, height: 720, alt: course.title }]
-        : undefined,
+      images: course.thumbnailUrl ? [{ url: course.thumbnailUrl, alt: seoTitle }] : undefined,
     },
     twitter: {
       card: "summary_large_image",
-      title: `${course.title} | Veyskill`,
+      title: `${seoTitle} | Veyskill`,
       description,
       images: course.thumbnailUrl ? [course.thumbnailUrl] : undefined,
     },
@@ -63,7 +92,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CourseDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const initialCourse = await resolveCourse(slug);
+  const rawCourse = await resolveCourse(slug);
+  const initialCourse = rawCourse ? stripHeavyCoursePayload(rawCourse) : null;
 
   return (
     <>

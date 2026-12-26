@@ -9,11 +9,12 @@ import {
   absoluteUrl,
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
+  DEFAULT_OG_IMAGE,
 } from "@/lib/seo";
 
 const TITLE = "Veyskill vs YouTube Playlists vs Coursera";
 const DESCRIPTION =
-  "An honest side-by-side comparison of raw YouTube playlists, Veyskill structured courses, and Coursera across learning focus, creator credit, quizzes, AI help, and credentials.";
+  "An honest side-by-side comparison of raw YouTube playlists, Veyskill structured courses, and Coursera across focus, creator credit, quizzes, and certificates.";
 const PATH = "/compare/veyskill-vs-youtube-playlists-vs-coursera";
 
 export const metadata: Metadata = {
@@ -25,6 +26,13 @@ export const metadata: Metadata = {
     title: `${TITLE} | Veyskill`,
     description: DESCRIPTION,
     url: absoluteUrl(PATH),
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${TITLE} | Veyskill`,
+    description: DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
@@ -88,6 +96,8 @@ export default function ComparePlatformsPage() {
             headline: TITLE,
             description: DESCRIPTION,
             path: PATH,
+            datePublished: "2026-12-20",
+            dateModified: "2026-12-26",
           }),
           buildBreadcrumbJsonLd([
             { name: "Home", path: "/" },
@@ -216,6 +226,18 @@ export default function ComparePlatformsPage() {
               className="btn-press inline-flex items-center gap-2 h-11 px-5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-sm font-semibold"
             >
               <span>Browse Structured Catalog</span>
+            </Link>
+            <Link
+              href="/guides/verifiable-learning-certificates"
+              className="btn-press inline-flex items-center gap-2 h-11 px-5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-sm font-semibold"
+            >
+              <span>How Certificates Work</span>
+            </Link>
+            <Link
+              href="/institutions/onboarding"
+              className="btn-press inline-flex items-center gap-2 h-11 px-5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-sm font-semibold"
+            >
+              <span>Colleges &amp; Universities</span>
             </Link>
           </div>
         </article>

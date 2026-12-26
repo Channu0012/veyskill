@@ -24,8 +24,44 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      { source: "/takedown", destination: "/copyright", permanent: true },
+      { source: "/contact", destination: "/copyright", permanent: true },
+      { source: "/refund", destination: "/terms", permanent: true },
+      { source: "/my-courses", destination: "/create", permanent: true },
+      { source: "/my-learning", destination: "/explore", permanent: true },
+      { source: "/verify", destination: "/certificates", permanent: true },
+      {
+        source: "/interview",
+        destination: "/courses/data-structures-algorithms-interview",
+        permanent: true,
+      },
+      { source: "/profile", destination: "/dashboard", permanent: true },
+      { source: "/doubts", destination: "/explore", permanent: true },
+      { source: "/arena", destination: "/explore", permanent: true },
+      { source: "/quick-watch", destination: "/explore", permanent: true },
+      { source: "/course/:id", destination: "/explore", permanent: true },
+    ];
+  },
   async headers() {
     return [
+      {
+        source: "/login",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
+        source: "/signup",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
+        source: "/verify/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
+        source: "/c/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
       {
         source: "/companions/:path*",
         headers: [

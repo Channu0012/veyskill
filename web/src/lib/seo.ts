@@ -4,7 +4,14 @@ export const SITE_URL = "https://veyskill.in";
 export const SITE_NAME = "Veyskill";
 export const SITE_TAGLINE = "Structured Courses From YouTube";
 export const SITE_DESCRIPTION =
-  "Turn public YouTube playlists, long lectures, and multi-creator batches into structured courses with timestamped AI Q&A, module quizzes, daily streaks, real rankings, and QR-verified certificates.";
+  "Turn YouTube playlists and lectures into structured courses with AI Q&A, module quizzes, study streaks, and QR-verified completion certificates.";
+
+export const DEFAULT_OG_IMAGE = {
+  url: "/opengraph-image",
+  width: 1200,
+  height: 630,
+  alt: "Veyskill — Structured Courses From YouTube",
+};
 
 export const FOUNDER_NAME = "Channu Patil";
 export const FOUNDER_ALT_NAMES = ["Channabasav", "Channabasav Patil"];

@@ -2,16 +2,15 @@ import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
 
 export default function robots(): MetadataRoute.Robots {
+  // Keep /login, /signup, and /verify/ crawlable so Googlebot can read their
+  // noindex, nofollow meta/header directives and drop them from search results.
   const privatePaths = [
     "/api/",
     "/account",
     "/dashboard",
-    "/login",
-    "/signup",
     "/team/",
     "/learn/",
     "/c/",
-    "/verify/",
   ];
 
   return {

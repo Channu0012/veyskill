@@ -23,7 +23,18 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const cloudCourses = await listCloudCourses();
+  const rawCloudCourses = await listCloudCourses();
+  const cloudCourses = rawCloudCourses.map((c) => ({
+    ...c,
+    modules: c.modules.map((m) => ({
+      ...m,
+      lessons: m.lessons.map((l) => {
+        const { transcriptSegments: _t, ...rest } = l;
+        void _t;
+        return rest;
+      }),
+    })),
+  }));
   return (
     <>
       <JsonLd data={buildHomeEntityGraphJsonLd()} />

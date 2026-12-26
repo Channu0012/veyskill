@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ArrowRight, CheckCircle2, Layers, ShieldCheck } from "lucide-react";
 import { CreateCourseClient } from "@/components/CreateCourseClient";
 import { JsonLd } from "@/components/JsonLd";
-import { absoluteUrl, buildBreadcrumbJsonLd } from "@/lib/seo";
+import { absoluteUrl, buildBreadcrumbJsonLd, DEFAULT_OG_IMAGE } from "@/lib/seo";
 
 const DESCRIPTION =
   "Convert any public YouTube playlist, long-form lecture, or multi-creator batch of up to 30 videos into a structured course with quizzes, AI Q&A, and a custom cover thumbnail.";
@@ -17,6 +17,13 @@ export const metadata: Metadata = {
     title: "Create Course Studio — YouTube Playlist to Structured Course | Veyskill",
     description: DESCRIPTION,
     url: absoluteUrl("/create"),
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Create Course Studio — YouTube Playlist to Structured Course | Veyskill",
+    description: DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 

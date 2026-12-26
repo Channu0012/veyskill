@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ExploreClient } from "@/components/ExploreClient";
 import { JsonLd } from "@/components/JsonLd";
 import { CURATED_COURSES } from "@/data/courses";
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
 
 export const revalidate = 60;
@@ -19,11 +19,29 @@ export const metadata: Metadata = {
     title: "Structured YouTube Courses With Certificates | Veyskill",
     description: DESCRIPTION,
     url: "https://veyskill.in/explore",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Structured YouTube Courses With Certificates | Veyskill",
+    description: DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
 export default async function ExplorePage() {
-  const cloudCourses = await listCloudCourses();
+  const rawCloudCourses = await listCloudCourses();
+  const cloudCourses = rawCloudCourses.map((c) => ({
+    ...c,
+    modules: c.modules.map((m) => ({
+      ...m,
+      lessons: m.lessons.map((l) => {
+        const { transcriptSegments: _t, ...rest } = l;
+        void _t;
+        return rest;
+      }),
+    })),
+  }));
   const seen = new Set<string>();
   const catalogList = [...CURATED_COURSES, ...cloudCourses].filter((c) => {
     if (!c?.slug || seen.has(c.slug)) return false;
