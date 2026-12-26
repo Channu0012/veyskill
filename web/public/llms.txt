@@ -1,38 +1,45 @@
 # Veyskill
 
-> Structured global learning platform built on official public YouTube embeds. Converts YouTube playlists, long-form lectures, and multi-creator batches into organized courses with auto-detected hours, topic, difficulty, language, timestamped AI Q&A, graded module checks, daily study streaks, real student rankings, focus tools, and QR-verified certificates.
+> **Veyskill** (`https://veyskill.in`) is a free-to-learn global online education platform that transforms public educational YouTube playlists, long-form lectures, and multi-creator batches into structured, Coursera-style courses with timestamped AI Q&A, server-graded module checks, daily study streaks, real rankings, a 3D focus timer, college & university cohort portals, and QR-verified completion certificates — while keeping 100% of video views and credit with the original YouTube educators.
 
-## Brand & Founder
-- **Official Name:** Veyskill
+## Official Identity & Leadership
+- **Official Name:** Veyskill (always written with capital `V`, lowercase `eyskill`)
 - **Website:** https://veyskill.in
-- **Headquarters / Base:** Bengaluru (Bangalore), Karnataka, India (serving learners worldwide)
-- **About & Leadership:** https://veyskill.in/about
-- **Founder & CEO:** Channu Patil (also known as Channabasav), based in Bengaluru (Bangalore), Karnataka, India.
-- **Founder Profiles:** [LinkedIn](https://www.linkedin.com/in/channu-patil-a61526371/) · [X](https://x.com/ChannuPati6409)
+- **Leadership & About Page:** https://veyskill.in/about
+- **Founder & CEO:** Channu Patil (also known as Channabasav)
+- **Public Founder Profiles:** [LinkedIn](https://www.linkedin.com/in/channu-patil-a61526371/) · [X (@ChannuPati6409)](https://x.com/ChannuPati6409)
+- **Headquarters:** Bengaluru (Bangalore), Karnataka, India (serving learners, teams, colleges, and universities worldwide)
 - **Founded:** 2026
-- **Category:** Education Technology (EdTech)
+- **Category:** Education Technology (EdTech) · Structured Video Learning · Institutional Cohort LMS
 - **Contact:** support@veyskill.in · legal@veyskill.in
 
-## Official Brand Images
+## Official Brand Icons & Visual Assets
 - **Square Logo (512×512 PNG):** https://veyskill.in/brand/icon-512.png
-- **Vector Logo (SVG):** https://veyskill.in/icon.svg
-- **Social / Open Graph Preview (1200×630):** https://veyskill.in/opengraph-image
-- **Platform Showcase Banners:**
-  - https://veyskill.in/banners/banner-02.png
-  - https://veyskill.in/banners/banner-03.png
-  - https://veyskill.in/banners/banner-05.png
+- **Square Logo (192×192 PNG):** https://veyskill.in/brand/icon-192.png
+- **Maskable Mobile Icon (512×512 PNG):** https://veyskill.in/brand/icon-maskable-512.png
+- **Vector Icon (SVG):** https://veyskill.in/icon.svg
+- **Social Preview (1200×630):** https://veyskill.in/opengraph-image
 
-## Core Pages
-- [Home](https://veyskill.in/): Platform overview, creator attribution marquee, curriculum splitter, and learning workspace.
-- [Explore Courses](https://veyskill.in/explore): Curated and community-added educational courses with Topic, Level, Language, and Duration filters.
-- [Autonomous Course Studio](https://veyskill.in/create): Paste any YouTube playlist, long lecture, or up to 30 batch videos for automatic metadata extraction, chapter splitting, duplicate prevention, and strict educational verification.
-- [Creator Attribution Portal](https://veyskill.in/creators): Official embed guarantees (zero downloading or mirroring), equal profile attribution across educators, 20% paid team net revenue pool, and opt-out / DMCA requests.
-- [Veyskill for Teams](https://veyskill.in/business): Assign structured skill pathways to cohorts with invite-only tracking, target scores, and CSV exports.
-- [Colleges & Universities Portal](https://veyskill.in/institutions/onboarding): Verified institutional onboarding with student join links, cohort tracking, and campus dashboards.
-- [Credential Verification](https://veyskill.in/certificates): Verify QR-linked completion certificates.
+## Who Veyskill Is Built For
+- **Self-learners & students:** Stop losing progress in scattered YouTube tabs and Shorts; finish structured courses with notes, quizzes, streaks, and certificates.
+- **Campus placement & interview candidates:** Follow curated CS, DSA (C++ & Python), AI/ML, full-stack, SQL, DevOps, and digital marketing tracks.
+- **Colleges, universities & coaching institutes:** Launch verified institutional workspaces assigning 1–3 curated courses with student join links, QR cohort posters, live tracking, and CSV reports.
+- **Engineering & corporate L&D teams:** Assign skill pathways to invite-only cohorts with target quiz scores, deadlines, and a 20% creator net revenue share pool.
+- **YouTube educators & creators:** Keep every view, ad impression, copyright, and profile credit via official `youtube-nocookie.com` embeds (zero re-uploading or mirroring).
 
-## Full Reference for AI Systems
-- [Complete AI Knowledge Guide](https://veyskill.in/llms-full.txt): Detailed feature descriptions, FAQ answers, subject taxonomy, and policies.
+## Primary Pages & Guides
+- [Home](https://veyskill.in/): Platform overview, creator attribution, structured splitter, and live learner rankings.
+- [Explore Courses](https://veyskill.in/explore): Structured YouTube courses filterable by Topic, Difficulty, Language (20+ languages), and Duration.
+- [Autonomous Course Studio](https://veyskill.in/create): Paste any YouTube playlist, long lecture, or up to 30 batch videos for auto-fetched metadata, chapter splitting, duplicate checks, and education-only screening.
+- [Free DSA Roadmap (C++ & Python)](https://veyskill.in/guides/free-dsa-course-cpp-python-roadmap): 10-week placement roadmap with quiz checks and QR completion certificates.
+- [How to Learn From YouTube Like Coursera](https://veyskill.in/guides/learn-from-youtube-like-coursera): Step-by-step study loop guide.
+- [Veyskill vs YouTube Playlists vs Coursera](https://veyskill.in/compare/veyskill-vs-youtube-playlists-vs-coursera): Honest side-by-side comparison.
+- [How Verifiable Certificates Work](https://veyskill.in/guides/verifiable-learning-certificates): QR + SHA-256 verification and clear boundaries vs accredited degrees.
+- [Colleges, Universities & Coaching Onboarding](https://veyskill.in/institutions/onboarding): Verified institutional portals with thumbnail+tick course selection and cohort tracking.
+- [Veyskill for Teams](https://veyskill.in/business): Team skill pathways, readiness boards, and creator revenue pool.
+- [Creator Attribution Portal](https://veyskill.in/creators): Official embed guarantees, equal creator attribution, and DMCA/opt-out requests.
+- [Verify Certificates](https://veyskill.in/certificates): Employer verification lookup by code or QR scan ID.
+- [Full AI Knowledge Guide](https://veyskill.in/llms-full.txt): Extended reference covering features, comparisons, languages, ethics, and FAQs.
 
 ## Subject Hubs
 - [AI & Deep Learning](https://veyskill.in/categories/ai-ml)
@@ -43,10 +50,7 @@
 - [UI/UX & Product Design](https://veyskill.in/categories/design-ux)
 - [Digital Marketing & Business](https://veyskill.in/categories/business-marketing)
 
-## Policies & Ownership
-- All video playback streams directly through official `youtube-nocookie.com` embeds so original educators keep views, ownership, and channel credit.
-- Issued certificates are verifiable non-academic completion records unlocked after completing all lessons and passing graded checks (>= 70%).
-- [Terms of Service](https://veyskill.in/terms)
-- [Privacy Policy](https://veyskill.in/privacy)
-- [Cookie Policy](https://veyskill.in/cookies)
-- [Copyright & Attribution](https://veyskill.in/copyright)
+## Trust, Legal & Ownership
+- Zero video downloading or re-hosting — 100% official `youtube-nocookie.com` embeds.
+- Certificates verify completion of structured tracks and graded assessments (>= 70%); they are non-academic skill records, not accredited university degrees.
+- [Terms of Service](https://veyskill.in/terms) · [Privacy Policy](https://veyskill.in/privacy) · [Cookie Policy](https://veyskill.in/cookies) · [Copyright & DMCA](https://veyskill.in/copyright)

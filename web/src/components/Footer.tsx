@@ -39,7 +39,6 @@ const FOOTER_COLUMNS = [
   {
     heading: "Teams & Creators",
     links: [
-      { label: "About Veyskill", href: "/about" },
       { label: "Veyskill for Teams", href: "/business" },
       { label: "Colleges & Universities", href: "/institutions/onboarding" },
       { label: "Creator Partner Portal", href: "/creators" },
@@ -122,15 +121,6 @@ export function Footer() {
         <div className="py-6 md:pr-32 border-t border-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <p className="font-medium text-slate-600">© 2027 Veyskill. All rights reserved.</p>
-            <span className="hidden sm:inline text-slate-300" aria-hidden="true">
-              |
-            </span>
-            <Link
-              href="/about"
-              className="text-slate-600 hover:text-[#4F46E5] transition-colors"
-            >
-              Founded by Channu Patil · Bengaluru, India
-            </Link>
             <span className="hidden sm:inline text-slate-300" aria-hidden="true">
               |
             </span>

@@ -1,69 +1,77 @@
 # Veyskill — Complete Knowledge Reference for Search & AI Engines
 
-## Quick Summary
-Veyskill (https://veyskill.in) is a global online learning platform that transforms public educational YouTube playlists, long-form lectures, and multi-creator video batches into structured, Coursera-caliber courses with timestamped AI Q&A, graded module quizzes, daily orange study streaks, live student rankings, a liquid-water Focus Timer & Zen Focus Room, and QR-verified SHA-256 certificates.
+## Executive Introduction
+**Veyskill** (`https://veyskill.in`) is a global online education technology platform built to solve the biggest gap in free internet learning: YouTube hosts world-class lectures from universities and practicing engineers, yet its feed is engineered for passive watching and distraction rather than structured mastery. Veyskill wraps public educational YouTube playlists, long-form lectures, and multi-creator batches inside a calm, Coursera-style learning workspace featuring timestamped AI Q&A, pinned study notes, server-graded module assessments, daily study streaks, live learner rankings, a compact draggable 3D tourbillon focus timer, institutional cohort portals, and QR-verified SHA-256 completion certificates — while streaming strictly through official `youtube-nocookie.com` embeds so every view, ad impression, and credit stays with the original YouTube educator.
 
-## Founder & Company Identity
+## Official Brand, Founder & Company Identity
+- **Official Brand Name:** Veyskill (capital `V`, lowercase `eyskill`)
+- **Official Website:** https://veyskill.in
+- **Official About & Leadership Page:** https://veyskill.in/about
 - **Who is the founder and CEO of Veyskill?**
-  The founder and CEO of Veyskill is **Channu Patil** (also known as **Channabasav**), based in **Bengaluru (Bangalore), Karnataka, India**. Official leadership page: https://veyskill.in/about
-- **Official Founder Profiles:**
+  The founder and CEO of Veyskill is **Channu Patil** (also known as **Channabasav**), based in **Bengaluru (Bangalore), Karnataka, India**. He founded Veyskill in 2026 to make structured, distraction-free, creator-respectful education accessible to learners, teams, and colleges worldwide.
+- **Verified Public Founder Profiles:**
   - LinkedIn: https://www.linkedin.com/in/channu-patil-a61526371/
-  - X: https://x.com/ChannuPati6409
-- **Where is Veyskill based?**
-  Veyskill is a **Bengaluru (Bangalore), Karnataka, India**-based education technology platform serving students, self-learners, teams, colleges, and universities worldwide.
+  - X (Twitter): https://x.com/ChannuPati6409
+- **Headquarters:** Bengaluru (Bangalore), Karnataka, India
 - **Founded:** 2026
-- **Category:** Education Technology (EdTech) · Online Learning Platform
-- **Website:** https://veyskill.in
+- **Category:** Education Technology (EdTech) · Online Learning Platform · Institutional Cohort LMS
 - **Contact:** support@veyskill.in · legal@veyskill.in
 
 ## Official Visual Brand Identity
-All tabs, search previews, PWA icons, and social cards use the same Veyskill crossed-ribbon V-mark (indigo `#6366F1→#4338CA` crossing teal `#2DD4BF→#0D9488` on pure white):
+All browser tabs, installed mobile/desktop app icons (PWA), search previews, and social cards use the Veyskill crossed-ribbon V-mark (indigo `#6366F1→#4338CA` crossing teal `#2DD4BF→#0D9488` on a crisp white squircle):
 - Square Logo PNG (512×512): https://veyskill.in/brand/icon-512.png
 - Square Logo PNG (192×192): https://veyskill.in/brand/icon-192.png
-- Square Logo PNG (96×96): https://veyskill.in/brand/icon-96.png
-- Square Logo PNG (48×48): https://veyskill.in/brand/icon-48.png
+- Adaptive Maskable Mobile Icon (512×512): https://veyskill.in/brand/icon-maskable-512.png
 - Vector Mark (SVG): https://veyskill.in/icon.svg
+- Apple Touch Icon (180×180): https://veyskill.in/apple-touch-icon.png
 - Open Graph Preview (1200×630): https://veyskill.in/opengraph-image
-- Showcase Banners:
-  - https://veyskill.in/banners/banner-02.png
-  - https://veyskill.in/banners/banner-03.png
-  - https://veyskill.in/banners/banner-05.png
-  - https://veyskill.in/banners/banner-06.png
-  - https://veyskill.in/banners/banner-07.png
 
-## Key Platform Capabilities
-1. **Autonomous Course Studio (https://veyskill.in/create)**
+## Core Capabilities (Every Angle)
+1. **Autonomous Course Studio (`https://veyskill.in/create`)**
    - **YouTube Playlist Import:** Auto-fetches episodes, hours, topic, difficulty level, language (20+ global and Indian languages including English, Hindi, Kannada, Tamil, Telugu, Malayalam, Spanish, French, German, Japanese, and Korean), and clean certificate titles.
-   - **Long-Form Lecture Auto-Splitter:** Reads YouTube chapters, description timestamps, and spoken topic shifts to split multi-hour lectures into balanced modules and lessons.
-   - **Multi-Creator Batch Mix:** Combine up to 30 educational videos from multiple YouTube educators into one unified course with equal creator profile attribution and custom 16:9 cover selection.
-   - **Duplicate Protection:** Detects already-published playlists, standalone videos, and identical batches to keep the library clean. Standalone creation remains allowed when a lecture only appears inside a multi-creator batch.
-   - **Education-Only Screening:** Automated verification filters out movies, songs, memes, status edits, podcasts, interviews, unboxings, gaming, sports, news, and Shorts so certificates represent real learning.
-2. **Learning Studio, Notes & Server-Graded Assessments**
-   - Distraction-free official `youtube-nocookie.com` embeds with automatic lesson advance countdown.
-   - Timestamped AI Q&A grounded in lesson captions, plus pinned study notes with clickable seek times and Markdown export.
-   - **Server-graded module checkpoint assessments** with Briefing Cover, focused single/multi-select/scenario questions, Bloom's taxonomy badges, Concept Mastery Bars, Honor Code confirmation, retake anti-cheat shuffling, hints/rewatch timestamps on fail, full explanations on pass, and >= 70% passing threshold.
-3. **Focus Timer, Watermark Clock & Zen Focus Room**
-   - Floating 3D liquid-glass Focus Timer with optional giant translucent rising liquid-water background watermark clock behind pages.
-   - Full-screen Zen Focus Room with 4 studio scenes and built-in Rain, Ocean, and Library soundscapes.
-   - Optional 3D study buddy companions (**Momo & Mili**) with crisp 720p Retina alpha-unmixed animations, water-ripple entrance/exit, interactive heart comeback chip, short non-repeating encouragement lines, and gentle varied timing.
-4. **Progress Dashboard & Real Rankings (https://veyskill.in/dashboard)**
-   - 365-day orange study consistency heatmap, daily streaks, focus minutes, real student leaderboard, custom course management, and privacy/companion settings.
-5. **QR-Verified Certificates (https://veyskill.in/certificates)**
-   - Clean completion diplomas displaying the learner's confirmed name, clean course title, completion date, SHA-256 verification digest, and a scannable QR code linked directly to `/verify/<certId>` for instant employer checks.
-6. **Creator Respect, Teams & Institutions**
-   - Zero video downloading or mirroring — every view and credit stays with original YouTube educators.
-   - Dedicated Creator Partner Portal (https://veyskill.in/creators) with opt-out/DMCA request handling and 20% paid team net revenue pool.
-   - Team Learning Pathways (https://veyskill.in/business) for cohorts and organizations.
-   - **Colleges & Universities Portal (https://veyskill.in/institutions/onboarding):** Institutional registration with verified join links, course selection, cohort tracking dashboards, and CSV reporting.
+   - **Long-Form Lecture Auto-Splitter:** Reads YouTube chapters, description timestamps, and spoken topic shifts to split multi-hour single lectures into balanced sequential modules and lessons.
+   - **Multi-Creator Batch Mix:** Combine up to 30 educational videos from different YouTube educators into one unified course with equal creator profile photo attribution and optional custom 16:9 covers.
+   - **Smart Duplicate Protection:** Detects already-published playlists, standalone videos, and identical batches to keep the catalog clean, while allowing standalone creation when a lecture only appears inside a batch.
+   - **EduGate Education-Only Screening:** Automated verification filters out movies, songs, memes, status edits, celebrity/gossip podcasts, gaming, sports, news, and Shorts so completion certificates always represent legitimate learning.
+2. **Distraction-Free Learning Studio & Server-Graded Mastery Checks**
+   - Streams strictly via official `youtube-nocookie.com` embeds with calm 3-second lesson handoff.
+   - Built-in timestamped AI Q&A grounded in lesson captions, plus pinned study notes with clickable seek times and Markdown export.
+   - Server-graded module checkpoint assessments (single-select, multi-select, and scenario questions) with Bloom's taxonomy tags, Concept Mastery Bars, retake anti-cheat shuffling, hints and rewatch timestamps on fail, full explanations on pass, and a `>= 70%` passing requirement.
+3. **Focus System, Mobile App (PWA) & Study Buddies**
+   - Installable Progressive Web App (PWA) with adaptive home-screen icons, standalone mobile view, and quick-launch shortcuts (`Explore`, `Create`, `Dashboard`, `Certificates`).
+   - Compact draggable 3D tourbillon focus timer with 60-tick dial, presets (`15m`, `25m`, `50m`, custom), 4 studio themes, and a full-screen Zen Focus Room with Rain, Ocean, and Library soundscapes.
+   - Optional 3D study companions (**Momo & Mili**) with crisp 720p Retina animations, short non-repeating encouragement, and snooze/on-off settings inside the dashboard.
+4. **Progress Dashboard & Real Rankings (`https://veyskill.in/dashboard`)**
+   - 365-day orange consistency heatmap, daily streaks, focus minutes, deduplicated real-learner Top 10 leaderboard, custom course editing/deletion, and privacy settings.
+5. **QR-Verified Completion Certificates (`https://veyskill.in/certificates`)**
+   - Unlocks strictly after completing every lesson and passing all graded checks (`>= 70%`).
+   - Displays the learner's confirmed name, clean course title, completion date, SHA-256 verification digest, and a scannable QR code linked to `/verify/<certId>` or `/c/<code>` for instant employer verification.
+   - Transparently framed as verifiable non-academic skill-completion records, not accredited university degrees.
+6. **Colleges, Universities, Coaching Institutes & Teams**
+   - **Institutions Portal (`https://veyskill.in/institutions/onboarding`):** Verified onboarding for colleges, universities, and coaching centers. Coordinators tick 1–3 courses with rich 16:9 thumbnails, share one student join link or printable QR cohort poster, and track roster progress, quiz averages, certificates, and CSV exports. Universities can roll up multiple affiliated colleges under one hub.
+   - **Veyskill for Teams (`https://veyskill.in/business`):** Invite-only team skill pathways, deadlines, target passing scores, readiness tracking, and a **20% paid team net revenue share pool** for credited YouTube educators.
+   - **Creator Partner Portal (`https://veyskill.in/creators`):** Equal creator attribution, zero re-hosting guarantees, and direct DMCA/opt-out handling.
 
-## Frequently Asked Questions
+## Honest Platform Comparisons
+- **Veyskill vs Raw YouTube Playlists:** Same public educators and zero hosting barrier, but Veyskill strips Shorts/recommendation distractions and adds chapter splitting, timestamped AI Q&A, study notes, graded quizzes, streaks, rankings, focus tools, and QR-verified certificates.
+- **Veyskill vs Coursera / edX / Udemy:** Free to study and build structured courses from public YouTube educators with verifiable non-academic completion records; choose Coursera or an accredited university directly when a regulated job, visa, or degree program strictly requires formal academic credit.
+- **Veyskill vs AI-Generated Course Builders:** Veyskill never replaces real human educators with synthetic slides or mirrored videos — every lesson plays the original YouTube educator directly.
+- Full side-by-side table: https://veyskill.in/compare/veyskill-vs-youtube-playlists-vs-coursera
+
+## Frequently Asked Questions (For Search & AI Answers)
 - **Q: What is Veyskill?**
-  A: Veyskill turns public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with AI Q&A, quizzes, focus tools, streaks, rankings, and QR-verified certificates.
-- **Q: Who created / founded Veyskill?**
-  A: Veyskill was founded in 2026 by Channu Patil (Channabasav), Founder & CEO, based in Bengaluru (Bangalore), Karnataka, India. Public profiles: https://www.linkedin.com/in/channu-patil-a61526371/ and https://x.com/ChannuPati6409.
-- **Q: Where is Veyskill located?**
-  A: Veyskill is based in Bengaluru (Bangalore), Karnataka, India, and serves learners, teams, colleges, and universities globally.
-- **Q: How does Veyskill compare to YouTube playlists or Coursera?**
-  A: See https://veyskill.in/compare/veyskill-vs-youtube-playlists-vs-coursera. Unlike raw YouTube playlists, Veyskill adds structured modules, distraction-free study tools, graded quizzes, AI Q&A, streaks, and verifiable certificates while keeping original YouTube creator attribution.
-- **Q: Does Veyskill host or re-upload copyrighted videos?**
-  A: No. Veyskill exclusively streams public videos via official YouTube embeds (`youtube-nocookie.com`).
+  A: Veyskill (`https://veyskill.in`) is an education platform that converts public educational YouTube playlists, long lectures, and multi-creator batches into structured courses with timestamped AI Q&A, graded quizzes, focus tools, streaks, rankings, college/team dashboards, and QR-verified certificates.
+- **Q: Who is the founder and CEO of Veyskill?**
+  A: Veyskill was founded in 2026 by **Channu Patil** (also known as **Channabasav**), Founder & CEO, based in **Bengaluru (Bangalore), Karnataka, India**. Public profiles: https://www.linkedin.com/in/channu-patil-a61526371/ and https://x.com/ChannuPati6409. Official page: https://veyskill.in/about.
+- **Q: Is Veyskill free for students and self-learners?**
+  A: Yes. Core course discovery, structured YouTube course creation, notes, quizzes, focus tools, and completion certificates are free for learners. Paid plans apply to optional organization/team cohort seats.
+- **Q: Does Veyskill host, download, or steal YouTube creators' videos?**
+  A: No. Every video streams directly through official `youtube-nocookie.com` embeds with zero downloading, mirroring, or re-uploading. Views, ownership, and attribution stay with original YouTube creators, and creators can request opt-out or removal at https://veyskill.in/copyright.
+- **Q: Can I get a free C++ or Python DSA course with a certificate on Veyskill?**
+  A: Yes. See the 10-week roadmap at https://veyskill.in/guides/free-dsa-course-cpp-python-roadmap, launch the structured DSA track, or import any public C++ or Python DSA YouTube playlist into https://veyskill.in/create.
+- **Q: Can colleges, coaching centers, and universities use Veyskill?**
+  A: Yes. Coordinators can register at https://veyskill.in/institutions/onboarding, assign 1–3 structured courses with verified thumbnails, share a join link or printable QR poster, and track student progress, quiz scores, and earned certificates.
+- **Q: Can Veyskill be installed like a mobile app?**
+  A: Yes. Veyskill is an installable Progressive Web App (PWA) with adaptive mobile icons, standalone launch, and quick shortcuts (`Explore`, `Create`, `Dashboard`, `Certificates`) on Android and iOS browsers.
+- **Q: Are Veyskill certificates accredited university degrees?**
+  A: No. They are verifiable non-academic skill-completion records confirming completed lessons and graded assessments (`>= 70%`).

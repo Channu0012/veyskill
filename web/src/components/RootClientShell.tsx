@@ -6,6 +6,7 @@ import { NavigationProgressBar } from "@/components/NavigationProgressBar";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { FocusGenieDock } from "@/components/FocusGenieDock";
 import { AutonomousCompanionHost } from "@/components/AutonomousCompanionHost";
+import { PwaRegistrar } from "@/components/PwaRegistrar";
 
 export function RootClientShell({ children }: { children: React.ReactNode }) {
   return (
@@ -17,6 +18,7 @@ export function RootClientShell({ children }: { children: React.ReactNode }) {
       <AutonomousCompanionHost />
       <FocusGenieDock />
       <CookieConsentBanner />
+      <PwaRegistrar />
     </AuthProvider>
   );
 }
