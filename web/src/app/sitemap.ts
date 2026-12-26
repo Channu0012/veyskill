@@ -51,6 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     images?: string[];
   }[] = [
     { path: "/", changeFrequency: "weekly", priority: 1.0, images: BRAND_IMAGES },
+    { path: "/about", changeFrequency: "monthly", priority: 0.85 },
     { path: "/explore", changeFrequency: "daily", priority: 0.9 },
     { path: "/create", changeFrequency: "weekly", priority: 0.9 },
     { path: "/creators", changeFrequency: "weekly", priority: 0.8 },

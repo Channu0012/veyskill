@@ -43,11 +43,11 @@ interface MyTeamSummary {
 
 const VALUE_PILLARS = [
   {
-    title: "1. Zero Video Hosting Overhead",
-    metric: "Software Margins",
+    title: "1. Official YouTube Embeds",
+    metric: "Creator-First",
     kind: "engine" as const,
     summary:
-      "Public YouTube lectures already move faster than filmed catalogs. Veyskill adds focused playback, chapter structuring, AI Q&A, and assessment verification without burning capital on studios or CDNs.",
+      "Public YouTube lectures already move faster than static filmed catalogs. Veyskill adds focused playback, chapter structuring, AI Q&A, and assessment verification while keeping every view and channel credit with original educators.",
   },
   {
     title: "2. Cohort Readiness Boards",
@@ -486,7 +486,7 @@ export default function BusinessMonetizationPage() {
                 How The Model Works
               </span>
               <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
-                Built For Software Margins &amp; Creator Alignment
+                Built For Scale, Trust &amp; Creator Alignment
               </h2>
               <p className="text-sm text-[#526071]">
                 Companies do not pay for video hosting — they pay for verified skill proof,
@@ -981,6 +981,37 @@ export default function BusinessMonetizationPage() {
                   : "Publish 5-Seat Team Pathway →"}
               </button>
             </form>
+          </div>
+        </section>
+
+        <section className="border-t border-slate-200/70 bg-[#FAFBFD] py-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-[#526071]">
+            <p>
+              Veyskill is founded and led by{" "}
+              <strong className="text-[#0B1220]">Channu Patil (Channabasav)</strong>, Founder &amp;
+              CEO, based in Bengaluru, Karnataka, India.
+            </p>
+            <div className="flex flex-wrap items-center gap-4 shrink-0 font-semibold">
+              <Link href="/about" className="text-[#4F46E5] hover:underline">
+                About &amp; Leadership
+              </Link>
+              <a
+                href="https://www.linkedin.com/in/channu-patil-a61526371/"
+                target="_blank"
+                rel="me noopener noreferrer"
+                className="text-slate-700 hover:text-[#0B1220]"
+              >
+                LinkedIn
+              </a>
+              <a
+                href="https://x.com/ChannuPati6409"
+                target="_blank"
+                rel="me noopener noreferrer"
+                className="text-slate-700 hover:text-[#0B1220]"
+              >
+                X
+              </a>
+            </div>
           </div>
         </section>
       </main>

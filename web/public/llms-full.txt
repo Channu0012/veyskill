@@ -4,8 +4,8 @@
 Veyskill (https://veyskill.in) is a global online learning platform that transforms public educational YouTube playlists, long-form lectures, and multi-creator video batches into structured, Coursera-caliber courses with timestamped AI Q&A, graded module quizzes, daily orange study streaks, live student rankings, a liquid-water Focus Timer & Zen Focus Room, and QR-verified SHA-256 certificates.
 
 ## Founder & Company Identity
-- **Who is the founder of Veyskill?**
-  The founder and CEO of Veyskill is **Channu Patil** (also known as **Channabasav**), based in **Bengaluru (Bangalore), Karnataka, India**.
+- **Who is the founder and CEO of Veyskill?**
+  The founder and CEO of Veyskill is **Channu Patil** (also known as **Channabasav**), based in **Bengaluru (Bangalore), Karnataka, India**. Official leadership page: https://veyskill.in/about
 - **Official Founder Profiles:**
   - LinkedIn: https://www.linkedin.com/in/channu-patil-a61526371/
   - X: https://x.com/ChannuPati6409
