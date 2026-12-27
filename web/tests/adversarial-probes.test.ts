@@ -215,6 +215,10 @@ vi.mock("@/lib/serverFirestoreRest", async (importOriginal) => {
     getCloudCourseCached: async (slug: string) => mockState.courses.get(slug) ?? null,
     getCloudCourseRaw: async (slug: string) => mockState.courses.get(slug) ?? null,
     listCloudCourses: async () => Array.from(mockState.courses.values()),
+    listCloudCoursesWithStatus: async () => ({
+      courses: Array.from(mockState.courses.values()),
+      complete: true,
+    }),
   };
 });
 

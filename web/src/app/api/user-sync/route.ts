@@ -27,7 +27,7 @@ import {
 import {
   getCloudRanking,
   getCloudUserState,
-  listCloudCourses,
+  listCloudCoursesWithStatus,
   listCloudRankings,
   sanitizeCourseCoverForClient,
   saveCloudRanking,
@@ -224,12 +224,13 @@ export async function POST(request: NextRequest) {
     const incomingCourses = Array.isArray(body.customCourses)
       ? body.customCourses.slice(0, 40)
       : [];
-    // Never resurrect soft-deleted or blocked courses from stale tabs
+    // Never resurrect soft-deleted or blocked courses from stale tabs,
+    // and never prune courses on an incomplete/failed catalog read.
     let activeSlugs: Set<string> | null = null;
     if (incomingCourses.length > 0) {
-      const cloudActive = await listCloudCourses();
-      if (cloudActive.length > 0) {
-        activeSlugs = new Set(cloudActive.map((c) => c.slug));
+      const catalog = await listCloudCoursesWithStatus();
+      if (catalog.complete && catalog.courses.length > 0) {
+        activeSlugs = new Set(catalog.courses.map((c) => c.slug));
       }
     }
     const nextCourses = incomingCourses

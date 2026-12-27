@@ -206,6 +206,11 @@ vi.mock("@/lib/serverFirestoreRest", async (importOriginal) => {
     getCloudCourse: async (slug: string) => mockState.courses.get(slug) ?? null,
     getCloudCourseCached: async (slug: string) => mockState.courses.get(slug) ?? null,
     getCloudCourseRaw: async (slug: string) => mockState.courses.get(slug) ?? null,
+    getCloudCourseRawCover: async (slug: string) => {
+      const hit = mockState.courses.get(slug);
+      if (!hit || hit.status === "deleted" || hit.eduGate?.verdict === "blocked") return null;
+      return hit.coverThumbnailUrl || hit.thumbnailUrl || null;
+    },
     getCloudCourseRawStatus: async (slug: string) => {
       const hit = mockState.courses.get(slug);
       return hit
@@ -213,6 +218,10 @@ vi.mock("@/lib/serverFirestoreRest", async (importOriginal) => {
         : { ok: false as const, data: null, notFound: true as const };
     },
     listCloudCourses: async () => Array.from(mockState.courses.values()),
+    listCloudCoursesWithStatus: async () => ({
+      courses: Array.from(mockState.courses.values()),
+      complete: true,
+    }),
     saveCloudCourse: async (course: Course) => {
       mockState.courses.set(course.slug, course);
       return true;

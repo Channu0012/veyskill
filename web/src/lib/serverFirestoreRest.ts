@@ -1,4 +1,4 @@
-import { revalidateTag, unstable_cache } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import type {
   CollectionReference,
   DocumentReference,
@@ -91,8 +91,196 @@ export function revalidateCoursesCache(slug?: string): void {
     if (slug) {
       revalidateTag(`course:${slug}`, "max");
     }
+    revalidatePath("/explore");
+    revalidatePath("/");
+    revalidatePath("/creators");
+    revalidatePath("/sitemap.xml");
+    revalidatePath("/categories/[slug]", "page");
+    if (slug) {
+      revalidatePath(`/courses/${slug}`);
+    }
   } catch {
     // Safe no-op outside Next.js server/request context (e.g. Vitest)
+  }
+}
+
+interface FirestoreRestValue {
+  stringValue?: string;
+  integerValue?: string;
+  doubleValue?: number;
+  booleanValue?: boolean;
+  nullValue?: null;
+  arrayValue?: { values?: FirestoreRestValue[] };
+  mapValue?: { fields?: Record<string, FirestoreRestValue> };
+}
+
+interface FirestoreRestDoc {
+  fields?: Record<string, FirestoreRestValue>;
+}
+
+const PUBLIC_COURSE_MASK_FIELDS = [
+  "slug",
+  "title",
+  "certificateTitle",
+  "subtitle",
+  "category",
+  "categoryLabel",
+  "instructor",
+  "creatorNames",
+  "creatorProfiles",
+  "creatorHandle",
+  "creatorAvatarUrl",
+  "partnerBadge",
+  "level",
+  "format",
+  "durationHours",
+  "totalMinutes",
+  "language",
+  "languageCode",
+  "sourceKey",
+  "sourceType",
+  "includedVideoIds",
+  "autoDetected",
+  "thumbnailUrl",
+  "coverThumbnailUrl",
+  "primaryYoutubeId",
+  "skills",
+  "isCustomImported",
+  "isMultiCreator",
+  "creatorCount",
+  "verifiedYoutubeUrl",
+  "status",
+  "certEligible",
+  "eduGate",
+] as const;
+
+let lastGoodPublicCourses: Course[] | null = null;
+
+function fromFsRestValue(val?: FirestoreRestValue): unknown {
+  if (!val) return undefined;
+  if ("stringValue" in val) return val.stringValue;
+  if ("booleanValue" in val) return val.booleanValue;
+  if ("integerValue" in val) return Number(val.integerValue);
+  if ("doubleValue" in val) return val.doubleValue;
+  if ("nullValue" in val) return null;
+  if ("arrayValue" in val) {
+    return (val.arrayValue?.values ?? []).map((v) => fromFsRestValue(v));
+  }
+  if ("mapValue" in val) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val.mapValue?.fields ?? {})) {
+      out[k] = fromFsRestValue(v);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function decodeFsRestDoc<T>(fields?: Record<string, FirestoreRestValue>): T | null {
+  if (!fields || typeof fields !== "object") return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    out[k] = fromFsRestValue(v);
+  }
+  return out as T;
+}
+
+function getPublicFirestoreProjectId(): string {
+  return (
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() ||
+    process.env.FIREBASE_PROJECT_ID?.trim() ||
+    "veyskill-app"
+  );
+}
+
+function appendPublicApiKey(url: string): string {
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "";
+  if (!apiKey) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}key=${encodeURIComponent(apiKey)}`;
+}
+
+// Public-read fallback strictly for the public `courses` catalog when Admin
+// credentials are unavailable (local dev, preview envs, or build-time prerender).
+// Never requests or returns ownerUid / ownerTokenHash.
+async function listPublicCoursesViaRest(options?: {
+  pageSize?: number;
+  maxPages?: number;
+  timeoutMs?: number;
+}): Promise<Partial<Course>[]> {
+  const projectId = getPublicFirestoreProjectId();
+  if (!projectId) {
+    throw new Error("Missing Firestore project ID");
+  }
+  const pageSize = Math.max(1, Math.min(300, options?.pageSize ?? 200));
+  const maxPages = Math.max(1, options?.maxPages ?? 25);
+  const timeoutMs = options?.timeoutMs ?? 6000;
+  const maskQuery = PUBLIC_COURSE_MASK_FIELDS.map(
+    (f) => `mask.fieldPaths=${encodeURIComponent(f)}`
+  ).join("&");
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/(default)/documents/courses`;
+
+  const results: Partial<Course>[] = [];
+  let pageToken = "";
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const tokenPart = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "";
+    const url = appendPublicApiKey(
+      `${baseUrl}?pageSize=${pageSize}&${maskQuery}${tokenPart}`
+    );
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) {
+      throw new Error(`Public catalog read failed (${res.status})`);
+    }
+    const json = (await res.json()) as {
+      documents?: FirestoreRestDoc[];
+      nextPageToken?: string;
+    };
+    for (const doc of json.documents ?? []) {
+      const parsed = decodeFsRestDoc<Partial<Course>>(doc.fields);
+      if (parsed) results.push(parsed);
+    }
+    pageToken = typeof json.nextPageToken === "string" ? json.nextPageToken : "";
+    if (!pageToken) break;
+  }
+
+  return results;
+}
+
+async function getPublicCourseViaRest(slug: string): Promise<Course | null> {
+  const projectId = getPublicFirestoreProjectId();
+  if (!projectId || !slug) return null;
+  const url = appendPublicApiKey(
+    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      projectId
+    )}/databases/(default)/documents/courses/${encodeURIComponent(slug)}`
+  );
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+    if (res.status === 404) return null;
+    if (!res.ok) return null;
+    const json = (await res.json()) as FirestoreRestDoc;
+    const decoded = decodeFsRestDoc<Course>(json.fields);
+    if (!decoded) return null;
+    const { ownerTokenHash: _th, ownerUid: _ou, ...publicCourse } = decoded;
+    void _th;
+    void _ou;
+    return publicCourse as Course;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -183,10 +371,16 @@ export async function listFsCollection<T>(
     maxPages?: number;
     timeoutMs?: number;
     revalidateSeconds?: number;
+    throwOnError?: boolean;
   }
 ): Promise<T[]> {
   const db = await getAdminDb();
-  if (!db) return [];
+  if (!db) {
+    if (options?.throwOnError) {
+      throw new Error("Admin Firestore unavailable");
+    }
+    return [];
+  }
   const results: T[] = [];
   const pageSize = Math.max(1, Math.min(500, options?.pageSize ?? 200));
   const maxPages =
@@ -216,7 +410,8 @@ export async function listFsCollection<T>(
       lastDoc = snap.docs[snap.docs.length - 1];
     }
     return results;
-  } catch {
+  } catch (err) {
+    if (options?.throwOnError) throw err;
     return results;
   }
 }
@@ -310,9 +505,18 @@ export async function getCloudCertificateByShortCode(
 }
 
 export async function getCloudCourse(slug: string): Promise<Course | null> {
-  const doc = await getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`);
+  const db = await getAdminDb();
+  const doc = db
+    ? await getFsDoc<Course>(`courses/${encodeURIComponent(slug)}`)
+    : await getPublicCourseViaRest(slug);
   if (!doc || doc.status === "deleted" || doc.eduGate?.verdict === "blocked") {
     return null;
+  }
+  if (!db) {
+    const { ownerTokenHash: _th, ownerUid: _ou, ...publicCourse } = doc;
+    void _th;
+    void _ou;
+    return sanitizeCourseCoverForClient(publicCourse as Course);
   }
   return sanitizeCourseCoverForClient(doc);
 }
@@ -335,7 +539,10 @@ export async function getCloudCourseRaw(slug: string): Promise<Course | null> {
 }
 
 export async function getCloudCourseRawCover(slug: string): Promise<string | null> {
-  const doc = await getCloudCourseRaw(slug);
+  const db = await getAdminDb();
+  const doc = db
+    ? await getCloudCourseRaw(slug)
+    : await getPublicCourseViaRest(slug);
   if (!doc || doc.status === "deleted" || doc.eduGate?.verdict === "blocked") {
     return null;
   }
@@ -372,50 +579,31 @@ export async function softDeleteCloudCourse(
 
 async function fetchCloudCoursesUncached(options?: {
   includeOwnerToken?: boolean;
+  throwOnError?: boolean;
 }): Promise<Course[]> {
-  const rows = await listFsCollection<Partial<Course>>("courses", {
-    pageSize: 200,
-    maxPages: 25,
-    maskFields: [
-      "slug",
-      "title",
-      "certificateTitle",
-      "subtitle",
-      "category",
-      "categoryLabel",
-      "instructor",
-      "creatorNames",
-      "creatorProfiles",
-      "creatorHandle",
-      "creatorAvatarUrl",
-      "partnerBadge",
-      "level",
-      "format",
-      "durationHours",
-      "totalMinutes",
-      "language",
-      "languageCode",
-      "sourceKey",
-      "sourceType",
-      "includedVideoIds",
-      "autoDetected",
-      "thumbnailUrl",
-      "coverThumbnailUrl",
-      "primaryYoutubeId",
-      "skills",
-      "isCustomImported",
-      "isMultiCreator",
-      "creatorCount",
-      "verifiedYoutubeUrl",
-      "ownerUid",
-      ...(options?.includeOwnerToken ? ["ownerTokenHash"] : []),
-      "status",
-      "certEligible",
-      "eduGate",
-    ],
-  });
+  const db = await getAdminDb();
+  let rows: Partial<Course>[];
+  if (!db) {
+    if (options?.includeOwnerToken) {
+      if (options?.throwOnError) {
+        throw new Error("Admin Firestore unavailable for owner-token query");
+      }
+      return [];
+    }
+    rows = await listPublicCoursesViaRest({ pageSize: 200, maxPages: 25 });
+  } else {
+    rows = await listFsCollection<Partial<Course>>("courses", {
+      pageSize: 200,
+      maxPages: 25,
+      throwOnError: options?.throwOnError,
+      maskFields: [
+        ...PUBLIC_COURSE_MASK_FIELDS,
+        ...(options?.includeOwnerToken ? ["ownerUid", "ownerTokenHash"] : []),
+      ],
+    });
+  }
 
-  return rows
+  const mapped = rows
     .filter(
       (c): c is Partial<Course> & { slug: string; title: string } =>
         Boolean(
@@ -426,7 +614,7 @@ async function fetchCloudCoursesUncached(options?: {
         )
     )
     .map((c) => {
-      const mapped: Course = {
+      const course: Course = {
         slug: c.slug,
         title: c.title,
         certificateTitle: c.certificateTitle,
@@ -474,7 +662,7 @@ async function fetchCloudCoursesUncached(options?: {
         isMultiCreator: Boolean(c.isMultiCreator),
         creatorCount: c.creatorCount,
         verifiedYoutubeUrl: c.verifiedYoutubeUrl,
-        ownerUid: c.ownerUid,
+        ...(options?.includeOwnerToken && c.ownerUid ? { ownerUid: c.ownerUid } : {}),
         ...(options?.includeOwnerToken && c.ownerTokenHash
           ? { ownerTokenHash: c.ownerTokenHash }
           : {}),
@@ -482,27 +670,68 @@ async function fetchCloudCoursesUncached(options?: {
         certEligible: c.certEligible ?? true,
         eduGate: c.eduGate,
       };
-      return sanitizeCourseCoverForClient(mapped);
+      return sanitizeCourseCoverForClient(course);
     });
+
+  // Keep last complete public snapshot so a transient outage never empties /explore
+  if (!options?.includeOwnerToken && mapped.length > 0) {
+    lastGoodPublicCourses = mapped;
+  }
+  return mapped;
+}
+
+export async function listCloudCoursesWithStatus(options?: {
+  fresh?: boolean;
+  includeOwnerToken?: boolean;
+}): Promise<{ courses: Course[]; complete: boolean }> {
+  if (options?.fresh || options?.includeOwnerToken) {
+    try {
+      const courses = await fetchCloudCoursesUncached({
+        includeOwnerToken: options?.includeOwnerToken,
+        throwOnError: true,
+      });
+      return { courses, complete: true };
+    } catch {
+      return {
+        courses: options?.includeOwnerToken ? [] : (lastGoodPublicCourses ?? []),
+        complete: false,
+      };
+    }
+  }
+  try {
+    const cachedList = unstable_cache(
+      async () =>
+        fetchCloudCoursesUncached({
+          includeOwnerToken: false,
+          throwOnError: true,
+        }),
+      ["veyskill-cloud-courses-list"],
+      { revalidate: 120, tags: ["courses"] }
+    );
+    const courses = await cachedList();
+    if (courses.length > 0) {
+      lastGoodPublicCourses = courses;
+    }
+    return { courses, complete: true };
+  } catch {
+    try {
+      const courses = await fetchCloudCoursesUncached({
+        includeOwnerToken: false,
+        throwOnError: true,
+      });
+      return { courses, complete: true };
+    } catch {
+      return { courses: lastGoodPublicCourses ?? [], complete: false };
+    }
+  }
 }
 
 export async function listCloudCourses(options?: {
   fresh?: boolean;
   includeOwnerToken?: boolean;
 }): Promise<Course[]> {
-  if (options?.fresh || options?.includeOwnerToken) {
-    return fetchCloudCoursesUncached({ includeOwnerToken: options?.includeOwnerToken });
-  }
-  try {
-    const cachedList = unstable_cache(
-      async () => fetchCloudCoursesUncached({ includeOwnerToken: false }),
-      ["veyskill-cloud-courses-list"],
-      { revalidate: 120, tags: ["courses"] }
-    );
-    return await cachedList();
-  } catch {
-    return fetchCloudCoursesUncached({ includeOwnerToken: false });
-  }
+  const result = await listCloudCoursesWithStatus(options);
+  return result.courses;
 }
 
 export interface SourceIndexRecord {

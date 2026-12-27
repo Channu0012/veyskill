@@ -67,7 +67,11 @@ function loadCloudCoursesOnce(): Promise<Course[]> {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { ok?: boolean; courses?: Course[] } | null) => {
         const list = Array.isArray(data?.courses) ? data.courses : [];
-        cachedCloudCourses = list;
+        if (list.length > 0) {
+          cachedCloudCourses = list;
+        } else {
+          cloudCoursesPromise = null;
+        }
         return list;
       })
       .catch(() => {

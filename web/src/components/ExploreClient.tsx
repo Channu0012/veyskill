@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -21,6 +21,7 @@ import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { SearchHighlight } from "@/components/SearchHighlight";
 import { VeyskillSearchLensIcon, VeyskillSparkIcon } from "@/components/VeyskillIcons";
 import { useVeyskillAuth } from "@/lib/authContext";
+import { subscribeCatalogLive } from "@/lib/cloudClient";
 import { CATEGORIES, CURATED_COURSES } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
 import {
@@ -67,16 +68,81 @@ function ExploreInner({
   const router = useRouter();
   const rev = useStorageRevision();
   const { user } = useVeyskillAuth();
+  const [liveCloudCourses, setLiveCloudCourses] = useState<Course[]>([]);
+  const [deletedSlugs, setDeletedSlugs] = useState<ReadonlySet<string>>(() => new Set());
+  const inflightFetchRef = useRef<Promise<void> | null>(null);
+
+  const pullLiveCatalog = useCallback((fresh: boolean) => {
+    if (inflightFetchRef.current && !fresh) return inflightFetchRef.current;
+    const url = fresh ? "/api/courses?fresh=1" : "/api/courses";
+    const req = fetch(url, { cache: fresh ? "no-store" : "default" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { ok?: boolean; courses?: Course[] } | null) => {
+        // Never wipe SSR/local catalog on a transient empty or failed response
+        if (data?.ok && Array.isArray(data.courses) && data.courses.length > 0) {
+          setLiveCloudCourses(data.courses);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (inflightFetchRef.current === req) {
+          inflightFetchRef.current = null;
+        }
+      });
+    inflightFetchRef.current = req;
+    return req;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void pullLiveCatalog(cloudCourses.length === 0);
+    const unsub = subscribeCatalogLive((ev) => {
+      if (!active || !ev?.slug) return;
+      if (ev.action === "deleted") {
+        setDeletedSlugs((prev) => {
+          const next = new Set(prev);
+          next.add(ev.slug);
+          return next;
+        });
+        setLiveCloudCourses((prev) => prev.filter((c) => c.slug !== ev.slug));
+        return;
+      }
+      setDeletedSlugs((prev) => {
+        if (!prev.has(ev.slug)) return prev;
+        const next = new Set(prev);
+        next.delete(ev.slug);
+        return next;
+      });
+      void pullLiveCatalog(true);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [cloudCourses.length, pullLiveCatalog]);
+
   const courses = useMemo(() => {
     const localAndCurated = rev >= 0 ? getAllAvailableCourses() : CURATED_COURSES;
     const bySlug = new Map<string, Course>();
-    for (const c of [...localAndCurated, ...cloudCourses]) {
-      if (c?.slug && !bySlug.has(c.slug)) {
+    const upsert = (c: Course, preferIncomingMeta: boolean) => {
+      if (!c?.slug || deletedSlugs.has(c.slug)) return;
+      if (c.status === "deleted" || c.eduGate?.verdict === "blocked") return;
+      const prev = bySlug.get(c.slug);
+      if (!prev) {
         bySlug.set(c.slug, c);
+        return;
       }
-    }
+      const base = preferIncomingMeta ? prev : c;
+      const win = preferIncomingMeta ? c : prev;
+      const modules =
+        win.modules && win.modules.length > 0 ? win.modules : (base.modules ?? []);
+      bySlug.set(c.slug, { ...base, ...win, modules });
+    };
+    for (const c of localAndCurated) upsert(c, false);
+    for (const c of cloudCourses) upsert(c, false);
+    for (const c of liveCloudCourses) upsert(c, true);
     return Array.from(bySlug.values());
-  }, [rev, cloudCourses]);
+  }, [rev, cloudCourses, liveCloudCourses, deletedSlugs]);
 
   const progressMap: Record<string, CourseProgress> = rev >= 0 ? getAllProgressMap() : {};
   const [query, setQuery] = useState(initialQuery);

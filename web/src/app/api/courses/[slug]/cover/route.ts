@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CURATED_COURSES } from "@/data/courses";
 import { sanitizeCourseCoverUrl } from "@/lib/seo";
-import { getCloudCourseCached, getCloudCourseRaw } from "@/lib/serverFirestoreRest";
+import { getCloudCourseCached, getCloudCourseRawCover } from "@/lib/serverFirestoreRest";
 
 const DATA_URI_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i;
 
@@ -22,20 +22,20 @@ export async function GET(
   }
 
   const curated = CURATED_COURSES.find((c) => c.slug === cleanSlug) ?? null;
-  const rawCloud = curated ? null : await getCloudCourseRaw(cleanSlug);
+  const rawCoverCandidate = curated ? null : await getCloudCourseRawCover(cleanSlug);
   const course =
-    curated ??
-    (rawCloud &&
-    rawCloud.status !== "deleted" &&
-    rawCloud.eduGate?.verdict !== "blocked"
-      ? rawCloud
-      : await getCloudCourseCached(cleanSlug));
+    curated ?? (await getCloudCourseCached(cleanSlug));
 
-  if (!course || course.status === "deleted" || course.eduGate?.verdict === "blocked") {
+  if (!curated && !rawCoverCandidate && (!course || course.status === "deleted" || course.eduGate?.verdict === "blocked")) {
     return NextResponse.json({ ok: false, error: "Course not found." }, { status: 404 });
   }
 
-  const rawCover = (course.coverThumbnailUrl || course.thumbnailUrl || "").trim();
+  const rawCover = (
+    rawCoverCandidate ||
+    course?.coverThumbnailUrl ||
+    course?.thumbnailUrl ||
+    ""
+  ).trim();
   const dataMatch = rawCover.match(DATA_URI_RE);
   if (dataMatch) {
     try {
@@ -57,13 +57,13 @@ export async function GET(
     }
   }
 
-  let redirectTarget = sanitizeCourseCoverUrl(course);
+  let redirectTarget = course ? sanitizeCourseCoverUrl(course) : rawCover;
   if (
     !redirectTarget ||
     redirectTarget.startsWith("data:") ||
-    redirectTarget.includes(`/api/courses/${encodeURIComponent(course.slug)}/cover`)
+    redirectTarget.includes(`/api/courses/${encodeURIComponent(cleanSlug)}/cover`)
   ) {
-    redirectTarget = course.primaryYoutubeId
+    redirectTarget = course?.primaryYoutubeId
       ? `https://i.ytimg.com/vi/${encodeURIComponent(course.primaryYoutubeId)}/hqdefault.jpg`
       : new URL("/brand/icon-512.png", request.nextUrl.origin).toString();
   }
