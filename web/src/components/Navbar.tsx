@@ -20,7 +20,6 @@ import {
   Menu,
   PlayCircle,
   PlusCircle,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -776,9 +775,8 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                       )}
 
                       <div className="space-y-2">
-                        <p className="px-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 inline-flex items-center gap-1.5">
-                          <Sparkles className="w-3 h-3 text-[#4F46E5]" aria-hidden="true" />
-                          <span>Popular Topics</span>
+                        <p className="px-1 text-[10.5px] font-semibold text-slate-400">
+                          Popular Topics
                         </p>
                         <div className="flex flex-wrap gap-1.5 px-1">
                           {POPULAR_SEARCH_TOPICS.map((topic) => (

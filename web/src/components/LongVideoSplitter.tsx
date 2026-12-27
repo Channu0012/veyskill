@@ -8,7 +8,6 @@ import {
   Layers,
   Plus,
   Scissors,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
@@ -301,7 +300,7 @@ export function LongVideoSplitter({
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 ${sourceMeta.tone}`}>
-              <Sparkles className="w-3 h-3" />
+              <Scissors className="w-3 h-3" aria-hidden="true" />
               {sourceMeta.label}
             </span>
             <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-mono-code font-medium text-slate-600 inline-flex items-center gap-1">

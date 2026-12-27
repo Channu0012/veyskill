@@ -44,17 +44,17 @@ export function AutoDetectedMetaStrip({
       className="rounded-2xl bg-[#F8FAFD] border border-slate-200/85 p-3.5 space-y-2.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
-          Auto-detected from YouTube
+        <span className="text-[11px] font-semibold text-slate-500">
+          Course details
         </span>
         {typeof eduScore === "number" && (
           <span
             data-testid="edu-verified-badge"
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-[11px] font-bold text-[#0F766E] tabular-nums"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-[11px] font-semibold text-[#0F766E] tabular-nums"
           >
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
             <span>
-              Verified Edu · {certificateFitScore ?? eduScore}/100
+              Quality {certificateFitScore ?? eduScore}/100
             </span>
           </span>
         )}
@@ -104,7 +104,7 @@ export function AutoDetectedMetaStrip({
 
       {matchedKeywords && matchedKeywords.length > 0 && (
         <p className="text-[11px] text-slate-500 leading-relaxed">
-          Certificate signals:{" "}
+          Topic signals:{" "}
           <span className="font-medium text-slate-700">
             {matchedKeywords.slice(0, 4).join(" · ")}
           </span>

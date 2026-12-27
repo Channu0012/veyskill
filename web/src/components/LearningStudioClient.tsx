@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
   FileText,
   Maximize2,
+  MessageSquare,
   Minimize2,
   Moon,
   PanelLeftClose,
@@ -22,7 +23,6 @@ import {
   Play,
   Plus,
   Search,
-  Sparkles,
   Subtitles,
   Sun,
   Users,
@@ -496,7 +496,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                 : "border-slate-200 bg-white text-[#0B1220] hover:border-[#4F46E5] hover:text-[#4F46E5]"
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Ask AI</span>
           </button>
 

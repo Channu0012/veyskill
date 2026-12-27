@@ -175,7 +175,6 @@ export function HeroBannerCarousel() {
       aria-label="Veyskill featured banners"
       className="vey-hero-canvas relative overflow-hidden pt-4 pb-8 sm:pt-6 sm:pb-10 border-b border-slate-200/60"
     >
-      <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-3.5 sm:space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2 lg:gap-6 min-w-0">

@@ -21,7 +21,6 @@ import {
   MessageSquareText,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Square,
   TrendingUp,
   XCircle,
@@ -628,9 +627,7 @@ export function ModuleAssessmentStage({
             >
               {loadingStart ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Sparkles className="w-4 h-4" />
-              )}
+              ) : null}
               <span>
                 {loadingStart
                   ? "Preparing Assessment..."
@@ -1050,7 +1047,7 @@ export function ModuleAssessmentStage({
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Sparkles className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4" />
               )}
               <span>{submitting ? "Grading Securely..." : "Submit & Check Score"}</span>
             </button>

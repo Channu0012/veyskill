@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { CheckCircle2, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CheckCircle2, ShieldCheck, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
@@ -83,16 +83,10 @@ export function CreatorsPortalClient({
       <main className="flex-1">
         {/* Hero */}
         <section className="vey-hero-canvas relative overflow-hidden py-12 sm:py-16 border-b border-slate-200/60">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 space-y-5">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200 text-xs font-semibold text-[#0D9488]">
-              <VeyskillPlayOrbIcon className="w-4 h-4" />
-              <span>Open to Every Educational YouTube Channel · 2026</span>
-            </div>
-
             <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-[1.08] tracking-tight text-[#0B1220]">
               You Do the Teaching.{" "}
-              <span className="block bg-linear-to-r from-[#4F46E5] via-[#0D9488] to-orange-500 bg-clip-text text-transparent mt-1">
+              <span className="block bg-linear-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent mt-1">
                 We Build Your Classroom.
               </span>
             </h1>
@@ -100,8 +94,8 @@ export function CreatorsPortalClient({
             <p className="text-[#526071] text-sm sm:text-base max-w-3xl leading-relaxed">
               Independent YouTube educators deserve more than comments and scattered links. Veyskill
               wraps your public playlists in focused modules, timestamped AI Q&amp;A, graded checks,
-              orange streak tracking, and QR-verified certificates — while keeping 100% of views,
-              reach, and attribution on your official channel via{" "}
+              daily streak tracking, and QR-verified certificates — while keeping views, reach, and
+              attribution on your official channel via{" "}
               <code className="font-mono-code text-xs px-1.5 py-0.5 rounded bg-slate-100">
                 youtube-nocookie.com
               </code>
@@ -113,7 +107,7 @@ export function CreatorsPortalClient({
                 href="#share-kit"
                 className="btn-press h-11 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-sm font-semibold inline-flex items-center gap-2"
               >
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 <span>Get Your Share Link</span>
               </a>
               <Link
@@ -229,7 +223,7 @@ export function CreatorsPortalClient({
 
               <div className="rounded-2xl border border-slate-200 bg-[#F9FAFB] p-4 space-y-2 text-xs text-slate-600">
                 <p className="flex items-center gap-2 font-semibold text-[#0B1220]">
-                  <Sparkles className="w-4 h-4 text-[#0D9488]" />
+                  <ShieldCheck className="w-4 h-4 text-[#0D9488]" aria-hidden="true" />
                   Guarantees For Every Educator
                 </p>
                 <p>• Zero video downloads, mirroring, or stream interception</p>

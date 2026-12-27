@@ -10,16 +10,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
-import { ArrowRight, Crown, Flame, Pause, Play, Plus, Sparkles, Trophy } from "lucide-react";
+import { ArrowRight, Crown, Flame, Pause, Play, Plus, Trophy } from "lucide-react";
 import { ScrollReveal } from "@/components/MotionPrimitives";
-import { subscribeLeaderboardLive } from "@/lib/cloudClient";
+import { fetchRankingsCoalesced, subscribeLeaderboardLive } from "@/lib/cloudClient";
 import type { PublicRankedLearner } from "@/lib/rankingShared";
-
-interface RankingsPayload {
-  ok?: boolean;
-  leaderboard?: PublicRankedLearner[];
-  totalLearners?: number;
-}
 
 const SLOT_COUNT = 10;
 const FRONT_ANGLE = Math.PI / 2; // sin(θ) = +1 → closest to viewer
@@ -120,10 +114,9 @@ export function TopRankingsPodium() {
   // Fetch real live top 10 standings & react to live rank updates
   useEffect(() => {
     let active = true;
-    fetch("/api/rankings?limit=10", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: RankingsPayload | null) => {
-        if (!active || !data?.ok) return;
+    fetchRankingsCoalesced()
+      .then((data) => {
+        if (!active || !data) return;
         const list = Array.isArray(data.leaderboard) ? data.leaderboard.slice(0, SLOT_COUNT) : [];
         setRows(list);
         setTotalLearners(Number(data.totalLearners) || list.length);
@@ -430,12 +423,9 @@ export function TopRankingsPodium() {
         <ScrollReveal>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div className="space-y-1">
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#4F46E5]">
-                <Trophy className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                <span>Live Leaderboard Orbit</span>
-              </p>
-              <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220] tracking-tight">
-                Top 10 learners, spinning live.
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220] tracking-tight inline-flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-amber-500" aria-hidden="true" />
+                <span>Top Learners</span>
               </h2>
             </div>
 
@@ -638,10 +628,7 @@ export function TopRankingsPodium() {
                       {shortName(peekLearner.publicName)}
                     </p>
                     <p className="font-mono-code text-[9px] sm:text-[10px] font-extrabold text-[#0B1220] tabular-nums inline-flex items-center justify-center gap-1 leading-none">
-                      <span className="inline-flex items-center gap-0.5">
-                        <Sparkles className="w-2.5 h-2.5 text-amber-500" aria-hidden="true" />
-                        {peekLearner.totalXp.toLocaleString()}
-                      </span>
+                      <span>{peekLearner.totalXp.toLocaleString()} XP</span>
                       {peekLearner.currentStreakDays > 0 && (
                         <span className="hidden sm:inline-flex items-center gap-0.5 text-orange-600 font-bold">
                           <Flame className="w-2.5 h-2.5 fill-orange-500 text-orange-500" aria-hidden="true" />

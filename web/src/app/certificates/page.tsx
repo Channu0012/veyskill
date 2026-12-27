@@ -94,7 +94,7 @@ export default function CertificatesPage() {
       <main className="relative flex-1 overflow-hidden">
         <div
           aria-hidden="true"
-          className="vey-dot-field pointer-events-none absolute inset-x-0 top-0 h-80"
+          className="vey-hero-canvas pointer-events-none absolute inset-x-0 top-0 h-80"
         />
         <div className="relative max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 space-y-10">
           {/* Header & Public ID Verifier (Zero sample certificates shown) */}

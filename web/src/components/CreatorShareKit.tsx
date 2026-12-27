@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Copy, Link2, MessageSquareText, Sparkles } from "lucide-react";
+import { Check, Copy, Link2, MessageSquareText } from "lucide-react";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import type { Course } from "@/lib/types";
 
@@ -92,10 +92,6 @@ export function CreatorShareKit({ courses }: CreatorShareKitProps) {
         {/* Left: Copy + Inputs */}
         <div className="lg:col-span-6 space-y-5">
           <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 border border-orange-200/80 text-[11px] font-bold uppercase tracking-[0.14em] text-orange-700">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              Creator Share Kit
-            </span>
             <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B1220] tracking-tight">
               Your lessons stay yours. Give viewers a calmer classroom.
             </h2>

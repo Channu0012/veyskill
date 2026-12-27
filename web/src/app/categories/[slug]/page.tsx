@@ -95,7 +95,7 @@ const CATEGORY_COPY: Record<
   },
   "business-marketing": {
     intro:
-      "Structured digital marketing, SEO, content strategy, and analytics courses built from public YouTube training playlists — screened automatically by EduGate for educational focus.",
+      "Structured digital marketing, SEO, content strategy, and analytics courses built from public YouTube training playlists — screened automatically for educational focus.",
     outcomes: [
       "Study SEO, paid acquisition, and analytics funnels in clear module order",
       "Review key frameworks using active-recall quizzes after each section",
@@ -182,7 +182,6 @@ export default async function CategoryHubPage({ params }: PageProps) {
 
       <main className="flex-1">
         <section className="vey-hero-canvas relative overflow-hidden border-b border-slate-200/60 py-12 sm:py-16">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-600">
               <Link href="/" className="hover:text-[#4F46E5] font-medium">

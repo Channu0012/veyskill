@@ -29,7 +29,6 @@ import {
   Scissors,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Users,
   Video,
@@ -153,7 +152,7 @@ const INITIAL_PIPELINE_STEPS = (modeLabel: string): PipelineStepItem[] => [
   { id: "detect", label: "Detect source & format", detail: modeLabel, status: "done" },
   { id: "timing", label: "Fetch exact timing, chapters & creators", status: "active" },
   { id: "meta", label: "Detect topic, level & language", status: "pending" },
-  { id: "edu", label: "Verify educational content (EduGate)", status: "pending" },
+  { id: "edu", label: "Review educational content", status: "pending" },
   { id: "dedupe", label: "Check catalog for existing course", status: "pending" },
   { id: "build", label: "Structure modules, quizzes & open course", status: "pending" },
 ];
@@ -1653,27 +1652,17 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           aria-hidden="true"
           className="vey-hero-canvas pointer-events-none absolute inset-x-0 top-0 h-[34rem]"
         />
-        <div
-          aria-hidden="true"
-          className="vey-dot-field pointer-events-none absolute inset-x-0 top-0 h-[28rem]"
-        />
 
         <div className="relative max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
           {/* Calm Architectural Centered Hero */}
           <header className="text-center space-y-5 max-w-3xl mx-auto">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/90 shadow-2xs text-[11px] font-bold uppercase tracking-[0.14em] text-[#4F46E5]">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Zero-Click Course Studio</span>
-            </div>
-
             <div className="space-y-3">
               <h1 className="font-display font-extrabold text-3xl sm:text-[3.1rem] leading-[1.06] tracking-tight text-[#0B1220] text-balance">
-                Paste a link. Everything builds &amp; opens itself.
+                Create a course from YouTube
               </h1>
               <p className="text-sm sm:text-base text-[#526071] max-w-2xl mx-auto leading-relaxed">
-                Drop any public YouTube playlist, long lecture, or batch of up to 30 video links.
-                Timing, chapters, topic, language, EduGate checks, and quizzes all detect
-                automatically — zero typing required.
+                Paste a public playlist, long lecture, or up to 30 video links. Durations,
+                chapters, topic, language, and quizzes are structured automatically.
               </p>
             </div>
 
@@ -1686,7 +1675,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
               >
                 {(
                   [
-                    { id: "auto" as const, label: "Auto", shortLabel: "Auto", Icon: Sparkles, accent: "text-[#4F46E5]", testId: "tab-auto" },
+                    { id: "auto" as const, label: "Auto", shortLabel: "Auto", Icon: Link2, accent: "text-[#4F46E5]", testId: "tab-auto" },
                     { id: "playlist" as const, label: "Playlist", shortLabel: "Playlist", Icon: ListVideo, accent: "text-[#4F46E5]", testId: "tab-playlist" },
                     { id: "long-video" as const, label: "Long Split", shortLabel: "Split", Icon: Scissors, accent: "text-[#0D9488]", testId: "tab-long-video" },
                     { id: "multi-creator" as const, label: "Batch Mix", shortLabel: "Batch", Icon: Users, accent: "text-amber-600", testId: "tab-multi-creator" },
@@ -1824,7 +1813,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
                       { label: "Exact timing & hours", Icon: Clock, color: "text-[#4F46E5]" },
                       { label: "Auto chapter splitting", Icon: Scissors, color: "text-[#0D9488]" },
                       { label: "Topic, level & language", Icon: Globe, color: "text-sky-600" },
-                      { label: "EduGate verified", Icon: ShieldCheck, color: "text-emerald-600" },
+                      { label: "Quality reviewed", Icon: ShieldCheck, color: "text-emerald-600" },
                       { label: "Opens full syllabus", Icon: CheckCircle2, color: "text-amber-600" },
                     ].map(({ label, Icon, color }) => (
                       <span

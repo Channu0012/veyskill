@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
+import { checkRateLimit } from "@/lib/capacityControl";
 import {
   formatCertificateTitle,
   generateShortCodeFromSeed,
@@ -107,6 +108,25 @@ export async function POST(request: NextRequest) {
       );
     }
     const sessionUser = sessionPayload.user;
+
+    const rl = await checkRateLimit({
+      bucket: "certificates-issue",
+      identifier: sessionUser.uid,
+      limit: 10,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many certificate requests. Please wait a moment." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rl.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    }
 
     const cleanLearnerName = normalizeCertificateName(body.learnerName);
     if (isInvalidCertificateName(cleanLearnerName, sessionUser.email)) {

@@ -10,9 +10,7 @@ export default function NotFoundPage() {
 
       <main className="flex-1 flex items-center justify-center px-4 py-16">
         <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 sm:p-10 text-center shadow-[0_24px_60px_-24px_rgba(11,18,32,0.12)] space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 border border-indigo-200/80 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
-            404 · Page not found
-          </div>
+          <p className="font-mono-code text-sm font-semibold text-slate-400">404</p>
 
           <div className="space-y-2">
             <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-[#0B1220]">

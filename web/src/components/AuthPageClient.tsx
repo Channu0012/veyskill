@@ -318,11 +318,6 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
 
   return (
     <div className="min-h-screen flex flex-col justify-between relative overflow-hidden bg-linear-to-b from-slate-50 via-white to-slate-50 text-[#0B1220]">
-      {/* Subtle 3D Studio Backdrop — Zero Extra Cards or Text Clutter */}
-      <div
-        aria-hidden="true"
-        className="vey-auth-dot-grid pointer-events-none absolute inset-0 opacity-70"
-      />
       <div
         aria-hidden="true"
         style={{

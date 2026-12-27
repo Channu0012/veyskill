@@ -435,6 +435,56 @@ export function subscribeCatalogLive(
   };
 }
 
+let rankingsInflight: Promise<LiveLeaderboardPayload | null> | null = null;
+let rankingsCache: { at: number; data: LiveLeaderboardPayload } | null = null;
+
+/**
+ * Coalesces simultaneous `GET /api/rankings?limit=10` calls across mounted widgets
+ * (and caches briefly for 2.5s) so a single page load never fires duplicate fetches.
+ */
+export async function fetchRankingsCoalesced(force = false): Promise<LiveLeaderboardPayload | null> {
+  if (typeof window === "undefined") return null;
+  if (!force && rankingsCache && Date.now() - rankingsCache.at < 2500) {
+    return rankingsCache.data;
+  }
+  if (rankingsInflight) return rankingsInflight;
+
+  rankingsInflight = (async () => {
+    try {
+      const res = await fetch("/api/rankings?limit=10", { cache: "no-store" });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        leaderboard?: PublicRankedLearner[];
+        totalLearners?: number;
+        myRank?: number | null;
+        myEntry?: PublicRankedLearner | null;
+        percentile?: number | null;
+        xpToNextRank?: number | null;
+        updatedAt?: string;
+      };
+      if (!data?.ok) return null;
+      const payload: LiveLeaderboardPayload = {
+        leaderboard: Array.isArray(data.leaderboard) ? data.leaderboard : [],
+        totalLearners: Number(data.totalLearners) || 0,
+        myRank: typeof data.myRank === "number" ? data.myRank : null,
+        myEntry: data.myEntry ?? null,
+        percentile: typeof data.percentile === "number" ? data.percentile : null,
+        xpToNextRank: typeof data.xpToNextRank === "number" ? data.xpToNextRank : null,
+        updatedAt: data.updatedAt || new Date().toISOString(),
+      };
+      rankingsCache = { at: Date.now(), data: payload };
+      return payload;
+    } catch {
+      return null;
+    } finally {
+      rankingsInflight = null;
+    }
+  })();
+
+  return rankingsInflight;
+}
+
 export function subscribeLeaderboardLive(
   onUpdate: (payload: LiveLeaderboardPayload) => void
 ): () => void {
@@ -451,32 +501,10 @@ export function subscribeLeaderboardLive(
     if (disposed || inflightFetch || document.visibilityState === "hidden") return;
     inflightFetch = true;
     try {
-      const res = await fetch("/api/rankings?limit=10", { cache: "no-store" });
-      if (!disposed && res.ok) {
-        const data = (await res.json()) as {
-          ok?: boolean;
-          leaderboard?: PublicRankedLearner[];
-          totalLearners?: number;
-          myRank?: number | null;
-          myEntry?: PublicRankedLearner | null;
-          percentile?: number | null;
-          xpToNextRank?: number | null;
-          updatedAt?: string;
-        };
-        if (data?.ok) {
-          onUpdate({
-            leaderboard: Array.isArray(data.leaderboard) ? data.leaderboard : [],
-            totalLearners: Number(data.totalLearners) || 0,
-            myRank: typeof data.myRank === "number" ? data.myRank : null,
-            myEntry: data.myEntry ?? null,
-            percentile: typeof data.percentile === "number" ? data.percentile : null,
-            xpToNextRank: typeof data.xpToNextRank === "number" ? data.xpToNextRank : null,
-            updatedAt: data.updatedAt || new Date().toISOString(),
-          });
-        }
+      const payload = await fetchRankingsCoalesced(true);
+      if (!disposed && payload) {
+        onUpdate(payload);
       }
-    } catch {
-      // Non-blocking fallback
     } finally {
       inflightFetch = false;
     }

@@ -173,7 +173,7 @@ export default function LearnFromYoutubeGuidePage() {
             </h2>
             <p className="text-sm text-[#526071]">
               Paste any public educational playlist, long lecture, or batch of up to 30 videos into
-              Create Course Studio. EduGate automatically screens out songs, movies, and
+              Create Course Studio. Automated screening filters out songs, movies, and
               non-educational clips.
             </p>
             <div className="flex flex-wrap gap-3">

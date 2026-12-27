@@ -88,7 +88,6 @@ export default function GuidesIndexPage() {
 
       <main className="flex-1">
         <section className="vey-hero-canvas relative overflow-hidden border-b border-slate-200/60 py-12 sm:py-16">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <div className="relative max-w-5xl mx-auto px-4 sm:px-6 space-y-4">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-600">
               <Link href="/" className="hover:text-[#4F46E5] font-medium">

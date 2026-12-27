@@ -132,13 +132,6 @@ h4,
     linear-gradient(180deg, #fcfdff 0%, #ffffff 100%);
 }
 
-.vey-dot-field {
-  background-image: radial-gradient(rgba(15, 23, 42, 0.085) 1px, transparent 1px);
-  background-size: 24px 24px;
-  mask-image: radial-gradient(ellipse 82% 72% at 50% 34%, #000 18%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 82% 72% at 50% 34%, #000 18%, transparent 100%);
-}
-
 .vey-section-band {
   background: linear-gradient(180deg, #f8fafd 0%, #f5f7fb 50%, #f8fafd 100%);
   border-top: 1px solid rgba(15, 23, 42, 0.06);
@@ -1413,11 +1406,6 @@ h4,
 
 .vey-auth-aurora {
   animation: authAuroraShift 12s ease-in-out infinite;
-}
-
-.vey-auth-dot-grid {
-  background-image: radial-gradient(rgba(100, 116, 139, 0.16) 1px, transparent 1px);
-  background-size: 26px 26px;
 }
 
 .vey-auth-3d-card {

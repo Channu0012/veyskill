@@ -8,7 +8,6 @@ import {
   Clock,
   ExternalLink,
   Search,
-  Sparkles,
   X,
 } from "lucide-react";
 import { CATEGORIES } from "@/data/courses";
@@ -326,7 +325,7 @@ export function InstitutionCoursePicker({
       <div className={`${maxListHeightClass} overflow-y-auto space-y-2 pr-1`}>
         {shownCourses.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center space-y-1.5">
-            <Sparkles className="w-5 h-5 text-slate-400 mx-auto" aria-hidden="true" />
+            <Search className="w-5 h-5 text-slate-400 mx-auto" aria-hidden="true" />
             <p className="text-xs font-bold text-[#0B1220]">No matching courses</p>
             <p className="text-[11px] text-slate-500">
               Try another keyword or clear your category filter.

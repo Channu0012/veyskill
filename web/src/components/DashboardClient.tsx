@@ -27,6 +27,7 @@ import { EditCourseModal } from "@/components/EditCourseModal";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { getCertificateDisplayTitle, getCertificateShortCode } from "@/lib/certificateFormat";
 import {
+  fetchRankingsCoalesced,
   subscribeCatalogLive,
   subscribeLeaderboardLive,
   subscribeLocalLiveEvents,
@@ -129,32 +130,17 @@ export function DashboardClient() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/rankings?limit=10", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            ok?: boolean;
-            leaderboard?: RankedRow[];
-            totalLearners?: number;
-            myRank?: number | null;
-            myEntry?: RankedRow | null;
-            xpToNextRank?: number | null;
-            updatedAt?: string;
-          } | null
-        ) => {
-          if (active && data?.ok) {
-            setLeaderboard((data.leaderboard ?? []).slice(0, 10));
-            setTotalLearners(data.totalLearners ?? 0);
-            setServerMyRank(typeof data.myRank === "number" ? data.myRank : null);
-            setServerMyEntry(data.myEntry ?? null);
-            setServerXpToNext(
-              typeof data.xpToNextRank === "number" ? data.xpToNextRank : null
-            );
-            setLastSyncedAt(data.updatedAt || new Date().toISOString());
-          }
+    fetchRankingsCoalesced()
+      .then((data) => {
+        if (active && data) {
+          setLeaderboard(data.leaderboard.slice(0, 10));
+          setTotalLearners(data.totalLearners);
+          setServerMyRank(data.myRank);
+          setServerMyEntry(data.myEntry);
+          setServerXpToNext(data.xpToNextRank);
+          setLastSyncedAt(data.updatedAt);
         }
-      )
+      })
       .catch(() => {})
       .finally(() => {
         if (active) setLoadingBoard(false);
@@ -354,7 +340,6 @@ export function DashboardClient() {
       <main className="flex-1">
         {/* Clean Productive Header & Tab Bar */}
         <section className="vey-hero-canvas relative overflow-hidden border-b border-slate-200/70">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-5 sm:pt-11 sm:pb-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">

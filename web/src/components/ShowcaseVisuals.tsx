@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Clock, Play, Sparkles } from "lucide-react";
+import { CheckCircle2, Clock, MessageSquare, Play } from "lucide-react";
 import {
   VeyskillAiPrismIcon,
   VeyskillSplitTimelineIcon,
@@ -168,8 +168,8 @@ export function CalmAutoFlowVisual() {
 
       <div className="grid grid-cols-2 gap-2.5 text-xs">
         <div className="rounded-xl bg-[#F9FAFB] border border-slate-200/80 p-2.5 flex items-center gap-2">
-          <Sparkles className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" aria-hidden="true" />
-          <span className="font-semibold text-[#0B1220] truncate">AI Notes Ready</span>
+          <MessageSquare className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" aria-hidden="true" />
+          <span className="font-semibold text-[#0B1220] truncate">Notes &amp; Q&amp;A Ready</span>
         </div>
         <div className="rounded-xl bg-[#F9FAFB] border border-slate-200/80 p-2.5 flex items-center gap-2">
           <CheckCircle2 className="w-3.5 h-3.5 text-[#0D9488] shrink-0" aria-hidden="true" />

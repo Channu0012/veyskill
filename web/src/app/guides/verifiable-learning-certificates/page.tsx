@@ -104,7 +104,7 @@ export default function VerifiableCertificatesGuidePage() {
                 Why entertainment videos are blocked
               </h2>
               <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                EduGate screens titles, metadata, and YouTube categories before publishing courses
+                Automated content screening checks titles, metadata, and YouTube categories before publishing courses
                 so certificates cannot be generated from songs, movies, vlogs, or comedy clips.
               </p>
             </div>

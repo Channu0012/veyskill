@@ -632,12 +632,9 @@ export function DashboardSettingsPanel() {
               <p className="text-xs text-slate-500 leading-relaxed">
                 Pick <strong className="text-[#0B1220]">Momo</strong> or{" "}
                 <strong className="text-[#0B1220]">Mili</strong> — anyone of any gender can pick
-                either friendly study companion, or turn it Off anytime.
+                either study companion, or turn it Off anytime.
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200/70 text-[10.5px] font-bold text-rose-600 shrink-0">
-              Lovely 3–13m
-            </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-xs font-semibold">

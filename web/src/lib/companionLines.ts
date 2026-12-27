@@ -136,7 +136,7 @@ const MILI_LINES: Record<CompanionAction, string[]> = {
     "Let's explore together!",
   ],
   create: [
-    "Let's build magic together.",
+    "Let's build something great.",
     "Best duo right here.",
     "Creating with you? Yes please.",
     "New course, new sparks.",
@@ -242,7 +242,7 @@ const MOMO_LINES: Record<CompanionAction, string[]> = {
     "Little heart for you!",
     "Too cute, too smart.",
     "Saving my cheers for you.",
-    "Honestly? You're magic.",
+    "Honestly? You're brilliant.",
   ],
   kiss: [
     "Big wink. Keep winning.",
@@ -275,7 +275,7 @@ const MOMO_LINES: Record<CompanionAction, string[]> = {
     "Let's explore together!",
   ],
   create: [
-    "Let's build magic together.",
+    "Let's build something great.",
     "Best duo right here.",
     "Making this look easy.",
     "New course, new sparks.",

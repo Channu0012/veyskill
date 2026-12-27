@@ -4,7 +4,7 @@ import {
   isLocalDevRequest,
   validateSameOrigin,
 } from "@/lib/authSession";
-import { kvGetJson, kvSetJson } from "@/lib/capacityControl";
+import { checkRateLimit, kvGetJson, kvSetJson } from "@/lib/capacityControl";
 import { getAdminDb, hasAdminCredentials } from "@/lib/firebaseAdmin";
 import {
   computeDateKey,
@@ -109,6 +109,25 @@ export async function POST(request: NextRequest) {
     );
   }
   const user = sessionPayload.user;
+
+  const rl = await checkRateLimit({
+    bucket: "user-sync",
+    identifier: user.uid,
+    limit: 30,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Syncing too fast. Please try again in a moment." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  }
 
   try {
     const body = (await request.json()) as {

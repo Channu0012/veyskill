@@ -55,7 +55,7 @@ const PILLARS = [
   },
   {
     title: "Automated Education Screening",
-    body: "EduGate evaluates metadata and categories to keep songs, movies, memes, and unrelated entertainment out of structured courses so completion records reflect real study.",
+    body: "Automated screening evaluates metadata and categories to keep songs, movies, memes, and unrelated entertainment out of structured courses so completion records reflect real study.",
   },
   {
     title: "Server-Graded Mastery Checks",
@@ -130,7 +130,6 @@ export default function AboutPage() {
       <main className="flex-1">
         {/* Hero */}
         <section className="vey-hero-canvas relative overflow-hidden border-b border-slate-200/60 py-14 sm:py-20">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <div className="relative max-w-5xl mx-auto px-4 sm:px-6 space-y-5">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-600">
               <Link href="/" className="hover:text-[#4F46E5] font-medium">

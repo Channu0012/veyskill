@@ -296,9 +296,6 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
             <ScrollReveal>
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div className="max-w-2xl space-y-3">
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5]">
-                    Built For Deep Focus
-                  </p>
                   <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#0B1220] tracking-tight">
                     Structured courses out of public YouTube lectures.
                   </h2>
@@ -688,8 +685,8 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                             <div className="relative h-16 w-16 rounded-full border-2 border-white/30 bg-white/10 flex items-center justify-center font-display font-extrabold text-2xl">
                               {countdownVal}
                             </div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-teal-300 font-bold">
-                              Starting Up Next Episode
+                            <p className="text-xs font-semibold text-teal-300">
+                              Up next
                             </p>
                             <p className="font-display font-bold text-base sm:text-lg">
                               Module 02 · Sequential Focus Layer
@@ -708,7 +705,7 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
                         {flowPhase === "switched" && (
                           <div className="absolute bottom-3 left-3 right-3 rounded-xl apple-glass px-4 py-2.5 flex items-center justify-between text-xs text-[#0B1220] animate-fade-up">
                             <span className="font-bold text-[#0D9488]">
-                              ✓ Auto-Advanced Seamlessly to Next Chapter
+                              Advancing to next lesson
                             </span>
                             <Link
                               href="/explore"
@@ -785,9 +782,6 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
             <ScrollReveal>
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="max-w-3xl space-y-2">
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0D9488]">
-                    For Every Educator on YouTube
-                  </p>
                   <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
                     Built to honor independent YouTube teachers everywhere.
                   </h2>
@@ -871,7 +865,6 @@ export function HomeClient({ initialCloudCourses = [] }: HomeClientProps) {
 
         {/* 6. CLOSING STRIP */}
         <section className="vey-hero-canvas relative overflow-hidden py-20 sm:py-28 border-t border-slate-200/55">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <ScrollReveal>
             <div className="relative max-w-3xl mx-auto px-4 sm:px-6 text-center space-y-6">
               <VeyskillLogo size="lg" className="justify-center" />

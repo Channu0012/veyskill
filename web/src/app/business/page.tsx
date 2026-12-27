@@ -54,7 +54,7 @@ const VALUE_PILLARS = [
     metric: "Live Today",
     kind: "enterprise" as const,
     summary:
-      "Bundle curated and EduGate-verified courses into one invite-only URL with seat caps, optional email-domain lock, target passing scores, deadlines, and owner-only CSV compliance reports.",
+      "Bundle curated and verified courses into one invite-only URL with seat caps, optional email-domain lock, target passing scores, deadlines, and owner-only CSV compliance reports.",
   },
   {
     title: "3. Server-Verified Mastery Proof",
@@ -284,7 +284,6 @@ export default function BusinessMonetizationPage() {
       <main className="flex-1">
         {/* Hero */}
         <section className="vey-hero-canvas relative overflow-hidden py-12 sm:py-16 border-b border-slate-200/60">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
 
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-6">
@@ -799,7 +798,7 @@ export default function BusinessMonetizationPage() {
                 Launch A Verified Team Onboarding Pathway
               </h2>
               <p className="text-sm text-[#526071] leading-relaxed">
-                Pick from curated tracks or any EduGate-verified course created on Veyskill.
+                Pick from curated tracks or any verified course created on Veyskill.
                 Members join with your private invite link, progress verifies server-side, and
                 only the owner sees emails or exports CSV compliance reports.
               </p>

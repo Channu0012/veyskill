@@ -71,11 +71,8 @@ export default async function CreateCoursePage({ searchParams }: CreateCoursePag
         <section className="border-t border-slate-200/70 bg-[#F8FAFD] py-14 sm:py-16">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="max-w-2xl space-y-2.5">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
-                How It Works
-              </p>
               <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0B1220] tracking-tight">
-                Build a distraction-focused course from YouTube in three steps.
+                Build a structured course from YouTube in three steps.
               </h2>
               <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
                 Paste a public educational playlist, split a multi-hour video into sequential
@@ -102,8 +99,8 @@ export default async function CreateCoursePage({ searchParams }: CreateCoursePag
                   2. Automatic Education Screening
                 </h3>
                 <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
-                  EduGate checks titles, metadata, and categories to filter out songs, movies,
-                  vlogs, and entertainment clips so courses stay focused on learning.
+                  Automated screening checks titles, metadata, and categories to filter out songs,
+                  movies, vlogs, and entertainment clips so courses stay focused on learning.
                 </p>
               </article>
 

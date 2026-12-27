@@ -12,7 +12,6 @@ import {
   Loader2,
   Mail,
   ShieldCheck,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -735,10 +734,6 @@ export function InstitutionOnboardingClient({ initialType, initialCourses }: Pro
             <div className="min-w-0 lg:col-span-6 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_18px_50px_-24px_rgba(11,18,32,0.1)] space-y-4">
               {type === "university" ? (
                 <div className="space-y-4">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
-                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    Multi-College Architecture
-                  </div>
                   <h2 className="font-display text-xl font-bold text-[#0B1220]">
                     How your University Hub works
                   </h2>

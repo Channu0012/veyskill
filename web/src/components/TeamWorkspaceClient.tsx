@@ -19,7 +19,6 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -743,8 +742,8 @@ export function TeamWorkspaceClient({
             )}
 
             <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0D9488]">
-                <Sparkles className="w-3.5 h-3.5" />
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#0D9488]">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 Creator 20% Attribution Pool
               </div>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">

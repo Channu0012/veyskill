@@ -11,7 +11,6 @@ import {
   Link2,
   PlayCircle,
   RotateCcw,
-  Sparkles,
   X,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -193,13 +192,8 @@ function ExploreInner({
       <main className="flex-1 overflow-x-clip">
         {/* Elevated Editorial Discovery Hero */}
         <section className="vey-hero-canvas relative border-b border-slate-200/70">
-          <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-9 sm:pt-14 sm:pb-11 space-y-6">
             <div className="max-w-2xl mx-auto text-center space-y-4">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/90 text-[11px] font-bold uppercase tracking-[0.14em] text-[#4F46E5] shadow-2xs">
-                <Sparkles className="w-3 h-3" aria-hidden="true" />
-                <span>Curated Course Library</span>
-              </div>
               <h1 className="font-display font-extrabold text-3xl sm:text-[2.75rem] leading-[1.06] tracking-[-0.035em] text-[#0B1220]">
                 Learn what matters,{" "}
                 <span className="bg-linear-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent sm:whitespace-nowrap">

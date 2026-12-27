@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Clock, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowUp, Clock, MessageSquare, RotateCcw, X } from "lucide-react";
 import { useVeyskillAuth } from "@/lib/authContext";
 import type {
   ChapterTimestamp,
@@ -328,7 +328,7 @@ export function AskVeyskillDrawer({
                 : "bg-slate-100 text-[#0B1220]"
             }`}
           >
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
+            <MessageSquare className="w-4 h-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <h2 className="font-display font-bold text-sm tracking-tight">Veyskill AI</h2>

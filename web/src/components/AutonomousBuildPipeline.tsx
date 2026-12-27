@@ -15,7 +15,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
 } from "lucide-react";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { formatTotalMinutesExact } from "@/lib/youtubeLongSplitter";
@@ -131,16 +130,16 @@ export function AutonomousBuildPipeline({
               ) : isReadyToCreate ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-[#0F766E]">
                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Auto-Detected · Ready</span>
+                  <span>Ready to create</span>
                 </span>
               ) : isFailed ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
                   <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{status === "blocked" ? "Blocked by EduGate" : "Needs Attention"}</span>
+                  <span>{status === "blocked" ? "Not educational content" : "Needs attention"}</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[#4338CA]">
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                   <span>{modeLabel}</span>
                 </span>
               )}
@@ -418,7 +417,6 @@ export function AutonomousBuildPipeline({
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4 text-rose-500" aria-hidden="true" />
                     <span>Create Course</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </>
