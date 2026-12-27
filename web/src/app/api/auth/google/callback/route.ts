@@ -109,7 +109,10 @@ async function unifyGoogleUserAccount(
     updatedAt: nowIso,
   };
 
-  await persistAccount(account, hostname);
+  const persistRes = await persistAccount(account, hostname);
+  if (!persistRes.ok) {
+    throw new Error("ACCOUNT_SAVE_FAILED");
+  }
   if (droppedUnverifiedPassword) {
     await kvDel(`acct_sv:${accountKey}`);
   }
@@ -127,6 +130,17 @@ async function unifyGoogleUserAccount(
     },
     sessionVersion,
   };
+}
+
+function buildLoginErrorUrl(origin: string, returnTo: string, errorCode: string): URL {
+  const safeReturn =
+    returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
+      ? returnTo
+      : "/dashboard";
+  const url = new URL("/login", origin);
+  url.searchParams.set("next", safeReturn);
+  url.searchParams.set("auth_error", errorCode);
+  return url;
 }
 
 export async function GET(request: NextRequest) {
@@ -148,13 +162,14 @@ export async function GET(request: NextRequest) {
   const oauthError = request.nextUrl.searchParams.get("error");
 
   const stored = parseStateCookie(request.cookies.get(OAUTH_STATE_COOKIE_NAME)?.value);
-  const returnTo = stored?.returnTo ?? "/";
+  const returnTo = stored?.returnTo ?? "/dashboard";
 
   if (oauthError || !code || !state || !stored || stored.state !== state) {
     const failRes = NextResponse.redirect(
-      new URL(
-        `${returnTo}?auth_error=${encodeURIComponent(oauthError || "oauth_state_mismatch")}`,
-        request.nextUrl.origin
+      buildLoginErrorUrl(
+        request.nextUrl.origin,
+        returnTo,
+        oauthError || "oauth_state_mismatch"
       )
     );
     failRes.headers.set("Cache-Control", "no-store");
@@ -165,19 +180,34 @@ export async function GET(request: NextRequest) {
   const rawGoogleUser = await exchangeGoogleAuthCode(code, stored.redirectUri);
   if (!rawGoogleUser) {
     const failRes = NextResponse.redirect(
-      new URL(`${returnTo}?auth_error=oauth_exchange_failed`, request.nextUrl.origin)
+      buildLoginErrorUrl(request.nextUrl.origin, returnTo, "oauth_exchange_failed")
     );
     failRes.headers.set("Cache-Control", "no-store");
     failRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
     return failRes;
   }
 
-  const { user, sessionVersion } = await unifyGoogleUserAccount(
-    rawGoogleUser,
-    request.nextUrl.hostname
-  );
+  let unified: { user: VeyskillUser; sessionVersion: number };
+  try {
+    unified = await unifyGoogleUserAccount(rawGoogleUser, request.nextUrl.hostname);
+  } catch {
+    const failRes = NextResponse.redirect(
+      buildLoginErrorUrl(request.nextUrl.origin, returnTo, "account_save_failed")
+    );
+    failRes.headers.set("Cache-Control", "no-store");
+    failRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
+    return failRes;
+  }
+  const { user, sessionVersion } = unified;
   const sessionToken = createSignedSessionToken(user, sessionVersion);
-  const okRes = NextResponse.redirect(new URL(returnTo, request.nextUrl.origin));
+  const targetOrigin = (() => {
+    try {
+      return new URL(stored.redirectUri).origin;
+    } catch {
+      return request.nextUrl.origin;
+    }
+  })();
+  const okRes = NextResponse.redirect(new URL(returnTo, targetOrigin));
   okRes.headers.set("Cache-Control", "no-store");
   okRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
   okRes.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
@@ -242,10 +272,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { user, sessionVersion } = await unifyGoogleUserAccount(
-      rawGoogleUser,
-      request.nextUrl.hostname
-    );
+    let unified: { user: VeyskillUser; sessionVersion: number };
+    try {
+      unified = await unifyGoogleUserAccount(rawGoogleUser, request.nextUrl.hostname);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Could not save your account right now. Please try again." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const { user, sessionVersion } = unified;
     const sessionToken = createSignedSessionToken(user, sessionVersion);
     const res = NextResponse.json(
       {

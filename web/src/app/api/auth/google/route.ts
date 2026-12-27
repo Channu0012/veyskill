@@ -46,12 +46,31 @@ export async function GET(request: NextRequest) {
 
   if (!clientId) {
     return NextResponse.redirect(
-      new URL(`${returnTo}?auth_error=missing_oauth_client`, request.nextUrl.origin)
+      new URL(
+        `/login?next=${encodeURIComponent(returnTo)}&auth_error=missing_oauth_client`,
+        request.nextUrl.origin
+      )
     );
   }
 
   const state = crypto.randomBytes(24).toString("base64url");
   const redirectUri = resolveGoogleRedirectUri(request);
+
+  // Align local dev cookie host (127.0.0.1 vs localhost) so the OAuth state cookie
+  // is ALWAYS sent back to /api/auth/google/callback after choosing a Google account.
+  const hostHeader = (request.headers.get("host") || "").toLowerCase();
+  const redirectOrigin = new URL(redirectUri).origin;
+  if (
+    process.env.NODE_ENV !== "production" &&
+    hostHeader.startsWith("127.0.0.1:") &&
+    redirectOrigin.startsWith("http://localhost:")
+  ) {
+    const aligned = new URL("/api/auth/google", redirectOrigin);
+    aligned.searchParams.set("returnTo", returnTo);
+    const hopRes = NextResponse.redirect(aligned.toString());
+    hopRes.headers.set("Cache-Control", "no-store");
+    return hopRes;
+  }
 
   const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   authUrl.searchParams.set("client_id", clientId);
