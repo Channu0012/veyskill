@@ -87,7 +87,7 @@ export function CreatorsPortalClient({
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 space-y-5">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200 text-xs font-semibold text-[#0D9488]">
               <VeyskillPlayOrbIcon className="w-4 h-4" />
-              <span>Open to Every Educational YouTube Channel · 2027</span>
+              <span>Open to Every Educational YouTube Channel · 2026</span>
             </div>
 
             <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-[1.08] tracking-tight text-[#0B1220]">

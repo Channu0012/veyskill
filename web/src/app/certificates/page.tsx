@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Lock, Search, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { JsonLd } from "@/components/JsonLd";
 import { SpotlightTiltCard } from "@/components/MotionPrimitives";
 import { VeyskillCredentialCrestIcon } from "@/components/VeyskillIcons";
 import { getCertificateDisplayTitle, getCertificateShortCode } from "@/lib/certificateFormat";
+import { absoluteUrl, buildBreadcrumbJsonLd, buildFaqJsonLd, SITE_URL } from "@/lib/seo";
 import { CURATED_COURSES } from "@/data/courses";
 import {
   computeCourseCompletion,
@@ -18,6 +20,36 @@ import {
 } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
 import type { Course, CourseProgress, IssuedCertificate } from "@/lib/types";
+
+const CERTIFICATES_JSON_LD = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${SITE_URL}/certificates#webpage`,
+    url: absoluteUrl("/certificates"),
+    name: "Verify & View Learning Certificates | Veyskill",
+    description:
+      "View your earned Veyskill completion certificates and verify QR or SHA-256 credentials issued after passing graded module assessments.",
+    isPartOf: { "@id": `${SITE_URL}/#website` },
+    inLanguage: "en",
+  },
+  buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Earned Certificates", path: "/certificates" },
+  ]),
+  buildFaqJsonLd([
+    {
+      question: "How do I unlock a Veyskill completion certificate?",
+      answer:
+        "Complete every lesson in a course and score 70% or higher on all graded module assessments to unlock your official QR-verified completion certificate.",
+    },
+    {
+      question: "How can employers or colleges verify a Veyskill certificate?",
+      answer:
+        "Employers can scan the certificate QR code or enter the issued credential ID or short verification code on the Veyskill Certificates page to inspect the read-only record.",
+    },
+  ]),
+];
 
 export default function CertificatesPage() {
   const router = useRouter();
@@ -56,6 +88,7 @@ export default function CertificatesPage() {
 
   return (
     <div className="min-h-screen flex flex-col vey-page-shell">
+      <JsonLd data={CERTIFICATES_JSON_LD} />
       <Navbar />
 
       <main className="relative flex-1 overflow-hidden">

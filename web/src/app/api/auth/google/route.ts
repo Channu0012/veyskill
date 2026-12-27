@@ -18,6 +18,28 @@ function resolveGoogleRedirectUri(request: NextRequest): string {
   return `${request.nextUrl.origin}/api/auth/google/callback`;
 }
 
+function getOAuthStateSigningSecret(): string {
+  const configured = process.env.AUTH_SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing AUTH_SESSION_SECRET in production environment");
+  }
+  return "veyskill_local_dev_only_secret";
+}
+
+function signStateCookiePayload(payload: {
+  state: string;
+  redirectUri: string;
+  returnTo: string;
+}): string {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getOAuthStateSigningSecret())
+    .update(`oauth_state:${body}`, "utf8")
+    .digest("base64url");
+  return `${body}.${sig}`;
+}
+
 export async function GET(request: NextRequest) {
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
   const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"));
@@ -40,8 +62,9 @@ export async function GET(request: NextRequest) {
   authUrl.searchParams.set("prompt", "select_account");
   authUrl.searchParams.set("access_type", "online");
 
-  const stateCookiePayload = JSON.stringify({ state, redirectUri, returnTo });
+  const stateCookiePayload = signStateCookiePayload({ state, redirectUri, returnTo });
   const res = NextResponse.redirect(authUrl.toString());
+  res.headers.set("Cache-Control", "no-store");
   res.cookies.set(OAUTH_STATE_COOKIE_NAME, stateCookiePayload, {
     httpOnly: true,
     sameSite: "lax",

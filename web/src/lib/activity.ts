@@ -1,3 +1,8 @@
+import {
+  readConsentStorage,
+  removeConsentStorage,
+  writeConsentStorage,
+} from "@/lib/consent";
 import { emitStorageChange } from "@/lib/storage";
 import type { CompanionPreference, StreakState } from "@/lib/types";
 
@@ -69,7 +74,7 @@ export type CompanionTriggerAction = CompanionAction;
 export function getUserStudyPreferences(): UserStudyPreferences | null {
   if (!safeWin()) return null;
   try {
-    const raw = window.localStorage.getItem(STUDY_PREFS_KEY);
+    const raw = readConsentStorage(STUDY_PREFS_KEY, "personalization");
     if (!raw) return null;
     const p = JSON.parse(raw) as Partial<UserStudyPreferences>;
     if (!p.goal || !p.vibe || !p.dailyMinutes) return null;
@@ -86,9 +91,10 @@ export function getUserStudyPreferences(): UserStudyPreferences | null {
 
 export function setUserStudyPreferences(prefs: Omit<UserStudyPreferences, "updatedAt">): void {
   if (!safeWin()) return;
-  window.localStorage.setItem(
+  writeConsentStorage(
     STUDY_PREFS_KEY,
-    JSON.stringify({ ...prefs, updatedAt: new Date().toISOString() })
+    JSON.stringify({ ...prefs, updatedAt: new Date().toISOString() }),
+    "personalization"
   );
   emitStorageChange();
 }
@@ -124,7 +130,7 @@ const TIMER_AMBIENT_KEY = "veyskill_timer_ambient_v1";
 
 export function getCompanionCadence(): CompanionCadenceMode {
   if (!safeWin()) return "charming";
-  const raw = window.localStorage.getItem(COMPANION_CADENCE_KEY);
+  const raw = readConsentStorage(COMPANION_CADENCE_KEY, "personalization");
   if (raw === "milestones" || raw === "charming" || raw === "calm" || raw === "active") {
     return raw;
   }
@@ -133,19 +139,19 @@ export function getCompanionCadence(): CompanionCadenceMode {
 
 export function setCompanionCadence(mode: CompanionCadenceMode): void {
   if (!safeWin()) return;
-  window.localStorage.setItem(COMPANION_CADENCE_KEY, mode);
+  writeConsentStorage(COMPANION_CADENCE_KEY, mode, "personalization");
   emitStorageChange();
 }
 
 export function getCompanionSoundEnabled(): boolean {
   if (!safeWin()) return true;
-  const raw = window.localStorage.getItem(COMPANION_SOUND_KEY);
+  const raw = readConsentStorage(COMPANION_SOUND_KEY, "personalization");
   return raw !== "0";
 }
 
 export function setCompanionSoundEnabled(enabled: boolean): void {
   if (!safeWin()) return;
-  window.localStorage.setItem(COMPANION_SOUND_KEY, enabled ? "1" : "0");
+  writeConsentStorage(COMPANION_SOUND_KEY, enabled ? "1" : "0", "personalization");
   emitStorageChange();
 }
 
@@ -163,7 +169,7 @@ export function getTimerAmbientSettings(): TimerAmbientSettings {
   };
   if (!safeWin()) return defaults;
   try {
-    const raw = window.localStorage.getItem(TIMER_AMBIENT_KEY);
+    const raw = readConsentStorage(TIMER_AMBIENT_KEY, "personalization");
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<TimerAmbientSettings>;
     return {
@@ -188,7 +194,7 @@ export function getTimerAmbientSettings(): TimerAmbientSettings {
 export function saveTimerAmbientSettings(next: TimerAmbientSettings): void {
   if (!safeWin()) return;
   try {
-    window.localStorage.setItem(TIMER_AMBIENT_KEY, JSON.stringify(next));
+    writeConsentStorage(TIMER_AMBIENT_KEY, JSON.stringify(next), "personalization");
   } catch {
     // Ignore storage quota errors
   }
@@ -300,7 +306,7 @@ export interface PersistedTimerState {
 }
 
 function safeWin(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  return typeof window !== "undefined";
 }
 
 export function getLocalDateKey(): string {
@@ -314,7 +320,7 @@ export function getLocalDateKey(): string {
 function readMap(key: string): Record<string, number> {
   if (!safeWin()) return {};
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = readConsentStorage(key, "learningProgress");
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const out: Record<string, number> = {};
@@ -342,7 +348,7 @@ export function recordLocalActivityEvent(delta = 1, dateKey = getLocalDateKey())
   try {
     const counts = readMap(ACTIVITY_COUNTS_KEY);
     counts[dateKey] = Math.min(240, (counts[dateKey] ?? 0) + Math.max(1, Math.round(delta)));
-    window.localStorage.setItem(ACTIVITY_COUNTS_KEY, JSON.stringify(counts));
+    writeConsentStorage(ACTIVITY_COUNTS_KEY, JSON.stringify(counts), "learningProgress");
     emitStorageChange();
   } catch {
     // Ignore storage quota errors
@@ -360,8 +366,8 @@ export function recordCompletedFocusMinutes(
   counts[dateKey] = Math.min(240, (counts[dateKey] ?? 0) + 1);
   if (safeWin()) {
     try {
-      window.localStorage.setItem(FOCUS_MINUTES_KEY, JSON.stringify(focus));
-      window.localStorage.setItem(ACTIVITY_COUNTS_KEY, JSON.stringify(counts));
+      writeConsentStorage(FOCUS_MINUTES_KEY, JSON.stringify(focus), "learningProgress");
+      writeConsentStorage(ACTIVITY_COUNTS_KEY, JSON.stringify(counts), "learningProgress");
       emitStorageChange();
     } catch {
       // Ignore storage quota errors
@@ -453,19 +459,19 @@ export function computeLocalStreakStats(countsByDay: Record<string, number>): {
 
 export function getUserGenderProfile(): UserGenderProfile | null {
   if (!safeWin()) return null;
-  const val = window.localStorage.getItem(USER_GENDER_KEY);
+  const val = readConsentStorage(USER_GENDER_KEY, "personalization");
   if (val === "boy" || val === "girl" || val === "unspecified") return val;
   return null;
 }
 
 export function setUserGenderProfile(gender: UserGenderProfile): void {
   if (!safeWin()) return;
-  window.localStorage.setItem(USER_GENDER_KEY, gender);
+  writeConsentStorage(USER_GENDER_KEY, gender, "personalization");
   const buddy = resolveSameGenderCompanion(gender);
-  window.localStorage.setItem(COMPANION_PREF_KEY, buddy);
+  writeConsentStorage(COMPANION_PREF_KEY, buddy, "personalization");
   if (gender !== "unspecified") {
-    window.localStorage.setItem(COMPANION_AUTO_KEY, "1");
-    window.localStorage.removeItem(COMPANION_SNOOZE_KEY);
+    writeConsentStorage(COMPANION_AUTO_KEY, "1", "personalization");
+    removeConsentStorage(COMPANION_SNOOZE_KEY, "personalization");
   }
   emitStorageChange();
 }
@@ -474,59 +480,59 @@ export function getCompanionPreference(): CompanionPreference | null {
   if (!safeWin()) return null;
   const gender = getUserGenderProfile();
   if (gender) return resolveSameGenderCompanion(gender);
-  const val = window.localStorage.getItem(COMPANION_PREF_KEY);
+  const val = readConsentStorage(COMPANION_PREF_KEY, "personalization");
   if (val === "girl" || val === "boy" || val === "hidden") return val;
   return null;
 }
 
 export function setCompanionPreference(pref: CompanionPreference): void {
   if (!safeWin()) return;
-  window.localStorage.setItem(COMPANION_PREF_KEY, pref);
+  writeConsentStorage(COMPANION_PREF_KEY, pref, "personalization");
   emitStorageChange();
 }
 
 export function getCompanionAutoEnabled(): boolean {
   if (!safeWin()) return true;
-  const raw = window.localStorage.getItem(COMPANION_AUTO_KEY);
+  const raw = readConsentStorage(COMPANION_AUTO_KEY, "personalization");
   return raw !== "0";
 }
 
 export function setCompanionAutoEnabled(enabled: boolean): void {
   if (!safeWin()) return;
-  window.localStorage.setItem(COMPANION_AUTO_KEY, enabled ? "1" : "0");
-  if (enabled) window.localStorage.removeItem(COMPANION_SNOOZE_KEY);
+  writeConsentStorage(COMPANION_AUTO_KEY, enabled ? "1" : "0", "personalization");
+  if (enabled) removeConsentStorage(COMPANION_SNOOZE_KEY, "personalization");
   emitStorageChange();
 }
 
 export function getCompanionSnoozeUntilMs(): number {
   if (!safeWin()) return 0;
-  const n = Number(window.localStorage.getItem(COMPANION_SNOOZE_KEY) || 0);
+  const n = Number(readConsentStorage(COMPANION_SNOOZE_KEY, "personalization") || 0);
   return Number.isFinite(n) && n > Date.now() ? n : 0;
 }
 
 export function snoozeCompanionForMinutes(minutes = 30): void {
   if (!safeWin()) return;
   const until = Date.now() + Math.max(1, minutes) * 60_000;
-  window.localStorage.setItem(COMPANION_SNOOZE_KEY, String(until));
+  writeConsentStorage(COMPANION_SNOOZE_KEY, String(until), "personalization");
   emitStorageChange();
 }
 
 export function clearCompanionSnooze(): void {
   if (!safeWin()) return;
-  window.localStorage.removeItem(COMPANION_SNOOZE_KEY);
+  removeConsentStorage(COMPANION_SNOOZE_KEY, "personalization");
   emitStorageChange();
 }
 
 export function getTimerThemeId(): TimerThemeId {
   if (!safeWin()) return "porcelain-studio";
-  const val = window.localStorage.getItem(TIMER_THEME_KEY);
+  const val = readConsentStorage(TIMER_THEME_KEY, "personalization");
   if (TIMER_THEMES.some((t) => t.id === val)) return val as TimerThemeId;
   return "porcelain-studio";
 }
 
 export function setTimerThemeId(id: TimerThemeId): void {
   if (!safeWin()) return;
-  window.localStorage.setItem(TIMER_THEME_KEY, id);
+  writeConsentStorage(TIMER_THEME_KEY, id, "personalization");
   emitStorageChange();
 }
 
@@ -550,7 +556,7 @@ export function loadPersistedTimerState(): PersistedTimerState {
   const base = getDefaultTimerState();
   if (!safeWin()) return base;
   try {
-    const raw = window.localStorage.getItem(TIMER_STATE_KEY);
+    const raw = readConsentStorage(TIMER_STATE_KEY, "learningProgress");
     if (!raw) return base;
     const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
     const today = getLocalDateKey();
@@ -569,7 +575,7 @@ export function loadPersistedTimerState(): PersistedTimerState {
 export function savePersistedTimerState(state: PersistedTimerState): void {
   if (!safeWin()) return;
   try {
-    window.localStorage.setItem(TIMER_STATE_KEY, JSON.stringify(state));
+    writeConsentStorage(TIMER_STATE_KEY, JSON.stringify(state), "learningProgress");
   } catch {
     // Ignore storage quota errors
   }

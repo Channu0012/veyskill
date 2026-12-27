@@ -5,8 +5,9 @@ import {
   createSignedSessionToken,
   hashPassword,
   SESSION_COOKIE_NAME,
+  validateSameOrigin,
 } from "@/lib/authSession";
-import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
+import { createAccountIfNotExists } from "@/lib/accountStore";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { saveCloudUserState, type CloudAuthAccount } from "@/lib/serverFirestoreRest";
 import type { VeyskillUser } from "@/lib/types";
@@ -15,17 +16,30 @@ const COOKIE_MAX_AGE = 14 * 24 * 60 * 60;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin signup requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
-    const rl = await checkRateLimit({
+    const rlIp = await checkRateLimit({
       bucket: "auth-register",
       identifier: getClientIp(request),
       limit: 10,
       windowSeconds: 60,
     });
-    if (!rl.allowed) {
+    if (!rlIp.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many signup attempts. Please wait a minute and try again." },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rlIp.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
       );
     }
 
@@ -42,46 +56,44 @@ export async function POST(request: NextRequest) {
     if (displayName.length < 2 || displayName.length > 80) {
       return NextResponse.json(
         { ok: false, error: "Please enter your full name (at least 2 characters)." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
     if (!EMAIL_RE.test(email)) {
       return NextResponse.json(
         { ok: false, error: "Please enter a valid email address." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
     if (password.length < 8) {
       return NextResponse.json(
         { ok: false, error: "Password must be at least 8 characters long." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const rlEmail = await checkRateLimit({
+      bucket: "auth-register-email",
+      identifier: email,
+      limit: 5,
+      windowSeconds: 300,
+    });
+    if (!rlEmail.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many signup attempts for this email. Please wait a few minutes." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rlEmail.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
       );
     }
 
     const hostname = request.nextUrl.hostname;
-    const existing = await findAccountByEmail(email, hostname);
-    if (existing) {
-      if (existing.hasPassword) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: "An account with this email already exists. Try signing in instead.",
-          },
-          { status: 409 }
-        );
-      }
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "This email already uses Google Sign-In. Continue with Google first, then set an optional backup password in Account Settings.",
-        },
-        { status: 409 }
-      );
-    }
-
     const nowIso = new Date().toISOString();
     const uid = `email_${crypto.randomBytes(8).toString("hex")}`;
     const accountKey = accountKeyForEmail(email);
@@ -96,11 +108,23 @@ export async function POST(request: NextRequest) {
       hasPassword: true,
       emailVerified: false,
       certNameConfirmed: true,
+      sessionVersion: 1,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
-    const saved = await persistAccount(account, hostname);
+    const saved = await createAccountIfNotExists(account, hostname);
+    if (saved.conflict) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "An account with this email already exists. Try signing in or resetting your password.",
+        },
+        { status: 409, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     if (!saved.ok) {
       return NextResponse.json(
         {
@@ -108,7 +132,7 @@ export async function POST(request: NextRequest) {
           error:
             "Account creation is temporarily unavailable. Please try again shortly or continue with Google.",
         },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -130,8 +154,11 @@ export async function POST(request: NextRequest) {
       certNameConfirmed: true,
     };
 
-    const token = createSignedSessionToken(user);
-    const res = NextResponse.json({ ok: true, user, storageMode: saved.mode });
+    const token = createSignedSessionToken(user, 1);
+    const res = NextResponse.json(
+      { ok: true, user },
+      { headers: { "Cache-Control": "no-store" } }
+    );
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
@@ -143,7 +170,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json(
       { ok: false, error: "Invalid signup request payload." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

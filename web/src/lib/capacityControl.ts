@@ -98,22 +98,48 @@ export async function checkRateLimit(policy: RateLimitPolicy): Promise<RateLimit
   if (hasDistributedKv()) {
     const member = `${nowMs}-${Math.random().toString(36).slice(2, 8)}`;
     const minScore = nowMs - windowMs;
-    const out = await kvPipeline([
+    const pre = await kvPipeline([
       ["ZREMRANGEBYSCORE", key, 0, minScore],
-      ["ZADD", key, nowMs, member],
       ["ZCARD", key],
-      ["PEXPIRE", key, windowMs + 1000],
+      ["ZRANGE", key, 0, 0, "WITHSCORES"],
     ]);
-    if (out && out.length >= 3 && typeof out[2].result === "number") {
-      const count = out[2].result;
-      const allowed = count <= policy.limit;
-      const resetAtMs = nowMs + windowMs;
-      return {
-        allowed,
-        remaining: Math.max(0, policy.limit - count),
-        resetAtMs,
-        retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil(policy.windowSeconds / 2)),
-      };
+    if (pre && pre.length >= 2 && typeof pre[1].result === "number") {
+      const currentCount = pre[1].result;
+      const rangeArr = Array.isArray(pre[2]?.result) ? (pre[2].result as unknown[]) : [];
+      const oldestScore = rangeArr.length >= 2 ? Number(rangeArr[1]) : NaN;
+      const resetAtMs = Number.isFinite(oldestScore) ? oldestScore + windowMs : nowMs + windowMs;
+      if (currentCount >= policy.limit) {
+        return {
+          allowed: false,
+          remaining: 0,
+          resetAtMs,
+          retryAfterSeconds: Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000)),
+        };
+      }
+
+      const addOut = await kvPipeline([
+        ["ZADD", key, nowMs, member],
+        ["ZCARD", key],
+        ["PEXPIRE", key, windowMs + 1000],
+      ]);
+      if (addOut && addOut.length >= 2 && typeof addOut[1].result === "number") {
+        const afterCount = addOut[1].result;
+        if (afterCount > policy.limit) {
+          await kvPipeline([["ZREM", key, member]]);
+          return {
+            allowed: false,
+            remaining: 0,
+            resetAtMs,
+            retryAfterSeconds: Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000)),
+          };
+        }
+        return {
+          allowed: true,
+          remaining: Math.max(0, policy.limit - afterCount),
+          resetAtMs: nowMs + windowMs,
+          retryAfterSeconds: 0,
+        };
+      }
     }
   }
 
@@ -373,4 +399,12 @@ export function recordCircuitOutcome(
       state.openUntilMs = nowMs + 30_000;
     }
   }
+}
+
+export function recordCircuitSuccess(name: string, latencyMs = 0): void {
+  recordCircuitOutcome(name, latencyMs, false);
+}
+
+export function recordCircuitFailure(name: string, latencyMs = 0): void {
+  recordCircuitOutcome(name, latencyMs, true);
 }

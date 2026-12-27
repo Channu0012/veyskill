@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
 import { checkRateLimit } from "@/lib/capacityControl";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { propagateCourseProgressToInstitutions } from "@/lib/institutionServer";
@@ -25,13 +25,21 @@ interface LessonProgressPayload {
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getServerSessionUser();
-  if (!user) {
+  if (!validateSameOrigin(request)) {
     return NextResponse.json(
-      { ok: false, code: "AUTH_REQUIRED", error: "Sign in to save verified progress." },
-      { status: 401 }
+      { ok: false, error: "Cross-origin progress updates are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
     );
   }
+
+  const payload = await getServerSessionPayload();
+  if (!payload) {
+    return NextResponse.json(
+      { ok: false, code: "AUTH_REQUIRED", error: "Sign in to save verified progress." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const user = payload.user;
 
   const rl = await checkRateLimit({
     bucket: "progress-lesson",
@@ -160,15 +168,18 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({
-      ok: true,
-      duplicate: wasDuplicate,
-      progress: nextProgress,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        duplicate: wasDuplicate,
+        progress: nextProgress,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to record lesson progress right now." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

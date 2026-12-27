@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { CURATED_COURSES } from "@/data/courses";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { isInvalidCertificateName, normalizeCertificateName } from "@/lib/certificateFormat";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -12,6 +12,7 @@ import {
   getQuizAttempt,
   listUserModuleAttempts,
   saveQuizAttempt,
+  type QuizAttemptDoc,
 } from "@/lib/quizGenerator";
 import { gradeAttemptResponses, QUIZ_PASS_THRESHOLD } from "@/lib/quizQuality";
 import {
@@ -30,11 +31,14 @@ interface VerifiedPracticeTokenPayload {
 }
 
 function getAttemptSigningKey(): string {
-  return (
-    process.env.AUTH_SESSION_SECRET?.trim() ||
-    process.env.GOOGLE_CLIENT_SECRET?.trim() ||
-    "veyskill_local_dev_quiz_key"
-  );
+  const configured =
+    process.env.QUIZ_SIGNING_SECRET?.trim() ||
+    process.env.AUTH_SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing quiz signing secret in production environment");
+  }
+  return "veyskill_local_dev_quiz_key";
 }
 
 function verifyPracticeAttemptToken(token: string): VerifiedPracticeTokenPayload | null {
@@ -64,6 +68,13 @@ function verifyPracticeAttemptToken(token: string): VerifiedPracticeTokenPayload
 }
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin assessment submissions are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   let body: {
     attemptId?: string;
     courseSlug?: string;
@@ -78,7 +89,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json(
       { ok: false, error: "Invalid submission payload." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -89,18 +100,19 @@ export async function POST(request: NextRequest) {
     if (!attemptId || !courseSlug || !moduleId) {
       return NextResponse.json(
         { ok: false, error: "Missing assessment submission details." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
     if (!body.honorConfirmed) {
       return NextResponse.json(
         { ok: false, error: "Please tick the Honor Code confirmation box before submitting." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    const user = await getServerSessionUser();
+    const sessionPayload = await getServerSessionPayload();
+    const user = sessionPayload?.user ?? null;
     const rl = await checkRateLimit({
       bucket: "quiz-submit",
       identifier: user?.uid ?? getClientIp(request),
@@ -110,7 +122,13 @@ export async function POST(request: NextRequest) {
     if (!rl.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many submissions. Please wait a moment." },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rl.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
       );
     }
 
@@ -118,7 +136,7 @@ export async function POST(request: NextRequest) {
     if (!cleanName || cleanName.length < 2 || (user && isInvalidCertificateName(cleanName, user.email))) {
       return NextResponse.json(
         { ok: false, error: "Please enter your full name before submitting." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -135,7 +153,7 @@ export async function POST(request: NextRequest) {
     if (!course || !mod) {
       return NextResponse.json(
         { ok: false, error: "Course or module not found." },
-        { status: 404 }
+        { status: 404, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -145,7 +163,7 @@ export async function POST(request: NextRequest) {
       if (!parsedToken || parsedToken.courseSlug !== courseSlug || parsedToken.moduleId !== moduleId) {
         return NextResponse.json(
           { ok: false, error: "This practice session expired. Start a fresh attempt." },
-          { status: 410 }
+          { status: 410, headers: { "Cache-Control": "no-store" } }
         );
       }
 
@@ -156,7 +174,7 @@ export async function POST(request: NextRequest) {
       if (unanswered) {
         return NextResponse.json(
           { ok: false, error: "Please answer every question before submitting." },
-          { status: 400 }
+          { status: 400, headers: { "Cache-Control": "no-store" } }
         );
       }
 
@@ -194,7 +212,7 @@ export async function POST(request: NextRequest) {
     if (!attempt || attempt.courseSlug !== courseSlug || attempt.moduleId !== moduleId) {
       return NextResponse.json(
         { ok: false, error: "Assessment session not found. Please start a fresh attempt." },
-        { status: 404 }
+        { status: 404, headers: { "Cache-Control": "no-store" } }
       );
     }
     if (attempt.submitted) {
@@ -204,13 +222,13 @@ export async function POST(request: NextRequest) {
           code: "ALREADY_SUBMITTED",
           error: "This attempt has already been graded. Start a new attempt to retry.",
         },
-        { status: 409 }
+        { status: 409, headers: { "Cache-Control": "no-store" } }
       );
     }
     if (Date.now() > Date.parse(attempt.expiresAt)) {
       return NextResponse.json(
         { ok: false, error: "This assessment session expired. Start a fresh attempt." },
-        { status: 410 }
+        { status: 410, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -221,7 +239,7 @@ export async function POST(request: NextRequest) {
     if (unanswered) {
       return NextResponse.json(
         { ok: false, error: "Please answer every question before submitting." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -237,17 +255,72 @@ export async function POST(request: NextRequest) {
     });
 
     const nowIso = new Date().toISOString();
-    await saveQuizAttempt({
-      ...attempt,
-      submitted: true,
-      scorePercent: graded.scorePercent,
-      correctCount: graded.correctCount,
-      totalCount: graded.totalCount,
-      passed: graded.passed,
-      missedConcepts: graded.missedConcepts,
-      timeSpentSeconds,
-      submittedAt: nowIso,
-    });
+    const db = await getAdminDb();
+
+    if (db) {
+      const attemptRef = db
+        .collection("users")
+        .doc(user.uid)
+        .collection("quiz_attempts")
+        .doc(attempt.attemptId);
+
+      const lockOutcome = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(attemptRef);
+        if (!snap.exists) {
+          return { ok: false as const, status: 404, code: "NOT_FOUND" };
+        }
+        const liveAttempt = snap.data() as QuizAttemptDoc;
+        if (liveAttempt.courseSlug !== courseSlug || liveAttempt.moduleId !== moduleId) {
+          return { ok: false as const, status: 404, code: "NOT_FOUND" };
+        }
+        if (liveAttempt.submitted) {
+          return { ok: false as const, status: 409, code: "ALREADY_SUBMITTED" };
+        }
+        if (Date.now() > Date.parse(liveAttempt.expiresAt)) {
+          return { ok: false as const, status: 410, code: "EXPIRED" };
+        }
+        tx.set(attemptRef, {
+          ...liveAttempt,
+          submitted: true,
+          scorePercent: graded.scorePercent,
+          correctCount: graded.correctCount,
+          totalCount: graded.totalCount,
+          passed: graded.passed,
+          missedConcepts: graded.missedConcepts,
+          timeSpentSeconds,
+          submittedAt: nowIso,
+        });
+        return { ok: true as const };
+      });
+
+      if (!lockOutcome.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: lockOutcome.code,
+            error:
+              lockOutcome.code === "ALREADY_SUBMITTED"
+                ? "This attempt has already been graded. Start a new attempt to retry."
+                : lockOutcome.code === "EXPIRED"
+                ? "This assessment session expired. Start a fresh attempt."
+                : "Assessment session not found. Please start a fresh attempt.",
+          },
+          { status: lockOutcome.status, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    } else {
+      await saveQuizAttempt({
+        ...attempt,
+        submitted: true,
+        scorePercent: graded.scorePercent,
+        correctCount: graded.correctCount,
+        totalCount: graded.totalCount,
+        passed: graded.passed,
+        missedConcepts: graded.missedConcepts,
+        timeSpentSeconds,
+        submittedAt: nowIso,
+      });
+    }
 
     // Monotonic server-authoritative progress update
     let prevProgress: CourseProgress | null = null;
@@ -294,7 +367,6 @@ export async function POST(request: NextRequest) {
       });
     };
 
-    const db = await getAdminDb();
     if (db) {
       const ref = db
         .collection("users")
@@ -347,7 +419,7 @@ export async function POST(request: NextRequest) {
     console.error("[veyskill] POST /api/quiz/submit failed:", err);
     return NextResponse.json(
       { ok: false, error: "Could not grade your assessment right now. Please try again." },
-      { status: 503 }
+      { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

@@ -202,6 +202,7 @@ export function DollCompanionStage({
   const [reducedMotion, setReducedMotion] = useState(false);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [videoReadyKey, setVideoReadyKey] = useState<string | null>(null);
+  const [webpReadyKey, setWebpReadyKey] = useState<string | null>(null);
   const [heartOverride, setHeartOverride] = useState<{ key: string; text: string } | null>(null);
   const [heartPop, setHeartPop] = useState(false);
   const completeFiredRef = useRef<string | null>(null);
@@ -240,6 +241,7 @@ export function DollCompanionStage({
   const resolvedWebmSrc = media ? getCachedCompanionUrl(media.webm) : "";
   const resolvedWebpSrc = media ? getCachedCompanionUrl(media.awebp) : "";
   const isVideoReady = Boolean(mediaInstanceKey && videoReadyKey === mediaInstanceKey);
+  const isWebpReady = Boolean(mediaInstanceKey && webpReadyKey === mediaInstanceKey);
 
   // Soft sound effect (controlled exclusively from Dashboard -> Settings -> Momo & Mili)
   useEffect(() => {
@@ -269,6 +271,17 @@ export function DollCompanionStage({
     completeFiredRef.current = null;
     startedAtRef.current = Date.now();
 
+    const isWebpFallbackMode = !reducedMotion && (!preferWebm || videoFailed);
+    if (isWebpFallbackMode && !isWebpReady) {
+      // Wait for animated .webp onLoad before starting playback timer; safety cap 15s on stall
+      const loadTimeout = setTimeout(() => {
+        if (completeFiredRef.current === mediaInstanceKey) return;
+        completeFiredRef.current = mediaInstanceKey;
+        onPlaybackComplete();
+      }, Math.max(media.durationMs + 8000, 15000));
+      return () => clearTimeout(loadTimeout);
+    }
+
     const useTimerFinish = reducedMotion || !preferWebm || videoFailed;
     const waitMs = useTimerFinish
       ? media.durationMs + 250
@@ -281,7 +294,16 @@ export function DollCompanionStage({
     }, waitMs);
 
     return () => clearTimeout(guard);
-  }, [visible, media, mediaInstanceKey, reducedMotion, preferWebm, videoFailed, onPlaybackComplete]);
+  }, [
+    visible,
+    media,
+    mediaInstanceKey,
+    reducedMotion,
+    preferWebm,
+    videoFailed,
+    isWebpReady,
+    onPlaybackComplete,
+  ]);
 
   useEffect(() => {
     if (!visible || !media || !preferWebm || videoFailed || reducedMotion) return;
@@ -492,19 +514,42 @@ export function DollCompanionStage({
               />
             </>
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={`${mediaInstanceKey}-webp`}
-              src={resolvedWebpSrc}
-              alt={`${buddyName} study companion`}
-              onError={(e) => {
-                const target = e.currentTarget;
-                if (!target.src.endsWith(media.fallbackPoster)) {
-                  target.src = media.fallbackPoster;
-                }
-              }}
-              className="h-full w-auto max-w-full object-contain object-bottom"
-            />
+            <>
+              {!isWebpReady && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={media.poster}
+                  alt=""
+                  aria-hidden="true"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    if (!target.src.endsWith(media.fallbackPoster)) {
+                      target.src = media.fallbackPoster;
+                    }
+                  }}
+                  className="h-full w-auto max-w-full object-contain object-bottom"
+                />
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                key={`${mediaInstanceKey}-webp`}
+                src={resolvedWebpSrc}
+                alt={`${buddyName} study companion`}
+                onLoad={() => setWebpReadyKey(mediaInstanceKey)}
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  if (!target.src.endsWith(media.fallbackPoster)) {
+                    target.src = media.fallbackPoster;
+                  }
+                  setWebpReadyKey(mediaInstanceKey);
+                }}
+                className={`h-full w-auto max-w-full object-contain object-bottom ${
+                  isWebpReady
+                    ? "opacity-100"
+                    : `opacity-0 absolute inset-y-0 ${align === "right" ? "right-0" : "left-0"} pointer-events-none`
+                }`}
+              />
+            </>
           )}
         </div>
       </div>

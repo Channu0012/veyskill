@@ -2,23 +2,66 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   accountKeyForEmail,
   createSignedSessionToken,
-  getServerSessionUser,
+  getServerSessionPayload,
   hashPassword,
   SESSION_COOKIE_NAME,
+  validateSameOrigin,
   verifyPassword,
 } from "@/lib/authSession";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
-import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
+import {
+  bumpAccountSessionVersion,
+  findAccountByEmail,
+  persistAccount,
+} from "@/lib/accountStore";
+import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import type { CloudAuthAccount } from "@/lib/serverFirestoreRest";
 
 const COOKIE_MAX_AGE = 14 * 24 * 60 * 60;
 
 export async function POST(request: NextRequest) {
-  const sessionUser = await getServerSessionUser();
-  if (!sessionUser) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin credential updates are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const sessionPayload = await getServerSessionPayload();
+  if (!sessionPayload) {
     return NextResponse.json(
       { ok: false, error: "You must be signed in to update account credentials." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const sessionUser = sessionPayload.user;
+
+  const [rlUser, rlIp] = await Promise.all([
+    checkRateLimit({
+      bucket: "auth-update-pwd",
+      identifier: sessionUser.uid,
+      limit: 8,
+      windowSeconds: 300,
+    }),
+    checkRateLimit({
+      bucket: "auth-update-pwd-ip",
+      identifier: getClientIp(request),
+      limit: 15,
+      windowSeconds: 300,
+    }),
+  ]);
+  if (!rlUser.allowed || !rlIp.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many credential update attempts. Please wait a few minutes." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(
+            Math.max(rlUser.retryAfterSeconds, rlIp.retryAfterSeconds)
+          ),
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
@@ -40,38 +83,47 @@ export async function POST(request: NextRequest) {
           error:
             "Please enter your real full name (not an email address or username prefix).",
         },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    if (body.newPassword) {
-      if (body.newPassword.length < 8) {
+    const newPasswordRaw = body.newPassword || "";
+    if (newPasswordRaw) {
+      if (newPasswordRaw.length < 8) {
         return NextResponse.json(
           { ok: false, error: "New password must be at least 8 characters long." },
-          { status: 400 }
+          { status: 400, headers: { "Cache-Control": "no-store" } }
         );
       }
       if (existing?.hasPassword && existing.passwordHash) {
         if (!verifyPassword(body.currentPassword || "", existing.passwordHash)) {
           return NextResponse.json(
             { ok: false, error: "Current password is incorrect." },
-            { status: 403 }
+            { status: 403, headers: { "Cache-Control": "no-store" } }
           );
         }
       }
     }
 
     const nowIso = new Date().toISOString();
+    const baseVersion =
+      typeof existing?.sessionVersion === "number" && existing.sessionVersion >= 1
+        ? Math.floor(existing.sessionVersion)
+        : sessionPayload.sessionVersion ?? 1;
+    const newPasswordHash = newPasswordRaw ? hashPassword(newPasswordRaw) : undefined;
+
     const updatedAccount: CloudAuthAccount = {
       accountKey: existing?.accountKey || accountKeyForEmail(sessionUser.email),
       uid: existing?.uid || sessionUser.uid,
       email: sessionUser.email,
       displayName: newName,
       photoUrl: existing?.photoUrl ?? sessionUser.photoUrl,
-      passwordHash: body.newPassword ? hashPassword(body.newPassword) : existing?.passwordHash,
+      passwordHash: newPasswordHash ?? existing?.passwordHash,
       provider: existing?.provider || sessionUser.provider,
-      hasPassword: Boolean(body.newPassword || existing?.hasPassword),
+      hasPassword: Boolean(newPasswordHash || existing?.hasPassword),
+      emailVerified: existing?.emailVerified ?? sessionUser.emailVerified,
       certNameConfirmed: true,
+      sessionVersion: baseVersion,
       createdAt: existing?.createdAt || nowIso,
       updatedAt: nowIso,
     };
@@ -83,8 +135,27 @@ export async function POST(request: NextRequest) {
           ok: false,
           error: "Could not save profile changes right now. Please try again shortly.",
         },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
+    }
+
+    let nextSessionVersion = baseVersion;
+    if (newPasswordHash) {
+      const bumped = await bumpAccountSessionVersion(
+        updatedAccount.uid,
+        newPasswordHash,
+        hostname
+      );
+      if (!bumped.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Could not rotate active sessions after password update. Please try again.",
+          },
+          { status: 503, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      nextSessionVersion = bumped.sessionVersion;
     }
 
     const nextUser = {
@@ -93,12 +164,15 @@ export async function POST(request: NextRequest) {
       needsNameConfirmation: false,
       certNameConfirmed: true,
     };
-    const token = createSignedSessionToken(nextUser);
-    const res = NextResponse.json({
-      ok: true,
-      user: nextUser,
-      hasPassword: updatedAccount.hasPassword,
-    });
+    const token = createSignedSessionToken(nextUser, nextSessionVersion);
+    const res = NextResponse.json(
+      {
+        ok: true,
+        user: nextUser,
+        hasPassword: updatedAccount.hasPassword,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
@@ -110,7 +184,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json(
       { ok: false, error: "Invalid profile update request." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

@@ -7,15 +7,6 @@ export const revalidate = 3600;
 
 const SITE_LAST_UPDATED = new Date("2026-12-26T00:00:00.000Z");
 
-function xmlEscape(value: string): string {
-  return value
-    .replace(/&(?!amp;|lt;|gt;|quot;|apos;)/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
 function sanitizeSitemapImageUrl(raw?: string): string | null {
   if (!raw || typeof raw !== "string") return null;
   let parsed: URL;
@@ -32,7 +23,7 @@ function sanitizeSitemapImageUrl(raw?: string): string | null {
     parsed.hash = "";
     return parsed.toString();
   }
-  return xmlEscape(parsed.toString());
+  return parsed.toString();
 }
 
 function parseRealLastMod(candidate?: string): Date | undefined {
@@ -104,12 +95,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (c.eduGate?.verdict === "blocked") continue;
     if (/^(guard-test|qa-test|test-)/i.test(c.slug)) continue;
     seenSlugs.add(c.slug);
-    const safeThumb = sanitizeSitemapImageUrl(c.thumbnailUrl);
+    const safeThumb =
+      sanitizeSitemapImageUrl(c.thumbnailUrl) ??
+      (c.slug ? absoluteUrl(`/api/courses/${encodeURIComponent(c.slug)}/cover`) : null);
     const courseLastMod =
       parseRealLastMod(c.eduGate?.checkedAt) ||
       SITE_LAST_UPDATED;
     courseEntries.push({
-      url: xmlEscape(absoluteUrl(`/courses/${c.slug}`)),
+      url: absoluteUrl(`/courses/${c.slug}`),
       lastModified: courseLastMod,
       changeFrequency: "weekly",
       priority: CURATED_COURSES.some((cc) => cc.slug === c.slug) ? 0.85 : 0.75,
@@ -119,7 +112,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     ...staticRoutes.map((r) => ({
-      url: xmlEscape(absoluteUrl(r.path)),
+      url: absoluteUrl(r.path),
       lastModified: SITE_LAST_UPDATED,
       changeFrequency: r.changeFrequency,
       priority: r.priority,

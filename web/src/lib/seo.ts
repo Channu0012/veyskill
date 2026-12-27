@@ -36,10 +36,86 @@ export const FOUNDER_BIO =
 export const BRAND_IMAGES = [
   `${SITE_URL}/brand/icon-512.png`,
   `${SITE_URL}/opengraph-image`,
-  `${SITE_URL}/banners/banner-02.png`,
-  `${SITE_URL}/banners/banner-03.png`,
-  `${SITE_URL}/banners/banner-05.png`,
+  `${SITE_URL}/banners/banner-02.webp`,
+  `${SITE_URL}/banners/banner-03.webp`,
+  `${SITE_URL}/banners/banner-05.webp`,
 ];
+
+export function sanitizeCourseCoverPath(
+  course: Pick<Course, "slug" | "thumbnailUrl" | "coverThumbnailUrl" | "primaryYoutubeId">
+): string {
+  const candidate = (course.coverThumbnailUrl || course.thumbnailUrl || "").trim();
+  if (/^data:image\//i.test(candidate)) {
+    return `/api/courses/${encodeURIComponent(course.slug)}/cover`;
+  }
+  if (/^https?:\/\//i.test(candidate) || candidate.startsWith("/")) {
+    return candidate;
+  }
+  if (course.primaryYoutubeId) {
+    return `https://i.ytimg.com/vi/${encodeURIComponent(course.primaryYoutubeId)}/hqdefault.jpg`;
+  }
+  return "/brand/icon-512.png";
+}
+
+export function sanitizeCourseCoverUrl(
+  course: Pick<Course, "slug" | "thumbnailUrl" | "coverThumbnailUrl" | "primaryYoutubeId">
+): string {
+  const resolved = sanitizeCourseCoverPath(course);
+  if (/^data:image\//i.test(resolved)) {
+    return `${SITE_URL}/api/courses/${encodeURIComponent(course.slug)}/cover`;
+  }
+  return /^https?:\/\//i.test(resolved) ? resolved : absoluteUrl(resolved);
+}
+
+export function sanitizeCourseMediaUrls<
+  T extends Pick<Course, "slug" | "thumbnailUrl" | "coverThumbnailUrl" | "primaryYoutubeId"> & {
+    ownerTokenHash?: unknown;
+    ownerUid?: unknown;
+  }
+>(course: T): T {
+  const { ownerTokenHash: _th, ownerUid: _ou, ...restCourse } = course;
+  void _th;
+  void _ou;
+  const coverPath = `/api/courses/${encodeURIComponent(course.slug)}/cover`;
+  const rawThumb = (course.thumbnailUrl || "").trim();
+  const safeThumb = /^data:image\//i.test(rawThumb)
+    ? coverPath
+    : rawThumb ||
+      (course.primaryYoutubeId
+        ? `https://i.ytimg.com/vi/${encodeURIComponent(course.primaryYoutubeId)}/hqdefault.jpg`
+        : "/brand/icon-512.png");
+  const safeCover =
+    course.coverThumbnailUrl && /^data:image\//i.test(course.coverThumbnailUrl.trim())
+      ? coverPath
+      : course.coverThumbnailUrl;
+
+  return {
+    ...restCourse,
+    thumbnailUrl: safeThumb,
+    ...(course.coverThumbnailUrl !== undefined ? { coverThumbnailUrl: safeCover } : {}),
+  } as T;
+}
+
+export function sanitizeCourseForSsr<
+  T extends Pick<Course, "slug" | "thumbnailUrl" | "coverThumbnailUrl" | "primaryYoutubeId"> & {
+    ownerTokenHash?: unknown;
+    ownerUid?: unknown;
+    modules: { lessons: { transcriptSegments?: unknown }[] }[];
+  }
+>(course: T): T {
+  const mediaSanitized = sanitizeCourseMediaUrls(course);
+  return {
+    ...mediaSanitized,
+    modules: course.modules.map((m) => ({
+      ...m,
+      lessons: m.lessons.map((l) => {
+        const { transcriptSegments: _t, ...rest } = l;
+        void _t;
+        return rest;
+      }),
+    })),
+  };
+}
 
 export function absoluteUrl(path = "/"): string {
   const clean = path.startsWith("/") ? path : `/${path}`;
@@ -258,6 +334,7 @@ export function buildBreadcrumbJsonLd(items: { name: string; path: string }[]) {
 
 export function buildCourseJsonLd(course: Course) {
   const courseUrl = absoluteUrl(`/courses/${course.slug}`);
+  const safeImageUrl = sanitizeCourseCoverUrl(course);
   const totalLessons = course.modules.reduce((acc, m) => acc + m.lessons.length, 0);
   const workload = `PT${Math.max(1, Math.round(course.durationHours))}H`;
   const instructors =
@@ -274,7 +351,7 @@ export function buildCourseJsonLd(course: Course) {
       course.subtitle ||
       `Structured YouTube course covering ${course.categoryLabel} by ${course.instructor}.`,
     url: courseUrl,
-    image: [course.thumbnailUrl, `${SITE_URL}/brand/icon-512.png`],
+    image: [safeImageUrl, `${SITE_URL}/brand/icon-512.png`],
     inLanguage: course.languageCode || "en",
     educationalLevel: course.level,
     teaches: course.skills.slice(0, 6),

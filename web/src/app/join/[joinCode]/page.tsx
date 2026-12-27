@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Join Institutional Cohort — Veyskill",
   description: "Enroll in your college, university, or coaching institute cohort on Veyskill.",
+  robots: { index: false, follow: false },
 };
 
 export default async function JoinInstitutionPage({

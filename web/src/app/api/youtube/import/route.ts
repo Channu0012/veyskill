@@ -4,10 +4,18 @@ import { NextResponse } from "next/server";
 import { CURATED_COURSES } from "@/data/courses";
 import {
   generateOwnerKey,
-  getServerSessionUser,
+  getServerSessionPayload,
   hashOwnerKey,
   OWNER_KEY_COOKIE_NAME,
+  validateSameOrigin,
 } from "@/lib/authSession";
+import {
+  checkRateLimit,
+  getClientIp,
+  MAX_CONCURRENT_YT_IMPORT,
+  releaseSemaphore,
+  tryAcquireSemaphore,
+} from "@/lib/capacityControl";
 import { classifyCourseMetadata } from "@/lib/courseClassifier";
 import {
   batchSourceKey,
@@ -35,6 +43,7 @@ import {
   getSourceIndex,
   listCloudCourses,
   publishCatalogPing,
+  sanitizeCourseCoverForClient,
   saveCachedCourseImport,
   saveCloudCourse,
   saveSourceIndex,
@@ -248,12 +257,21 @@ function buildDuplicateResponse(existingCourse: DuplicateCourseSummary, message?
   );
 }
 
+function stripCourseOwnerFields(course: Course): Course {
+  const sanitized = sanitizeCourseCoverForClient(course);
+  const { ownerTokenHash: _th, ownerUid: _ou, ...rest } = sanitized;
+  void _th;
+  void _ou;
+  return rest;
+}
+
 async function resolveCourseOwnership(): Promise<{
   ownerUid?: string;
   ownerTokenHash: string;
   newOwnerCookieValue?: string;
 }> {
-  const sessionUser = await getServerSessionUser();
+  const sessionPayload = await getServerSessionPayload();
+  const sessionUser = sessionPayload?.user ?? null;
   const store = await cookies();
   const existingKey = store.get(OWNER_KEY_COOKIE_NAME)?.value;
   if (existingKey && existingKey.length >= 12) {
@@ -651,10 +669,13 @@ async function fetchRichVideoMeta(videoId: string) {
   };
 }
 
-async function persistCourseAndIndex(course: Course): Promise<void> {
+async function persistCourseAndIndex(course: Course): Promise<boolean> {
   const lessonCount = course.modules.reduce((s, m) => s + m.lessons.length, 0);
+  const saved = await saveCloudCourse(course);
+  if (!saved) {
+    return false;
+  }
   await Promise.allSettled([
-    saveCloudCourse(course),
     ...(course.sourceKey
       ? [
           saveSourceIndex({
@@ -674,6 +695,7 @@ async function persistCourseAndIndex(course: Course): Promise<void> {
       : []),
     publishCatalogPing("created", course.slug),
   ]);
+  return true;
 }
 
 function buildBalancedModulesFromEntries(
@@ -739,6 +761,40 @@ function buildBalancedModulesFromEntries(
 }
 
 export async function POST(req: Request) {
+  if (!validateSameOrigin(req)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin course import requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const sessionPayload = await getServerSessionPayload();
+  const rl = await checkRateLimit({
+    bucket: "yt-import",
+    identifier: sessionPayload?.user?.uid ?? getClientIp(req),
+    limit: sessionPayload ? 20 : 8,
+    windowSeconds: 300,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many course import requests right now. Please wait a few minutes." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  }
+
+  if (!tryAcquireSemaphore("yt-import", MAX_CONCURRENT_YT_IMPORT)) {
+    return NextResponse.json(
+      { ok: false, error: "Course import queue is temporarily busy. Please retry in a few seconds." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const body = (await req.json()) as ImportPayload;
 
@@ -1510,7 +1566,13 @@ export async function POST(req: Request) {
         modules,
       };
 
-      await persistCourseAndIndex(course);
+      const persisted = await persistCourseAndIndex(course);
+      if (!persisted) {
+        return NextResponse.json(
+          { ok: false, error: "Could not publish this course right now. Please try again." },
+          { status: 503, headers: { "Cache-Control": "no-store" } }
+        );
+      }
       return attachOwnerCookie(
         NextResponse.json({
           ok: true,
@@ -1520,7 +1582,7 @@ export async function POST(req: Request) {
           creatorCount: uniqueCreators.length,
           totalMinutes,
           language: dominantLang.language,
-          course,
+          course: stripCourseOwnerFields(course),
         }),
         ownership.newOwnerCookieValue
       );
@@ -1745,7 +1807,13 @@ export async function POST(req: Request) {
           modules: groundedModules,
         };
 
-        await persistCourseAndIndex(course);
+        const persisted = await persistCourseAndIndex(course);
+        if (!persisted) {
+          return NextResponse.json(
+            { ok: false, error: "Could not publish this course right now. Please try again." },
+            { status: 503, headers: { "Cache-Control": "no-store" } }
+          );
+        }
         return attachOwnerCookie(
           NextResponse.json({
             ok: true,
@@ -1756,7 +1824,7 @@ export async function POST(req: Request) {
             language: detectedLang.language,
             skippedNonEduCount: entryEval.skippedEntries.length,
             transcriptSegmentsCount: primaryTranscript.length,
-            course,
+            course: stripCourseOwnerFields(course),
           }),
           ownership.newOwnerCookieValue
         );
@@ -2072,7 +2140,13 @@ export async function POST(req: Request) {
       modules: groundedModules,
     };
 
-    await persistCourseAndIndex(course);
+    const persisted = await persistCourseAndIndex(course);
+    if (!persisted) {
+      return NextResponse.json(
+        { ok: false, error: "Could not publish this course right now. Please try again." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     return attachOwnerCookie(
       NextResponse.json({
         ok: true,
@@ -2083,7 +2157,7 @@ export async function POST(req: Request) {
         totalMinutes,
         language: detectedLang.language,
         transcriptSegmentsCount: transcript.length,
-        course,
+        course: stripCourseOwnerFields(course),
       }),
       ownership.newOwnerCookieValue
     );
@@ -2095,5 +2169,7 @@ export async function POST(req: Request) {
       },
       { status: 500 }
     );
+  } finally {
+    releaseSemaphore("yt-import");
   }
 }

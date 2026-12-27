@@ -36,13 +36,14 @@ const wasmDir = path.join(webRoot, "node_modules", "@next", "swc-wasm-nodejs");
 if (nativeBlocked && existsSync(wasmDir)) {
   env.NEXT_TEST_WASM = "1";
   env.NEXT_TEST_WASM_DIR = wasmDir;
-  if (
-    (subcommand === "build" || subcommand === "dev") &&
-    !args.includes("--webpack") &&
-    !args.includes("--turbopack")
-  ) {
-    args.push("--webpack");
-  }
+}
+
+if (
+  (subcommand === "build" || subcommand === "dev") &&
+  !args.includes("--webpack") &&
+  !args.includes("--turbopack")
+) {
+  args.push("--webpack");
 }
 
 const child = spawn(process.execPath, args, {

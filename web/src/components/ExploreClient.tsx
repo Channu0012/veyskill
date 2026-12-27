@@ -35,20 +35,34 @@ import {
   saveRecentSearch,
   searchEntireSite,
 } from "@/lib/search";
-import type { CategoryId, Course, CourseProgress, DifficultyLevel } from "@/lib/types";
+import type {
+  CategoryId,
+  Course,
+  CourseFormat,
+  CourseProgress,
+  DifficultyLevel,
+} from "@/lib/types";
 
 type SortMode = "curated" | "shortest" | "longest";
+
+const VALID_FORMATS: CourseFormat[] = [
+  "Full Course",
+  "Specialization Track",
+  "Deep Dive Lecture",
+];
 
 function ExploreInner({
   cloudCourses,
   initialQuery,
   initialCategory,
   initialLevel,
+  initialFormat,
 }: {
   cloudCourses: Course[];
   initialQuery: string;
   initialCategory: CategoryId | "all";
   initialLevel: DifficultyLevel | "all";
+  initialFormat: CourseFormat | "all";
 }) {
   const router = useRouter();
   const rev = useStorageRevision();
@@ -68,6 +82,7 @@ function ExploreInner({
   const [focused, setFocused] = useState(false);
   const [category, setCategory] = useState<CategoryId | "all">(initialCategory);
   const [level, setLevel] = useState<DifficultyLevel | "all">(initialLevel);
+  const [format, setFormat] = useState<CourseFormat | "all">(initialFormat);
   const [language, setLanguage] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortMode>("curated");
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -86,6 +101,7 @@ function ExploreInner({
     !trimmedQuery &&
     category === "all" &&
     level === "all" &&
+    format === "all" &&
     language === "all" &&
     sortBy === "curated";
 
@@ -113,6 +129,7 @@ function ExploreInner({
     const list = courses.filter((course) => {
       if (category !== "all" && course.category !== category) return false;
       if (level !== "all" && course.level !== level) return false;
+      if (format !== "all" && course.format !== format) return false;
       if (language !== "all" && (course.language || "English") !== language) return false;
       if (matchedCourseSlugs && !matchedCourseSlugs.has(course.slug)) return false;
       return true;
@@ -131,7 +148,7 @@ function ExploreInner({
       );
     }
     return list;
-  }, [courses, category, level, language, sortBy, searchHits]);
+  }, [courses, category, level, format, language, sortBy, searchHits]);
 
   const gridCourses =
     isDefaultView && spotlightCourse && filtered.length > 3
@@ -153,6 +170,7 @@ function ExploreInner({
     setQuery("");
     setCategory("all");
     setLevel("all");
+    setFormat("all");
     setLanguage("all");
     setSortBy("curated");
     inputRef.current?.focus();
@@ -162,6 +180,7 @@ function ExploreInner({
     Boolean(trimmedQuery) ||
     category !== "all" ||
     level !== "all" ||
+    format !== "all" ||
     language !== "all" ||
     sortBy !== "curated";
 
@@ -315,6 +334,20 @@ function ExploreInner({
                     ))}
                   </select>
                 )}
+
+                <select
+                  aria-label="Filter by format"
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value as CourseFormat | "all")}
+                  className="h-8.5 px-3 rounded-full border border-slate-200 bg-white text-xs font-semibold text-[#0B1220] focus:outline-none focus:border-[#4F46E5] cursor-pointer"
+                >
+                  <option value="all">All formats</option>
+                  {VALID_FORMATS.map((fmt) => (
+                    <option key={fmt} value={fmt}>
+                      {fmt}
+                    </option>
+                  ))}
+                </select>
 
                 <select
                   aria-label="Filter by level"
@@ -489,6 +522,7 @@ function ExploreInner({
                     {category !== "all"
                       ? ` in ${CATEGORIES.find((c) => c.id === category)?.shortLabel ?? category}`
                       : ""}
+                    {format !== "all" ? ` · ${format}` : ""}
                     {level !== "all" ? ` · ${level}` : ""}
                   </p>
                 </div>
@@ -531,6 +565,7 @@ function ExploreInner({
                     onClick={() => {
                       setCategory("all");
                       setLevel("all");
+                      setFormat("all");
                       setQuery(topic);
                     }}
                     className="btn-press px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-[#4F46E5] hover:text-[#4F46E5] text-xs font-semibold text-slate-600 cursor-pointer"
@@ -601,14 +636,19 @@ export function ExploreClient({ cloudCourses = [] }: { cloudCourses?: Course[] }
   const initialLevel = (
     ["Beginner", "Intermediate", "Advanced"].includes(rawLevel) ? rawLevel : "all"
   ) as DifficultyLevel | "all";
+  const rawFormat = searchParams.get("format") ?? "all";
+  const initialFormat = (
+    VALID_FORMATS.includes(rawFormat as CourseFormat) ? rawFormat : "all"
+  ) as CourseFormat | "all";
 
   return (
     <ExploreInner
-      key={`${initialQuery}|${initialCategory}|${initialLevel}`}
+      key={`${initialQuery}|${initialCategory}|${initialLevel}|${initialFormat}`}
       cloudCourses={cloudCourses}
       initialQuery={initialQuery}
       initialCategory={initialCategory}
       initialLevel={initialLevel}
+      initialFormat={initialFormat}
     />
   );
 }

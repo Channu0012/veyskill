@@ -120,6 +120,22 @@ export function VerifyCertClient({
             No issued certificate matched{" "}
             <code className="font-mono-code font-bold">{shortCode || certId}</code>.
           </p>
+          <p className="text-xs text-slate-500">
+            Need help locating an issued record? Email{" "}
+            <a
+              href={`mailto:support@veyskill.in?subject=${encodeURIComponent(
+                `Certificate Verification Help: ${shortCode || certId}`
+              )}`}
+              className="font-semibold text-[#4F46E5] hover:underline"
+            >
+              support@veyskill.in
+            </a>{" "}
+            with your credential ID or check your{" "}
+            <Link href="/certificates" className="font-semibold text-[#4F46E5] hover:underline">
+              Certificate Vault
+            </Link>
+            .
+          </p>
           <div className="flex justify-center gap-3 pt-2">
             <Link
               href="/explore"
@@ -244,7 +260,7 @@ export function VerifyCertClient({
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
                     <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Local Copy · Re-issue while signed in for QR scan</span>
+                    <span>Local Copy · Not synced to Official Ledger</span>
                   </span>
                 )}
                 <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200/80 text-[#3730A3] text-[11px] font-bold tabular-nums">
@@ -285,6 +301,24 @@ export function VerifyCertClient({
           <p className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 px-4 py-3 text-xs sm:text-[13.5px] leading-relaxed text-slate-700">
             {achievementSummary}
           </p>
+
+          {!verifiedOnLedger && (
+            <div
+              data-testid="local-cert-sync-guidance"
+              className="rounded-2xl bg-amber-50/85 border border-amber-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-950"
+            >
+              <span>
+                This certificate is saved only in this browser. Sign in and open the course
+                studio to sync it to the public QR verification ledger.
+              </span>
+              <Link
+                href={`/login?next=${encodeURIComponent(`/learn/${cert.courseSlug}`)}`}
+                className="btn-press shrink-0 h-8 px-3.5 rounded-full bg-amber-900 hover:bg-[#0B1220] text-white text-[11px] font-semibold inline-flex items-center justify-center"
+              >
+                Sign in &amp; Sync to Official Ledger
+              </Link>
+            </div>
+          )}
         </section>
 
         {/* Official 2000×1414 Veyskill Certificate Preview */}

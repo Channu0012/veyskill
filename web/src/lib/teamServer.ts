@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { CURATED_COURSES } from "@/data/courses";
-import { getCloudCourse, getCloudUserState } from "@/lib/serverFirestoreRest";
+import { progressRepo } from "@/lib/repositories/progressRepo";
+import { getCloudCourse } from "@/lib/serverFirestoreRest";
 import type {
   Course,
   CourseProgress,
@@ -89,6 +90,7 @@ export function computeVerifiedCourseStats(
   totalLessons: number;
   completedLessons: number;
   passedQuizzes: number;
+  attemptedQuizzes: number;
   averageQuizScore: number;
   eligibleForCertificate: boolean;
 } {
@@ -99,6 +101,7 @@ export function computeVerifiedCourseStats(
       totalLessons,
       completedLessons: 0,
       passedQuizzes: 0,
+      attemptedQuizzes: 0,
       averageQuizScore: 0,
       eligibleForCertificate: false,
     };
@@ -108,7 +111,7 @@ export function computeVerifiedCourseStats(
   const completedLessons = lessons.filter((l) => completedSet.has(l.id)).length;
   const scores = lessons
     .map((l) => progress.quizScores?.[l.id])
-    .filter((s): s is number => typeof s === "number");
+    .filter((s): s is number => typeof s === "number" && Number.isFinite(s));
   const passedQuizzes = lessons.filter((l) => (progress.quizScores?.[l.id] ?? 0) >= 70).length;
   const averageQuizScore =
     scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
@@ -117,6 +120,7 @@ export function computeVerifiedCourseStats(
     totalLessons,
     completedLessons,
     passedQuizzes,
+    attemptedQuizzes: scores.length,
     averageQuizScore,
     eligibleForCertificate: passedQuizzes === totalLessons && completedLessons === totalLessons,
   };
@@ -127,8 +131,7 @@ export async function buildVerifiedMemberProgress(
   role: "owner" | "member",
   assignedCourses: Course[]
 ): Promise<TeamMemberProgress> {
-  const cloudState = await getCloudUserState(user.uid);
-  const progressMap = cloudState?.progressMap ?? {};
+  const progressMap = await progressRepo.getAllCourseProgress(user.uid);
 
   const completedSlugs: string[] = [];
   const scores: number[] = [];
@@ -139,7 +142,7 @@ export async function buildVerifiedMemberProgress(
     const stats = computeVerifiedCourseStats(course, progressMap[course.slug]);
     totalLessons += stats.totalLessons;
     completedLessons += stats.completedLessons;
-    if (stats.averageQuizScore > 0) {
+    if (stats.attemptedQuizzes > 0) {
       scores.push(stats.averageQuizScore);
     }
     if (stats.eligibleForCertificate) {
@@ -148,7 +151,7 @@ export async function buildVerifiedMemberProgress(
   }
 
   const averageScore =
-    scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+    scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
   const percentComplete =
     totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
 

@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { buildStudentOtpHtml, sendVerificationEmail } from "@/lib/emailService";
 import {
@@ -14,8 +17,16 @@ import {
 } from "@/lib/institutionServer";
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin enrollment requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
-    const user = await getServerSessionUser();
+    const payload = await getServerSessionPayload();
+    const user = payload?.user ?? null;
     if (!user) {
       return NextResponse.json(
         {
@@ -23,7 +34,7 @@ export async function POST(request: NextRequest) {
           code: "AUTH_REQUIRED",
           error: "Please sign in or create an account to join this cohort.",
         },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -146,20 +157,23 @@ export async function POST(request: NextRequest) {
     }
 
     const courses = await resolveVerifiedInstitutionCourses(res.institution.courseSlugs);
-    return NextResponse.json({
-      ok: true,
-      alreadyEnrolled: res.alreadyEnrolled,
-      institution: {
-        institutionId: res.institution.institutionId,
-        type: res.institution.type,
-        name: res.institution.name,
-        verificationBadge: res.institution.verificationBadge,
-        parentUniversityName: res.institution.parentUniversityName,
-        dashboardHref: `/institution/${res.institution.institutionId}`,
+    return NextResponse.json(
+      {
+        ok: true,
+        alreadyEnrolled: res.alreadyEnrolled,
+        institution: {
+          institutionId: res.institution.institutionId,
+          type: res.institution.type,
+          name: res.institution.name,
+          verificationBadge: res.institution.verificationBadge,
+          parentUniversityName: res.institution.parentUniversityName,
+          dashboardHref: `/institution/${res.institution.institutionId}`,
+        },
+        courses: courses.map(toInstitutionCourseSummary),
+        member: res.member,
       },
-      courses: courses.map(toInstitutionCourseSummary),
-      member: res.member,
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     console.error("[veyskill] POST /api/institutions/join failed:", err);
     return NextResponse.json(

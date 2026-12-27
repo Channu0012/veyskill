@@ -20,9 +20,10 @@ const TOC: LegalTocItem[] = [
   { id: "data-we-handle", label: "2. What data we handle" },
   { id: "how-we-use", label: "3. How data is used" },
   { id: "third-parties", label: "4. External services" },
-  { id: "rights", label: "5. Your privacy rights" },
-  { id: "controls", label: "6. Live controls & erasure" },
-  { id: "contact", label: "7. Retention & contact" },
+  { id: "minors-institutions", label: "5. Minors & institutions" },
+  { id: "rights", label: "6. Your privacy rights" },
+  { id: "controls", label: "7. Live controls & erasure" },
+  { id: "contact", label: "8. Retention & contact" },
 ];
 
 const DATA_MATRIX = [
@@ -73,8 +74,8 @@ export default function PrivacyPolicyPage() {
       title="Privacy Policy"
       summary="A clear, accurate breakdown of what stays on your device, what syncs when you sign in, how external services like YouTube and Google Sign-In behave, and how to control or erase your data."
       meta={[
-        { label: "Effective date", value: "January 1, 2027" },
-        { label: "Version", value: "2.0" },
+        { label: "Effective date", value: "December 26, 2026" },
+        { label: "Version", value: "2.1" },
         { label: "Frameworks", value: "DPDP 2023 · GDPR · CCPA" },
         { label: "Contact", value: "privacy@veyskill.in" },
       ]}
@@ -174,9 +175,38 @@ export default function PrivacyPolicyPage() {
         </div>
       </section>
 
+      <section
+        id="minors-institutions"
+        className="scroll-mt-24 space-y-3 border-b border-slate-100 pb-8"
+      >
+        <h2 className="font-display font-bold text-xl text-[#0B1220]">
+          5. Minimum age (DPDP Act Sec. 9) &amp; institutional visibility
+        </h2>
+        <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
+          <p>
+            <strong>Minimum age &amp; verifiable consent (DPDP Act 2023 Sec. 9):</strong> Veyskill
+            is intended for learners aged 18 or older, or younger learners accessing the platform
+            with verifiable parental/guardian consent or through an authorized school, college, or
+            coaching institution. In strict compliance with Section 9 of India&apos;s Digital
+            Personal Data Protection Act, 2023, Veyskill never performs behavioral monitoring,
+            profiling, or targeted advertising directed at children.
+          </p>
+          <p>
+            <strong>Institutional &amp; university data visibility:</strong> When you join a
+            verified College, University, Coaching Institute, or Team workspace using an invite
+            code or domain verification link, your display name, enrolled pathway completion,
+            module quiz scores, active streak days, and (for direct institutional administration)
+            your verified email address are visible to that organization&apos;s authorized
+            coordinators and may be included in institutional readiness CSV exports. University
+            parent portals only receive student contact emails when your college explicitly enables
+            contact sharing.
+          </p>
+        </div>
+      </section>
+
       <section id="rights" className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8">
         <h2 className="font-display font-bold text-xl text-[#0B1220]">
-          5. Your privacy rights
+          6. Your privacy rights
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
           <div className="rounded-2xl border border-slate-200 bg-[#FAFBFD] p-5 space-y-2">
@@ -205,7 +235,7 @@ export default function PrivacyPolicyPage() {
 
       <section id="controls" className="scroll-mt-24 space-y-4 border-b border-slate-100 pb-8">
         <h2 className="font-display font-bold text-xl text-[#0B1220]">
-          6. Live browser privacy controls &amp; local erasure
+          7. Live browser privacy controls &amp; local erasure
         </h2>
         <div className="rounded-3xl bg-[#FAFBFD] border border-slate-200 p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -261,14 +291,15 @@ export default function PrivacyPolicyPage() {
 
       <section id="contact" className="scroll-mt-24 space-y-3">
         <h2 className="font-display font-bold text-xl text-[#0B1220]">
-          7. Account deletion requests and contact
+          8. Self-serve export, account deletion &amp; contact
         </h2>
         <div className="vey-legal-prose space-y-3 text-sm sm:text-[15px]">
           <p>
-            You can hide your name from public rankings anytime inside{" "}
-            <Link href="/dashboard?tab=settings">Dashboard Settings</Link> using anonymous ranking mode. To request
-            export or full deletion of a cloud-synced account record, email{" "}
-            <strong>privacy@veyskill.in</strong> from your registered address. We respond to
+            Signed-in users can download a complete JSON copy of their account data or permanently
+            delete their cloud account directly inside{" "}
+            <Link href="/dashboard?tab=settings">Dashboard Settings</Link>, or hide their name
+            from public rankings using anonymous ranking mode. You may also email{" "}
+            <strong>privacy@veyskill.in</strong> from your registered address; we respond to
             verified privacy requests within 30 days.
           </p>
           <p>

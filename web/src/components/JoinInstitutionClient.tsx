@@ -231,6 +231,14 @@ export function JoinInstitutionClient({
       ? Users
       : GraduationCap;
   const returnTo = `/join/${encodeURIComponent(joinCode)}`;
+  const userEmailDomain = (user?.email || "").trim().toLowerCase().split("@")[1] || "";
+  const requiredDomain = (institution.officialDomain || "").trim().toLowerCase();
+  const domainMismatch = Boolean(
+    user &&
+      institution.requireDomainMatchForStudents &&
+      requiredDomain &&
+      userEmailDomain !== requiredDomain
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0B1220]">
@@ -298,7 +306,8 @@ export function JoinInstitutionClient({
                         {course.title}
                       </p>
                       <p className="text-xs text-slate-500 truncate">
-                        {course.instructor} · {course.totalLessons} lessons
+                        {course.instructor} · {course.totalLessons}{" "}
+                        {course.totalLessons === 1 ? "lesson" : "lessons"}
                       </p>
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 pt-0.5">
                         <Award className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -386,24 +395,50 @@ export function JoinInstitutionClient({
               {authLoading ? (
                 <div className="h-11 rounded-full bg-slate-100 animate-pulse" />
               ) : user ? (
-                <button
-                  type="button"
-                  disabled={joining}
-                  onClick={handleJoin}
-                  data-testid="join-institution-btn"
-                  className="btn-press w-full h-12 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {joining ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-4 h-4" />
+                <div className="space-y-2.5">
+                  {domainMismatch && (
+                    <div
+                      role="alert"
+                      data-testid="join-domain-mismatch"
+                      className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 space-y-1.5"
+                    >
+                      <p className="font-semibold">
+                        You are signed in with <strong>{user.email}</strong>, but this cohort
+                        requires an <strong>@{institution.officialDomain}</strong> email.
+                      </p>
+                      <Link
+                        href={`/login?next=${encodeURIComponent(returnTo)}`}
+                        className="inline-flex items-center font-bold text-[#4F46E5] hover:underline"
+                      >
+                        Switch to an @{institution.officialDomain} account →
+                      </Link>
+                    </div>
                   )}
-                  <span>
-                    {joining
-                      ? "Enrolling..."
-                      : `Join ${institution.name} as ${user.displayName || user.email}`}
-                  </span>
-                </button>
+
+                  <p className="text-[11px] text-slate-500 text-center">
+                    Joining shares your name, email, course progress, quiz scores, and earned
+                    certificates with {institution.name} coordinators.
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={joining || domainMismatch}
+                    onClick={handleJoin}
+                    data-testid="join-institution-btn"
+                    className="btn-press w-full h-12 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {joining ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4" />
+                    )}
+                    <span>
+                      {joining
+                        ? "Enrolling..."
+                        : `Join ${institution.name} as ${user.displayName || user.email}`}
+                    </span>
+                  </button>
+                </div>
               ) : (
                 <div className="grid sm:grid-cols-2 gap-3">
                   <Link

@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { sendVerificationEmail } from "@/lib/emailService";
 import {
@@ -16,10 +19,21 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ uniId: string }> }
 ) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const { uniId } = await context.params;
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
-    return NextResponse.json({ ok: false, error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: "Authentication required." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const uni = await getInstitutionFresh(uniId);
@@ -101,7 +115,7 @@ export async function POST(
         message:
           "If an eligible college coordinator uses that email, an affiliation code has been dispatched.",
       },
-      { status: 202 }
+      { status: 202, headers: { "Cache-Control": "no-store" } }
     );
   } catch {
     return NextResponse.json(

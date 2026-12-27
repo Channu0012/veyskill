@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  AlertCircle,
   CheckCircle2,
   ClipboardCheck,
+  ExternalLink,
   GraduationCap,
   Loader2,
   Play,
@@ -36,6 +38,7 @@ interface YTNamespace {
       events?: {
         onReady?: (event: { target: YTPlayerInstance }) => void;
         onStateChange?: (event: { target: YTPlayerInstance; data: number }) => void;
+        onError?: (event: { target: YTPlayerInstance; data: number }) => void;
       };
     }
   ) => YTPlayerInstance;
@@ -48,16 +51,17 @@ declare global {
   }
 }
 
-const ytReadyCallbacks: Array<() => void> = [];
+const ytReadyCallbacks: Array<{ onReady: () => void; onError?: () => void }> = [];
 let ytScriptRequested = false;
 
-function ensureYouTubeIframeApi(onReady: () => void): void {
-  if (typeof window === "undefined") return;
+function ensureYouTubeIframeApi(onReady: () => void, onError?: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
   if (window.YT?.Player) {
     onReady();
-    return;
+    return () => {};
   }
-  ytReadyCallbacks.push(onReady);
+  const entry = { onReady, onError };
+  ytReadyCallbacks.push(entry);
   if (!ytScriptRequested) {
     ytScriptRequested = true;
     const prevReady = window.onYouTubeIframeAPIReady;
@@ -65,14 +69,26 @@ function ensureYouTubeIframeApi(onReady: () => void): void {
       prevReady?.();
       while (ytReadyCallbacks.length > 0) {
         const cb = ytReadyCallbacks.shift();
-        cb?.();
+        cb?.onReady();
       }
     };
     const tag = document.createElement("script");
     tag.src = "https://www.youtube.com/iframe_api";
     tag.async = true;
+    tag.onerror = () => {
+      ytScriptRequested = false;
+      tag.remove();
+      while (ytReadyCallbacks.length > 0) {
+        const cb = ytReadyCallbacks.shift();
+        cb?.onError?.();
+      }
+    };
     document.head.appendChild(tag);
   }
+  return () => {
+    const idx = ytReadyCallbacks.indexOf(entry);
+    if (idx !== -1) ytReadyCallbacks.splice(idx, 1);
+  };
 }
 
 export interface PlayerNextStep {
@@ -91,7 +107,32 @@ interface VeyskillYouTubePlayerProps {
   onAdvanceNext: () => void;
 }
 
-type StreamPhase = "connecting" | "buffering" | "ready" | "slow_retry";
+type StreamPhase = "connecting" | "buffering" | "ready" | "slow_retry" | "embed_error";
+
+function getYoutubeErrorDetails(code: number | null): {
+  title: string;
+  description: string;
+} {
+  if (code === 101 || code === 150) {
+    return {
+      title: "Creator disabled embedded playback for this video",
+      description:
+        "This YouTube video cannot play inside third-party embeds. Watch it directly on YouTube, then return here to mark your lesson complete.",
+    };
+  }
+  if (code === 100) {
+    return {
+      title: "This YouTube video is unavailable",
+      description:
+        "The video may have been removed or set to private by the creator. Check the original link on YouTube.",
+    };
+  }
+  return {
+    title: "Video stream could not be loaded",
+    description:
+      "Retry loading the player or open the lesson directly on YouTube.",
+  };
+}
 
 export function VeyskillYouTubePlayer({
   lesson,
@@ -108,6 +149,7 @@ export function VeyskillYouTubePlayer({
   const hasPlayedRef = useRef<boolean>(false);
 
   const [streamPhase, setStreamPhase] = useState<StreamPhase>("connecting");
+  const [embedErrorCode, setEmbedErrorCode] = useState<number | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [pausedOverlay, setPausedOverlay] = useState(false);
   const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
@@ -137,6 +179,7 @@ export function VeyskillYouTubePlayer({
     const resetOverlayTimer = setTimeout(() => {
       if (!active) return;
       setStreamPhase("connecting");
+      setEmbedErrorCode(null);
       setCountdownSeconds(null);
       setFinishedFinal(false);
       setPausedOverlay(false);
@@ -187,84 +230,104 @@ export function VeyskillYouTubePlayer({
       }, 250);
     };
 
-    ensureYouTubeIframeApi(() => {
-      if (!active || !containerRef.current || !window.YT?.Player) return;
+    const cancelApiWait = ensureYouTubeIframeApi(
+      () => {
+        if (!active || !containerRef.current || !window.YT?.Player) return;
 
-      containerRef.current.innerHTML = "";
-      const mountNode = document.createElement("div");
-      mountNode.style.width = "100%";
-      mountNode.style.height = "100%";
-      containerRef.current.appendChild(mountNode);
+        containerRef.current.innerHTML = "";
+        const mountNode = document.createElement("div");
+        mountNode.style.width = "100%";
+        mountNode.style.height = "100%";
+        containerRef.current.appendChild(mountNode);
 
-      const player = new window.YT.Player(mountNode, {
-        host: "https://www.youtube-nocookie.com",
-        videoId: lesson.youtubeId,
-        playerVars: {
-          autoplay: 1,
-          start: startSec,
-          rel: 0,
-          modestbranding: 1,
-          iv_load_policy: 3,
-          cc_load_policy: 0,
-          playsinline: 1,
-          controls: 1,
-          enablejsapi: 1,
-          origin: typeof window !== "undefined" ? window.location.origin : "",
-        },
-        events: {
-          onReady: (ev) => {
-            if (!active) return;
-            if (slowWatchdogTimer) clearTimeout(slowWatchdogTimer);
-            setStreamPhase("buffering");
-            try {
-              if (startSec > 0) ev.target.seekTo(startSec, true);
-              ev.target.unMute();
-              ev.target.setVolume?.(100);
-              ev.target.playVideo();
-            } catch {}
-
-            autoplayTimer = setTimeout(() => {
+        const player = new window.YT.Player(mountNode, {
+          host: "https://www.youtube-nocookie.com",
+          videoId: lesson.youtubeId,
+          playerVars: {
+            autoplay: 1,
+            start: startSec,
+            rel: 0,
+            modestbranding: 1,
+            iv_load_policy: 3,
+            cc_load_policy: 0,
+            playsinline: 1,
+            controls: 1,
+            enablejsapi: 1,
+            origin: typeof window !== "undefined" ? window.location.origin : "",
+          },
+          events: {
+            onReady: (ev) => {
               if (!active) return;
-              try {
-                const state = ev.target.getPlayerState();
-                if (state === 1) {
-                  hasPlayedRef.current = true;
-                }
-                setStreamPhase("ready");
-                startProgressMonitor(ev.target);
-              } catch {
-                setStreamPhase("ready");
-              }
-            }, 900);
-          },
-          onStateChange: (ev) => {
-            if (!active) return;
-            if (ev.data === 3) {
+              if (slowWatchdogTimer) clearTimeout(slowWatchdogTimer);
               setStreamPhase("buffering");
-              setPausedOverlay(false);
-            } else if (ev.data === 1) {
-              hasPlayedRef.current = true;
-              setStreamPhase("ready");
-              setPausedOverlay(false);
-              startProgressMonitor(ev.target);
-            } else if (ev.data === 2) {
-              setStreamPhase("ready");
-              // Show calm Veyskill Resume HUD so YouTube's paused "More videos" shelf doesn't dominate
-              if (hasPlayedRef.current && !endedGuardRef.current) {
-                setPausedOverlay(true);
-              }
-            } else if (ev.data === 0) {
-              triggerEndOverlay();
-            }
-          },
-        },
-      });
+              try {
+                if (startSec > 0) ev.target.seekTo(startSec, true);
+                ev.target.unMute();
+                ev.target.setVolume?.(100);
+                ev.target.playVideo();
+              } catch {}
 
-      playerRef.current = player;
-    });
+              autoplayTimer = setTimeout(() => {
+                if (!active) return;
+                try {
+                  const state = ev.target.getPlayerState();
+                  if (state === 1) {
+                    hasPlayedRef.current = true;
+                  }
+                  setStreamPhase((prev) => (prev === "embed_error" ? prev : "ready"));
+                  startProgressMonitor(ev.target);
+                } catch {
+                  setStreamPhase((prev) => (prev === "embed_error" ? prev : "ready"));
+                }
+              }, 900);
+            },
+            onStateChange: (ev) => {
+              if (!active) return;
+              if (ev.data === 3) {
+                setStreamPhase("buffering");
+                setPausedOverlay(false);
+              } else if (ev.data === 1) {
+                hasPlayedRef.current = true;
+                setStreamPhase("ready");
+                setPausedOverlay(false);
+                startProgressMonitor(ev.target);
+              } else if (ev.data === 2) {
+                setStreamPhase("ready");
+                // Show calm Veyskill Resume HUD so YouTube's paused "More videos" shelf doesn't dominate
+                if (hasPlayedRef.current && !endedGuardRef.current) {
+                  setPausedOverlay(true);
+                }
+              } else if (ev.data === 0) {
+                triggerEndOverlay();
+              }
+            },
+            onError: (ev) => {
+              if (!active) return;
+              if (slowWatchdogTimer) clearTimeout(slowWatchdogTimer);
+              if (autoplayTimer) clearTimeout(autoplayTimer);
+              if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+              }
+              setPausedOverlay(false);
+              setEmbedErrorCode(typeof ev?.data === "number" ? ev.data : null);
+              setStreamPhase("embed_error");
+            },
+          },
+        });
+
+        playerRef.current = player;
+      },
+      () => {
+        if (!active) return;
+        if (slowWatchdogTimer) clearTimeout(slowWatchdogTimer);
+        setStreamPhase("slow_retry");
+      }
+    );
 
     return () => {
       active = false;
+      cancelApiWait();
       clearTimeout(resetOverlayTimer);
       if (slowWatchdogTimer) clearTimeout(slowWatchdogTimer);
       if (autoplayTimer) clearTimeout(autoplayTimer);
@@ -330,18 +393,26 @@ export function VeyskillYouTubePlayer({
   const strokeDash = 2 * Math.PI * 26;
   const ringProgress =
     countdownSeconds !== null ? strokeDash * ((3 - countdownSeconds) / 3) : 0;
+  const youtubeWatchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(lesson.youtubeId)}${
+    startSec > 0 ? `&t=${Math.floor(startSec)}s` : ""
+  }`;
+  const embedErrorCopy = getYoutubeErrorDetails(embedErrorCode);
 
   return (
     <div className="relative rounded-[20px] overflow-hidden bg-[#070B14] shadow-[0_28px_72px_-30px_rgba(11,18,32,0.52)] ring-1 ring-slate-900/15 aspect-video">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Connecting / Buffering / Slow Connection Overlay */}
-      {(streamPhase === "connecting" || streamPhase === "buffering" || streamPhase === "slow_retry") &&
+      {/* Connecting / Buffering / Slow Connection / Embed Error Overlay */}
+      {(streamPhase === "connecting" ||
+        streamPhase === "buffering" ||
+        streamPhase === "slow_retry" ||
+        streamPhase === "embed_error") &&
         countdownSeconds === null &&
         !finishedFinal && (
           <div
-            role="status"
+            role={streamPhase === "embed_error" ? "alert" : "status"}
             aria-live="polite"
+            data-testid={streamPhase === "embed_error" ? "youtube-embed-error" : undefined}
             className={`absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center transition-opacity duration-200 ${
               streamPhase === "buffering"
                 ? "bg-[#0B1220]/50 backdrop-blur-sm pointer-events-none"
@@ -355,8 +426,41 @@ export function VeyskillYouTubePlayer({
               unoptimized
               className="object-cover opacity-20 blur-sm pointer-events-none"
             />
-            <div className="relative z-10 flex flex-col items-center gap-3 max-w-sm text-white">
-              {streamPhase !== "slow_retry" ? (
+            <div className="relative z-10 flex flex-col items-center gap-3 max-w-md text-white">
+              {streamPhase === "embed_error" ? (
+                <>
+                  <span className="h-11 w-11 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center">
+                    <AlertCircle className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <div className="space-y-1">
+                    <p className="font-display font-bold text-sm sm:text-base">
+                      {embedErrorCopy.title}
+                    </p>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {embedErrorCopy.description}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <a
+                      href={youtubeWatchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-9 px-4 rounded-full bg-white hover:bg-slate-100 text-[#0B1220] text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <span>Watch on YouTube</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setReloadNonce((n) => n + 1)}
+                      className="h-9 px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Retry Stream</span>
+                    </button>
+                  </div>
+                </>
+              ) : streamPhase !== "slow_retry" ? (
                 <>
                   <span className="h-12 w-12 rounded-full bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur-md">
                     <Loader2 className="w-5 h-5 text-white animate-spin" aria-hidden="true" />
@@ -384,6 +488,15 @@ export function VeyskillYouTubePlayer({
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Retry Stream</span>
                     </button>
+                    <a
+                      href={youtubeWatchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-9 px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <span>Watch on YouTube</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
                   </div>
                 </>
               )}

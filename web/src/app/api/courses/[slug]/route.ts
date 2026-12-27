@@ -2,9 +2,10 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
-  getServerSessionUser,
+  getServerSessionPayload,
   hashOwnerKey,
   OWNER_KEY_COOKIE_NAME,
+  validateSameOrigin,
 } from "@/lib/authSession";
 import { CATEGORY_LABELS } from "@/lib/courseClassifier";
 import { resolveLanguageLabel } from "@/lib/languageDetect";
@@ -14,6 +15,7 @@ import {
   getCloudCourseRawStatus,
   getSourceIndex,
   publishCatalogPing,
+  sanitizeCourseCoverForClient,
   saveSourceIndex,
   softDeleteCloudCourse,
   updateCloudCourseFields,
@@ -63,6 +65,14 @@ function sanitizeEditThumb(raw?: string): string | undefined {
   return undefined;
 }
 
+function stripCourseOwnerFields(course: Course): Course {
+  const sanitized = sanitizeCourseCoverForClient(course);
+  const { ownerTokenHash: _th, ownerUid: _ou, ...rest } = sanitized;
+  void _th;
+  void _ou;
+  return rest;
+}
+
 async function isAuthorizedForCourse(
   req: Request,
   existing: Course
@@ -72,7 +82,8 @@ async function isAuthorizedForCourse(
   if (adminKey && headerAdminKey && timingSafeMatch(adminKey, headerAdminKey)) {
     return true;
   }
-  const sessionUser = await getServerSessionUser();
+  const sessionPayload = await getServerSessionPayload();
+  const sessionUser = sessionPayload?.user ?? null;
   const store = await cookies();
   const rawOwnerKey = store.get(OWNER_KEY_COOKIE_NAME)?.value;
   const hashedOwner = rawOwnerKey ? hashOwnerKey(rawOwnerKey) : null;
@@ -95,14 +106,20 @@ export async function GET(
   const { slug } = await context.params;
   const cleanSlug = sanitizeCleanSlug(slug);
   if (!cleanSlug) {
-    return NextResponse.json({ ok: false, error: "Invalid course slug." }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, error: "Invalid course slug." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
   }
   const course = await getCloudCourse(cleanSlug);
   if (!course) {
-    return NextResponse.json({ ok: false, error: "Course not found." }, { status: 404 });
+    return NextResponse.json(
+      { ok: false, error: "Course not found." },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
   }
   return NextResponse.json(
-    { ok: true, course },
+    { ok: true, course: stripCourseOwnerFields(course) },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
@@ -120,33 +137,49 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
+  if (!validateSameOrigin(req)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin course edits are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const { slug } = await context.params;
     const cleanSlug = sanitizeCleanSlug(slug);
     if (!cleanSlug) {
-      return NextResponse.json({ ok: false, error: "Invalid course slug." }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: "Invalid course slug." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     const existingResult = await getCloudCourseRawStatus(cleanSlug);
     if (!existingResult.ok) {
       if (existingResult.notFound) {
-        return NextResponse.json({ ok: false, error: "Course not found." }, { status: 404 });
+        return NextResponse.json(
+          { ok: false, error: "Course not found." },
+          { status: 404, headers: { "Cache-Control": "no-store" } }
+        );
       }
       return NextResponse.json(
         { ok: false, error: "Could not verify course right now. Please try again." },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
     const existing = existingResult.data;
     if (existing.status === "deleted") {
-      return NextResponse.json({ ok: false, error: "Course was removed." }, { status: 404 });
+      return NextResponse.json(
+        { ok: false, error: "Course was removed." },
+        { status: 404, headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     const allowed = await isAuthorizedForCourse(req, existing);
     if (!allowed) {
       return NextResponse.json(
         { ok: false, error: "Only the creator of this course can edit it." },
-        { status: 403 }
+        { status: 403, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -158,7 +191,7 @@ export async function PATCH(
       if (cleanTitle.length < 3) {
         return NextResponse.json(
           { ok: false, error: "Course title must be at least 3 characters." },
-          { status: 400 }
+          { status: 400, headers: { "Cache-Control": "no-store" } }
         );
       }
       patch.title = cleanTitle;
@@ -188,7 +221,7 @@ export async function PATCH(
       if (!safeThumb) {
         return NextResponse.json(
           { ok: false, error: "Thumbnail URL must be a valid https:// image link." },
-          { status: 400 }
+          { status: 400, headers: { "Cache-Control": "no-store" } }
         );
       }
       patch.thumbnailUrl = safeThumb;
@@ -198,7 +231,7 @@ export async function PATCH(
     if (Object.keys(patch).length === 0) {
       return NextResponse.json(
         { ok: false, error: "No valid course fields provided to update." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -206,7 +239,7 @@ export async function PATCH(
     if (!res.ok) {
       return NextResponse.json(
         { ok: false, error: "Could not save edits to cloud storage right now." },
-        { status: res.status >= 400 ? res.status : 500 }
+        { status: res.status >= 400 ? res.status : 500, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -229,11 +262,14 @@ export async function PATCH(
     }
 
     void publishCatalogPing("updated", cleanSlug);
-    return NextResponse.json({ ok: true, course: updatedCourse });
+    return NextResponse.json(
+      { ok: true, course: stripCourseOwnerFields(updatedCourse) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to edit course right now." },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }
@@ -242,13 +278,20 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
+  if (!validateSameOrigin(req)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin course deletions are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const { slug } = await context.params;
     const cleanSlug = sanitizeCleanSlug(slug);
     if (!cleanSlug) {
       return NextResponse.json(
         { ok: false, error: "Invalid course slug." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -257,7 +300,7 @@ export async function DELETE(
       if (existingResult.notFound) {
         return NextResponse.json(
           { ok: false, deletedSlug: cleanSlug, alreadyGone: true, error: "Course not found." },
-          { status: 404 }
+          { status: 404, headers: { "Cache-Control": "no-store" } }
         );
       }
       return NextResponse.json(
@@ -265,7 +308,7 @@ export async function DELETE(
           ok: false,
           error: "Could not verify course ownership right now. Please try again.",
         },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
     const existing = existingResult.data;
@@ -277,7 +320,7 @@ export async function DELETE(
           ok: false,
           error: "Only the learner who created this course can remove it from Veyskill.",
         },
-        { status: 403 }
+        { status: 403, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -288,7 +331,7 @@ export async function DELETE(
           ok: false,
           error: "Could not remove course from cloud storage right now.",
         },
-        { status: res.status >= 400 ? res.status : 500 }
+        { status: res.status >= 400 ? res.status : 500, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -300,11 +343,14 @@ export async function DELETE(
     }
     void publishCatalogPing("deleted", cleanSlug);
 
-    return NextResponse.json({ ok: true, deletedSlug: cleanSlug });
+    return NextResponse.json(
+      { ok: true, deletedSlug: cleanSlug },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to delete course right now." },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

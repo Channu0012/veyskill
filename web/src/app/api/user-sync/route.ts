@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  isLocalDevRequest,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import { kvGetJson, kvSetJson } from "@/lib/capacityControl";
+import { getAdminDb, hasAdminCredentials } from "@/lib/firebaseAdmin";
 import {
   computeDateKey,
   computeUserXpFromProgress,
   evaluateStreakTransition,
+  invalidateRankingsSnapshot,
+  RANKINGS_SNAPSHOT_CACHE_KEY,
   readLocalRankings,
+  sortAndComputeStandings,
   writeLocalRanking,
 } from "@/lib/ranking";
 import {
@@ -17,21 +25,22 @@ import {
   getCloudUserState,
   listCloudCourses,
   listCloudRankings,
+  sanitizeCourseCoverForClient,
   saveCloudRanking,
   saveCloudUserState,
   type CloudUserState,
 } from "@/lib/serverFirestoreRest";
-import { sortAndComputeStandings } from "@/lib/ranking";
 import type { Course, CourseProgress, StudentRankingEntry } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
-  const user = await getServerSessionUser();
-  if (!user) {
+  const payload = await getServerSessionPayload();
+  if (!payload) {
     return NextResponse.json(
       { ok: false, error: "Sign in to sync learning progress across devices." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }
+  const user = payload.user;
 
   const [state, ranking, canonicalProgress] = await Promise.all([
     getCloudUserState(user.uid),
@@ -40,46 +49,66 @@ export async function GET(request: NextRequest) {
   ]);
 
   const hostname = request.nextUrl.hostname;
-  let merged = await kvGetJson<StudentRankingEntry[]>("rankings:snapshot");
+  let merged = await kvGetJson<StudentRankingEntry[]>(RANKINGS_SNAPSHOT_CACHE_KEY);
   if (!merged) {
     const allRankings = await listCloudRankings();
     merged = allRankings.length > 0 ? allRankings : readLocalRankings(hostname);
     if (allRankings.length > 0) {
-      await kvSetJson("rankings:snapshot", allRankings, 30);
+      await kvSetJson(RANKINGS_SNAPSHOT_CACHE_KEY, allRankings, 30);
     }
   }
   const standings = sortAndComputeStandings(merged, user.uid);
 
-  return NextResponse.json({
-    ok: true,
-    progressMap: canonicalProgress,
-    customCourses: Array.isArray(state?.customCourses) ? state.customCourses : [],
-    streakState: state?.streakState ?? null,
-    anonymousRank: Boolean(state?.anonymousRank ?? ranking?.anonymousRank),
-    standings: {
-      myRank: standings.myRank,
-      totalLearners: standings.totalLearners,
-      percentile: standings.percentile,
-      xpToNextRank: standings.xpToNextRank,
-      myEntry: standings.myEntry,
+  const safeCustomCourses = Array.isArray(state?.customCourses)
+    ? state.customCourses.map((c) => {
+        const sanitized = sanitizeCourseCoverForClient(c);
+        const { ownerTokenHash: _th, ownerUid: _ou, ...rest } = sanitized;
+        void _th;
+        void _ou;
+        return rest;
+      })
+    : [];
+
+  return NextResponse.json(
+    {
+      ok: true,
+      progressMap: canonicalProgress,
+      customCourses: safeCustomCourses,
+      streakState: state?.streakState ?? null,
+      anonymousRank: Boolean(state?.anonymousRank ?? ranking?.anonymousRank),
+      standings: {
+        myRank: standings.myRank,
+        totalLearners: standings.totalLearners,
+        percentile: standings.percentile,
+        xpToNextRank: standings.xpToNextRank,
+        myEntry: standings.myEntry,
+      },
     },
-  });
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getServerSessionUser();
-  if (!user) {
+  if (!validateSameOrigin(request)) {
     return NextResponse.json(
-      { ok: false, error: "Sign in to sync learning progress across devices." },
-      { status: 401 }
+      { ok: false, error: "Cross-origin sync requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
     );
   }
+
+  const sessionPayload = await getServerSessionPayload();
+  if (!sessionPayload) {
+    return NextResponse.json(
+      { ok: false, error: "Sign in to sync learning progress across devices." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const user = sessionPayload.user;
 
   try {
     const body = (await request.json()) as {
       progressMap?: Record<string, CourseProgress>;
       customCourses?: Course[];
-      certificatesCount?: number;
       tzOffsetMinutes?: number;
       anonymousRank?: boolean;
       focusMinutesByDay?: Record<string, number>;
@@ -87,32 +116,84 @@ export async function POST(request: NextRequest) {
     };
 
     const hostname = request.nextUrl.hostname;
-    const [prevState, prevRank, prevCanonical] = await Promise.all([
+    const db = await getAdminDb();
+
+    const [prevState, prevRank, prevCanonical, serverCertsSnap] = await Promise.all([
       getCloudUserState(user.uid),
       getCloudRanking(user.uid),
       progressRepo.getAllCourseProgress(user.uid),
+      db
+        ? db
+            .collection("certificates")
+            .where("ownerUid", "==", user.uid)
+            .limit(100)
+            .get()
+            .catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     const incomingProgressMap: Record<string, CourseProgress> =
       body.progressMap && typeof body.progressMap === "object" ? body.progressMap : {};
-    // Monotonic merge into canonical course_progress subcollection (prevents split-brain overwrites)
+
+    // Server-authoritative merge: ignore client-supplied quizScores, defenseByLesson,
+    // moduleAttemptCounts, lastModuleScoreById, and moduleQuizScores.
     const nextProgressMap: Record<string, CourseProgress> = { ...prevCanonical };
     const changedSlugs: string[] = [];
     for (const [slug, incoming] of Object.entries(incomingProgressMap)) {
-      if (!slug || !incoming || typeof incoming !== "object") continue;
-      const merged = mergeCourseProgressMonotonic(prevCanonical[slug], incoming);
-      const prevLen = prevCanonical[slug]?.completedLessonIds?.length ?? 0;
-      if (!prevCanonical[slug] || merged.completedLessonIds.length > prevLen || (merged.updatedAt || "") > (prevCanonical[slug]?.updatedAt || "")) {
+      if (!slug || !/^[a-zA-Z0-9_-]{2,120}$/.test(slug)) continue;
+      if (!incoming || typeof incoming !== "object") continue;
+
+      const sanitizedIncoming: CourseProgress = {
+        completedLessonIds: Array.isArray(incoming.completedLessonIds)
+          ? incoming.completedLessonIds
+              .filter((id): id is string => typeof id === "string" && id.length <= 100)
+              .slice(0, 120)
+          : [],
+        quizScores: {},
+        notesByLesson:
+          incoming.notesByLesson && typeof incoming.notesByLesson === "object"
+            ? incoming.notesByLesson
+            : {},
+        lastLessonId:
+          typeof incoming.lastLessonId === "string"
+            ? incoming.lastLessonId.slice(0, 100)
+            : undefined,
+        updatedAt:
+          typeof incoming.updatedAt === "string"
+            ? incoming.updatedAt
+            : new Date().toISOString(),
+      };
+
+      const prevForSlug = prevCanonical[slug];
+      const merged = mergeCourseProgressMonotonic(prevForSlug, sanitizedIncoming);
+      const prevLen = prevForSlug?.completedLessonIds?.length ?? 0;
+      const prevNotesCount = Object.keys(prevForSlug?.notesByLesson ?? {}).length;
+      const nextNotesCount = Object.keys(merged.notesByLesson ?? {}).length;
+
+      if (
+        !prevForSlug ||
+        merged.completedLessonIds.length > prevLen ||
+        nextNotesCount > prevNotesCount ||
+        merged.lastLessonId !== prevForSlug.lastLessonId ||
+        (merged.updatedAt || "") > (prevForSlug.updatedAt || "")
+      ) {
         changedSlugs.push(slug);
       }
       nextProgressMap[slug] = merged;
     }
+
     if (changedSlugs.length > 0) {
-      await Promise.all(
+      const upsertResults = await Promise.all(
         changedSlugs.slice(0, 20).map((slug) =>
           progressRepo.upsertCourseProgress(user.uid, slug, nextProgressMap[slug])
         )
       );
+      if (hasAdminCredentials() && upsertResults.some((ok) => !ok)) {
+        return NextResponse.json(
+          { ok: false, error: "Could not save course progress right now." },
+          { status: 503, headers: { "Cache-Control": "no-store" } }
+        );
+      }
     }
 
     const incomingCourses = Array.isArray(body.customCourses)
@@ -126,37 +207,44 @@ export async function POST(request: NextRequest) {
         activeSlugs = new Set(cloudActive.map((c) => c.slug));
       }
     }
-    const nextCourses = incomingCourses.filter((c) => {
-      if (!c?.slug || c.status === "deleted" || c.eduGate?.verdict === "blocked") {
-        return false;
-      }
-      if (activeSlugs && c.isCustomImported && c.ownerUid && !activeSlugs.has(c.slug)) {
-        return false;
-      }
-      return true;
-    });
+    const nextCourses = incomingCourses
+      .filter((c) => {
+        if (!c?.slug || c.status === "deleted" || c.eduGate?.verdict === "blocked") {
+          return false;
+        }
+        if (activeSlugs && c.isCustomImported && c.ownerUid && !activeSlugs.has(c.slug)) {
+          return false;
+        }
+        return true;
+      })
+      .map((c) => {
+        const sanitized = sanitizeCourseCoverForClient(c);
+        const { ownerTokenHash: _th, ownerUid: _ou, ...rest } = sanitized;
+        void _th;
+        void _ou;
+        return rest;
+      });
 
-    const prevCertCount = prevRank?.certificatesCount ?? 0;
-    const incomingCertCount =
-      typeof body.certificatesCount === "number"
-        ? Math.max(prevCertCount, Math.round(body.certificatesCount))
-        : prevCertCount;
+    // Server-authoritative certificates count (ignores client-supplied certificatesCount)
+    const serverCertCount = serverCertsSnap
+      ? serverCertsSnap.size
+      : prevRank?.certificatesCount ?? 0;
 
     const prevXpSnapshot = computeUserXpFromProgress(
       prevCanonical,
-      prevCertCount,
+      prevRank?.certificatesCount ?? serverCertCount,
       prevState?.streakState?.currentDays ?? 0
     );
     const rawNewSnapshot = computeUserXpFromProgress(
       nextProgressMap,
-      incomingCertCount,
+      serverCertCount,
       0
     );
 
     const lessonDelta = Math.max(0, rawNewSnapshot.completedLessons - prevXpSnapshot.completedLessons);
     const quizDelta = Math.max(0, rawNewSnapshot.passedQuizzes - prevXpSnapshot.passedQuizzes);
     const defenseDelta = Math.max(0, rawNewSnapshot.defensesPassed - prevXpSnapshot.defensesPassed);
-    const certDelta = Math.max(0, incomingCertCount - prevCertCount);
+    const certDelta = Math.max(0, serverCertCount - (prevRank?.certificatesCount ?? 0));
 
     const todayKey = computeDateKey(body.tzOffsetMinutes);
     const prevFocusToday = prevState?.streakState?.focusMinutesByDay?.[todayKey] ?? 0;
@@ -184,7 +272,7 @@ export async function POST(request: NextRequest) {
 
     const finalXpSnapshot = computeUserXpFromProgress(
       nextProgressMap,
-      incomingCertCount,
+      serverCertCount,
       nextStreak.currentDays
     );
 
@@ -195,7 +283,7 @@ export async function POST(request: NextRequest) {
 
     const nowIso = new Date().toISOString();
 
-    const payload: CloudUserState = {
+    const statePayload: CloudUserState = {
       uid: user.uid,
       email: user.email,
       displayName: user.displayName,
@@ -216,7 +304,7 @@ export async function POST(request: NextRequest) {
       completedLessons: finalXpSnapshot.completedLessons,
       passedQuizzes: finalXpSnapshot.passedQuizzes,
       defensesPassed: finalXpSnapshot.defensesPassed,
-      certificatesCount: finalXpSnapshot.certificatesCount,
+      certificatesCount: serverCertCount,
       currentStreakDays: nextStreak.currentDays,
       longestStreakDays: nextStreak.longestDays,
       lastActiveDate: nextStreak.lastActiveDate,
@@ -224,45 +312,50 @@ export async function POST(request: NextRequest) {
     };
 
     const [persistedUser, persistedRank] = await Promise.all([
-      saveCloudUserState(payload),
+      saveCloudUserState(statePayload),
       saveCloudRanking(rankingEntry),
     ]);
 
-    if (!persistedRank) {
-      writeLocalRanking(rankingEntry, hostname);
-    }
-
-    let cachedRankings = await kvGetJson<StudentRankingEntry[]>("rankings:snapshot");
-    if (!cachedRankings) {
-      const cloudRankings = await listCloudRankings();
-      cachedRankings = cloudRankings.length > 0 ? cloudRankings : readLocalRankings(hostname);
-      if (cloudRankings.length > 0) {
-        await kvSetJson("rankings:snapshot", cloudRankings, 30);
+    if (!persistedUser || !persistedRank) {
+      if (isLocalDevRequest(hostname) && !hasAdminCredentials()) {
+        if (!persistedRank) writeLocalRanking(rankingEntry, hostname);
+      } else {
+        return NextResponse.json(
+          { ok: false, error: "Could not save learning progress right now. Please try again." },
+          { status: 503, headers: { "Cache-Control": "no-store" } }
+        );
       }
     }
-    const pool = [...cachedRankings];
-    const existingIdx = pool.findIndex((r) => r.uid === rankingEntry.uid);
-    if (existingIdx >= 0) pool[existingIdx] = rankingEntry;
-    else pool.push(rankingEntry);
+
+    await invalidateRankingsSnapshot();
+
+    const cloudRankings = await listCloudRankings();
+    const pool = cloudRankings.length > 0 ? cloudRankings : readLocalRankings(hostname);
+    if (cloudRankings.length > 0) {
+      await kvSetJson(RANKINGS_SNAPSHOT_CACHE_KEY, cloudRankings, 30);
+    }
     const standings = sortAndComputeStandings(pool, user.uid);
 
-    return NextResponse.json({
-      ok: true,
-      persisted: persistedUser && persistedRank,
-      streakState: nextStreak,
-      anonymousRank,
-      ranking: standings.myEntry ?? rankingEntry,
-      standings: {
-        myRank: standings.myRank,
-        totalLearners: standings.totalLearners,
-        percentile: standings.percentile,
-        xpToNextRank: standings.xpToNextRank,
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: persistedUser && persistedRank,
+        streakState: nextStreak,
+        anonymousRank,
+        ranking: standings.myEntry ?? rankingEntry,
+        standings: {
+          myRank: standings.myRank,
+          totalLearners: standings.totalLearners,
+          percentile: standings.percentile,
+          xpToNextRank: standings.xpToNextRank,
+        },
       },
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to serialize user sync state." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

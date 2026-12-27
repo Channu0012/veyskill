@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
 import {
   formatCertificateTitle,
   generateShortCodeFromSeed,
@@ -8,6 +8,7 @@ import {
   normalizeCertificateName,
 } from "@/lib/certificateFormat";
 import { CURATED_COURSES } from "@/data/courses";
+import { getAdminDb } from "@/lib/firebaseAdmin";
 import {
   getInstitution,
   listUserEnrollments,
@@ -23,6 +24,19 @@ import {
 } from "@/lib/serverFirestoreRest";
 import { computeVerifiedCourseStats } from "@/lib/teamServer";
 import type { IssuedCertificate } from "@/lib/types";
+
+function stripPrivateCertificateFields(
+  cert: IssuedCertificate
+): Omit<IssuedCertificate, "ownerUid"> {
+  const { ownerUid: _omit, ...publicCert } = cert as IssuedCertificate & {
+    ownerTokenHash?: unknown;
+  };
+  void _omit;
+  if ("ownerTokenHash" in publicCert) {
+    delete (publicCert as Record<string, unknown>).ownerTokenHash;
+  }
+  return publicCert;
+}
 
 export async function GET(request: NextRequest) {
   const certId = request.nextUrl.searchParams.get("certId")?.trim();
@@ -44,12 +58,19 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json(
-    { ok: true, found: true, cert },
+    { ok: true, found: true, cert: stripPrivateCertificateFields(cert) },
     { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } }
   );
 }
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin certificate issuance requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const body = (await request.json()) as Partial<IssuedCertificate>;
     if (
@@ -61,7 +82,7 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json(
         { ok: false, error: "Missing required credential fields." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -69,21 +90,22 @@ export async function POST(request: NextRequest) {
     if (!/^VEY-20[2-9][0-9]-[A-Z0-9-]{4,36}$/.test(cleanCertId)) {
       return NextResponse.json(
         { ok: false, error: "Invalid credential ID format." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    const sessionUser = await getServerSessionUser();
-    if (!sessionUser) {
+    const sessionPayload = await getServerSessionPayload();
+    if (!sessionPayload) {
       return NextResponse.json(
         {
           ok: false,
           code: "AUTH_REQUIRED",
           error: "Please sign in to issue and verify a course certificate.",
         },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
+    const sessionUser = sessionPayload.user;
 
     const cleanLearnerName = normalizeCertificateName(body.learnerName);
     if (isInvalidCertificateName(cleanLearnerName, sessionUser.email)) {
@@ -93,7 +115,7 @@ export async function POST(request: NextRequest) {
           error:
             "Please enter your real full name for the certificate (not an email address or placeholder).",
         },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -107,15 +129,23 @@ export async function POST(request: NextRequest) {
           ok: false,
           error: "Could not verify course eligibility right now. Please try again.",
         },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
     const courseDoc = courseResult.ok ? courseResult.data : null;
+    if (!courseDoc) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Course could not be verified on the server for certificate issuance.",
+        },
+        { status: 404, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     if (
-      courseDoc &&
-      (courseDoc.status === "deleted" ||
-        courseDoc.eduGate?.verdict === "blocked" ||
-        courseDoc.certEligible === false)
+      courseDoc.status === "deleted" ||
+      courseDoc.eduGate?.verdict === "blocked" ||
+      courseDoc.certEligible === false
     ) {
       return NextResponse.json(
         {
@@ -123,34 +153,28 @@ export async function POST(request: NextRequest) {
           error:
             "Certificates can only be issued for active, verified educational courses.",
         },
-        { status: 403 }
+        { status: 403, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    // Server-side completion & average score verification (blocks client-forged scores/hashes)
+    // Strictly server-authoritative completion & average score verification
     const serverProgress = await progressRepo.getCourseProgress(
       sessionUser.uid,
       body.courseSlug
     );
-    let verifiedAverageScore = Math.max(
-      70,
-      Math.min(100, Math.round(Number(body.averageScore) || 70))
-    );
-    if (courseDoc) {
-      const stats = computeVerifiedCourseStats(courseDoc, serverProgress ?? undefined);
-      if (!stats.eligibleForCertificate) {
-        return NextResponse.json(
-          {
-            ok: false,
-            code: "COMPLETION_REQUIRED",
-            error:
-              "Complete all lessons and pass every module assessment at 70% or above before claiming your certificate.",
-          },
-          { status: 403 }
-        );
-      }
-      verifiedAverageScore = Math.max(70, Math.min(100, stats.averageQuizScore));
+    const stats = computeVerifiedCourseStats(courseDoc, serverProgress ?? undefined);
+    if (!stats.eligibleForCertificate) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "COMPLETION_REQUIRED",
+          error:
+            "Complete all lessons and pass every module assessment at 70% or above before claiming your certificate.",
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
     }
+    const verifiedAverageScore = Math.max(70, Math.min(100, stats.averageQuizScore));
 
     const issuedAt = new Date().toISOString();
     const serverSha256 = crypto
@@ -161,7 +185,6 @@ export async function POST(request: NextRequest) {
       )
       .digest("hex");
 
-    // Preserve certId suffix as shortCode so /c/<code> always resolves directly against certificates/VEY-YYYY-<code>
     const certIdSuffixMatch = cleanCertId.match(/^VEY-20[2-9][0-9]-([A-HJ-NP-Z2-9]{6,8})$/);
     const bodyShortCode =
       body.shortCode && /^[A-HJ-NP-Z2-9]{6,8}$/.test(body.shortCode.trim().toUpperCase())
@@ -174,10 +197,10 @@ export async function POST(request: NextRequest) {
 
     const cleanCertTitle =
       body.certificateTitle?.trim() ||
-      formatCertificateTitle(courseDoc?.title || body.courseTitle, {
+      formatCertificateTitle(courseDoc.title, {
         slug: body.courseSlug,
-        instructor: courseDoc?.instructor || body.instructor,
-        categoryLabel: courseDoc?.categoryLabel,
+        instructor: courseDoc.instructor,
+        categoryLabel: courseDoc.categoryLabel,
       });
 
     // Attach primary institutional affiliation if enrolled in this course
@@ -204,16 +227,14 @@ export async function POST(request: NextRequest) {
       shortCode,
       sha256Hash: serverSha256,
       courseSlug: body.courseSlug,
-      courseTitle: courseDoc?.title || body.courseTitle,
+      courseTitle: courseDoc.title,
       certificateTitle: cleanCertTitle,
-      instructor: courseDoc?.instructor || body.instructor || "YouTube Educator",
+      instructor: courseDoc.instructor || "YouTube Educator",
       learnerName: cleanLearnerName,
       issuedAt,
       averageScore: verifiedAverageScore,
-      totalHours: Math.max(1, Number(courseDoc?.durationHours ?? body.totalHours) || 1),
-      skills: Array.isArray(courseDoc?.skills ?? body.skills)
-        ? (courseDoc?.skills ?? body.skills ?? []).slice(0, 6)
-        : [],
+      totalHours: Math.max(1, Number(courseDoc.durationHours) || 1),
+      skills: Array.isArray(courseDoc.skills) ? courseDoc.skills.slice(0, 6) : [],
       verifyPath: `/verify/${cleanCertId}`,
       assessmentMethod:
         body.assessmentMethod === "checkpoints-plus-defense"
@@ -223,14 +244,71 @@ export async function POST(request: NextRequest) {
       ...institutionMeta,
     };
 
-    const [savedCert] = await Promise.all([
-      saveCloudCertificate(cert),
-      saveShortCertMap({
-        shortCode,
-        certId: cert.certId,
-        createdAt: issuedAt,
-      }).catch(() => false),
-    ]);
+    const db = await getAdminDb();
+    let savedCert = false;
+
+    if (db) {
+      try {
+        const outcome = await db.runTransaction(async (tx) => {
+          const certRef = db.collection("certificates").doc(cleanCertId);
+          const shortRef = db.collection("short_certs").doc(shortCode);
+          const [certSnap, shortSnap] = await Promise.all([
+            tx.get(certRef),
+            tx.get(shortRef),
+          ]);
+          if (certSnap.exists) {
+            return { ok: false as const, conflict: true };
+          }
+          if (shortSnap.exists) {
+            const existingShort = shortSnap.data() as { certId?: string } | undefined;
+            if (existingShort?.certId && existingShort.certId !== cleanCertId) {
+              return { ok: false as const, conflict: true };
+            }
+          }
+          tx.create(certRef, cert);
+          tx.create(shortRef, {
+            shortCode,
+            certId: cert.certId,
+            createdAt: issuedAt,
+          });
+          return { ok: true as const, conflict: false };
+        });
+
+        if (outcome.conflict) {
+          return NextResponse.json(
+            { ok: false, error: "This certificate ID has already been issued." },
+            { status: 409, headers: { "Cache-Control": "no-store" } }
+          );
+        }
+        savedCert = outcome.ok;
+      } catch {
+        savedCert = false;
+      }
+    } else {
+      const existing = await getCloudCertificate(cleanCertId);
+      if (existing) {
+        return NextResponse.json(
+          { ok: false, error: "This certificate ID has already been issued." },
+          { status: 409, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      const [certOk] = await Promise.all([
+        saveCloudCertificate(cert),
+        saveShortCertMap({
+          shortCode,
+          certId: cert.certId,
+          createdAt: issuedAt,
+        }).catch(() => false),
+      ]);
+      savedCert = certOk;
+    }
+
+    if (!savedCert) {
+      return NextResponse.json(
+        { ok: false, error: "Could not save certificate right now. Please try again." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
 
     if (serverProgress) {
       await propagateCourseProgressToInstitutions({
@@ -243,13 +321,13 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { ok: true, persisted: savedCert, cert },
-      { status: savedCert ? 200 : 503 }
+      { ok: true, persisted: true, cert: stripPrivateCertificateFields(cert) },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to process certificate ledger write." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

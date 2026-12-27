@@ -2,8 +2,11 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
@@ -12,6 +15,7 @@ import {
   LogOut,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -33,7 +37,7 @@ import {
   type UserGenderProfile,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
-import { openCookieSettingsModal } from "@/lib/consent";
+import { eraseAllLocalVeyskillData, openCookieSettingsModal } from "@/lib/consent";
 import { setLearnerName } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
 import type { VeyskillUser } from "@/lib/types";
@@ -70,6 +74,7 @@ const GIRL_CLIPS: { id: CompanionAction; label: string }[] = [
 ];
 
 export function DashboardSettingsPanel() {
+  const router = useRouter();
   const rev = useStorageRevision();
   const {
     user,
@@ -86,6 +91,14 @@ export function DashboardSettingsPanel() {
   const [newPassword, setNewPassword] = useState("");
   const [savingSecurity, setSavingSecurity] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [privacyFeedback, setPrivacyFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [securityFeedback, setSecurityFeedback] = useState<{
     ok: boolean;
     text: string;
@@ -185,6 +198,87 @@ export function DashboardSettingsPanel() {
       await signOut();
     } finally {
       setSigningOut(false);
+    }
+  };
+
+  const handleExportAccountData = async () => {
+    if (!user || exportingData) return;
+    setExportingData(true);
+    setPrivacyFeedback(null);
+    try {
+      const res = await fetch("/api/account/export", { cache: "no-store" });
+      if (!res.ok) {
+        let errText = "Could not export your account data right now.";
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson.error) errText = errJson.error;
+        } catch {
+          // Ignore non-JSON error body
+        }
+        setPrivacyFeedback({ ok: false, text: errText });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "veyskill-account-export.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setPrivacyFeedback({
+        ok: true,
+        text: "Your account export (veyskill-account-export.json) has been downloaded.",
+      });
+    } catch {
+      setPrivacyFeedback({
+        ok: false,
+        text: "Network issue while exporting your data. Please try again.",
+      });
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user || deletingAccount) return;
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") {
+      setPrivacyFeedback({
+        ok: false,
+        text: "Type DELETE to confirm permanent account deletion.",
+      });
+      return;
+    }
+    setDeletingAccount(true);
+    setPrivacyFeedback(null);
+    try {
+      const res = await fetch("/api/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setPrivacyFeedback({
+          ok: false,
+          text: data.error || "Could not delete your account right now.",
+        });
+        return;
+      }
+      eraseAllLocalVeyskillData();
+      await signOut();
+      router.push("/");
+    } catch {
+      setPrivacyFeedback({
+        ok: false,
+        text: "Network issue while deleting your account. Please try again.",
+      });
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -404,20 +498,117 @@ export function DashboardSettingsPanel() {
               className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between gap-3 text-xs font-semibold text-[#0B1220]"
             >
               <span>Privacy Policy &amp; local data erasure</span>
-              <span className="text-slate-400">Open →</span>
+              <span className="text-slate-500">Open →</span>
             </Link>
 
             {user && (
-              <button
-                type="button"
-                disabled={signingOut}
-                onClick={handleSignOut}
-                data-testid="dashboard-signout-btn"
-                className="btn-press w-full h-10 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer mt-2"
-              >
-                <LogOut className="w-4 h-4" aria-hidden="true" />
-                <span>{signingOut ? "Signing out..." : "Sign out"}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={exportingData}
+                  onClick={() => void handleExportAccountData()}
+                  data-testid="settings-export-data-btn"
+                  className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Download className="w-4 h-4 text-[#4F46E5]" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-[#0B1220]">
+                      {exportingData ? "Preparing data export..." : "Download my data (JSON)"}
+                    </span>
+                  </div>
+                  <span className="text-xs font-semibold text-[#4F46E5]">Export</span>
+                </button>
+
+                {!deleteConfirmOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteConfirmOpen(true);
+                      setPrivacyFeedback(null);
+                    }}
+                    data-testid="settings-delete-account-open-btn"
+                    className="w-full rounded-2xl border border-rose-200/80 bg-rose-50/50 hover:bg-rose-50 px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Trash2 className="w-4 h-4 text-rose-600" aria-hidden="true" />
+                      <span className="text-xs font-semibold text-rose-800">
+                        Delete account permanently
+                      </span>
+                    </div>
+                    <span className="text-xs font-semibold text-rose-700">Delete</span>
+                  </button>
+                ) : (
+                  <div
+                    data-testid="settings-delete-account-confirm-box"
+                    className="rounded-2xl border border-rose-200 bg-rose-50/80 p-4 space-y-3"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="space-y-1 text-xs text-rose-900">
+                        <p className="font-bold">Confirm permanent account deletion</p>
+                        <p className="text-rose-800 leading-relaxed">
+                          This permanently deletes your profile, progress, rankings, and local
+                          browser storage. Type <strong>DELETE</strong> below to continue.
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      placeholder="Type DELETE to confirm"
+                      aria-label="Type DELETE to confirm account deletion"
+                      data-testid="settings-delete-confirm-input"
+                      className="w-full h-9 px-3 rounded-xl border border-rose-200 bg-white text-xs text-[#0B1220] placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    />
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteConfirmOpen(false);
+                          setDeleteConfirmText("");
+                          setPrivacyFeedback(null);
+                        }}
+                        className="h-8 px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingAccount}
+                        onClick={() => void handleDeleteAccount()}
+                        data-testid="settings-delete-account-confirm-btn"
+                        className="btn-press h-8 px-4 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {deletingAccount ? "Deleting..." : "Confirm delete"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {privacyFeedback && (
+                  <p
+                    role="status"
+                    className={`text-xs font-semibold flex items-center gap-1.5 ${
+                      privacyFeedback.ok ? "text-emerald-700" : "text-rose-600"
+                    }`}
+                  >
+                    {privacyFeedback.ok && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                    <span>{privacyFeedback.text}</span>
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={handleSignOut}
+                  data-testid="dashboard-signout-btn"
+                  className="btn-press w-full h-10 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer mt-2"
+                >
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
+                  <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+                </button>
+              </>
             )}
           </div>
         </section>

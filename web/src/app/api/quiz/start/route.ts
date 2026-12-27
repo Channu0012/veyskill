@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { CURATED_COURSES } from "@/data/courses";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import {
   createVerifiedAttemptId,
@@ -23,11 +23,14 @@ import type {
 } from "@/lib/types";
 
 function getAttemptSigningKey(): string {
-  return (
-    process.env.AUTH_SESSION_SECRET?.trim() ||
-    process.env.GOOGLE_CLIENT_SECRET?.trim() ||
-    "veyskill_local_dev_quiz_key"
-  );
+  const configured =
+    process.env.QUIZ_SIGNING_SECRET?.trim() ||
+    process.env.AUTH_SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing quiz signing secret in production environment");
+  }
+  return "veyskill_local_dev_quiz_key";
 }
 
 function signPracticeAttemptToken(payload: {
@@ -46,6 +49,13 @@ function signPracticeAttemptToken(payload: {
 }
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin assessment requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   let body: {
     courseSlug?: string;
     moduleId?: string;
@@ -57,7 +67,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json(
       { ok: false, error: "Invalid assessment request payload." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -67,11 +77,12 @@ export async function POST(request: NextRequest) {
     if (!/^[a-zA-Z0-9_-]{2,120}$/.test(courseSlug) || !moduleId || moduleId.length > 80) {
       return NextResponse.json(
         { ok: false, error: "Invalid course or module identifier." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    const user = await getServerSessionUser();
+    const sessionPayload = await getServerSessionPayload();
+    const user = sessionPayload?.user ?? null;
     const rl = await checkRateLimit({
       bucket: "quiz-start",
       identifier: user?.uid ?? getClientIp(request),
@@ -81,7 +92,13 @@ export async function POST(request: NextRequest) {
     if (!rl.allowed) {
       return NextResponse.json(
         { ok: false, error: "Please wait a moment before starting another attempt." },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rl.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
       );
     }
 
@@ -91,7 +108,7 @@ export async function POST(request: NextRequest) {
     if (!course || course.status === "deleted" || course.certEligible === false) {
       return NextResponse.json(
         { ok: false, error: "This assessment is not currently available." },
-        { status: 404 }
+        { status: 404, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -99,7 +116,7 @@ export async function POST(request: NextRequest) {
     if (!mod) {
       return NextResponse.json(
         { ok: false, error: "Module not found in this course." },
-        { status: 404 }
+        { status: 404, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -136,11 +153,10 @@ export async function POST(request: NextRequest) {
             code: "MODULE_LOCKED",
             error: "Complete every lesson in this module before starting the graded assessment.",
           },
-          { status: 403 }
+          { status: 403, headers: { "Cache-Control": "no-store" } }
         );
       }
 
-      // Gentle 30-second cool-down only after 3 consecutive failed attempts within 5 minutes
       const recentFails = history.filter(
         (h) => !h.passed && nowMs - Date.parse(h.submittedAt) < 5 * 60 * 1000
       );
@@ -155,7 +171,13 @@ export async function POST(request: NextRequest) {
               cooldownSeconds: remainingSec,
               error: `Take ${remainingSec}s to review your missed concept hints before retrying.`,
             },
-            { status: 429, headers: { "Retry-After": String(remainingSec) } }
+            {
+              status: 429,
+              headers: {
+                "Retry-After": String(remainingSec),
+                "Cache-Control": "no-store",
+              },
+            }
           );
         }
       }
@@ -193,7 +215,7 @@ export async function POST(request: NextRequest) {
     if (user) {
       attemptId = createVerifiedAttemptId();
       mode = "verified";
-      await saveQuizAttempt({
+      const saved = await saveQuizAttempt({
         attemptId,
         uid: user.uid,
         courseSlug,
@@ -206,6 +228,12 @@ export async function POST(request: NextRequest) {
         createdAt: nowIso,
         expiresAt,
       });
+      if (!saved) {
+        return NextResponse.json(
+          { ok: false, error: "Could not initialize assessment session. Please try again." },
+          { status: 503, headers: { "Cache-Control": "no-store" } }
+        );
+      }
     } else {
       mode = "practice";
       attemptId = signPracticeAttemptToken({
@@ -229,7 +257,6 @@ export async function POST(request: NextRequest) {
       estimatedMinutes: Math.max(3, Math.ceil(shuffledItems.length * 0.9)),
       groundingSource: bank.groundingSource,
       questionTypes,
-      // Strictly sanitized — ZERO answer indices or explanations leave the server!
       questions: shuffledItems.map((i) => i.sanitized),
       attemptHistory,
       bestScore,
@@ -242,7 +269,7 @@ export async function POST(request: NextRequest) {
     console.error("[veyskill] POST /api/quiz/start failed:", err);
     return NextResponse.json(
       { ok: false, error: "Could not start the assessment right now. Please try again." },
-      { status: 503 }
+      { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

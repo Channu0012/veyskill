@@ -21,7 +21,7 @@ export function WorkspaceStudioVisual() {
           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
         </div>
         <span className="px-3 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-mono-code text-slate-500">
-          veyskill.app / learn / studio
+          veyskill.in / learn / studio
         </span>
         <span className="text-[10px] font-semibold text-[#0D9488]">Synced</span>
       </div>

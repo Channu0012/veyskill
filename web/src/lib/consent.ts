@@ -1,5 +1,3 @@
-import { emitStorageChange } from "@/lib/storage";
-
 export interface CookieConsentState {
   decided: boolean;
   essential: true;
@@ -8,19 +6,48 @@ export interface CookieConsentState {
   updatedAt: string;
 }
 
+export type ConsentStorageCategory = "learningProgress" | "personalization";
+
 export const CONSENT_COOKIE_NAME = "veyskill_consent";
 export const PREFS_COOKIE_NAME = "veyskill_prefs";
 const CONSENT_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 export const OPEN_COOKIE_SETTINGS_EVENT = "veyskill:open-cookie-settings";
-const CONSENT_CHANGED_EVENT = "veyskill:consent-changed";
+export const CONSENT_CHANGED_EVENT = "veyskill:consent-changed";
+
+const LEARNING_PROGRESS_STORAGE_KEYS = [
+  "veyskill_learner_name_v1",
+  "veyskill_progress_v1",
+  "veyskill_certificates_v1",
+  "veyskill_custom_courses_v1",
+  "veyskill_activity_counts_v1",
+  "veyskill_focus_minutes_v1",
+  "veyskill_focus_timer_v1",
+] as const;
+
+const PERSONALIZATION_STORAGE_KEYS = [
+  "veyskill_companion_pref_v1",
+  "veyskill_user_gender_v1",
+  "veyskill_companion_auto_v1",
+  "veyskill_companion_snooze_until_v1",
+  "veyskill_companion_cadence_v1",
+  "veyskill_companion_sound_v1",
+  "veyskill_timer_theme_v1",
+  "veyskill_timer_ambient_v1",
+  "veyskill_study_prefs_v1",
+  "veyskill_timer_pos_v1",
+  "veyskill_recent_searches_v1",
+] as const;
+
+// In-memory fallback used whenever a non-essential consent category is rejected
+const memoryStorageFallback = new Map<string, string>();
 
 const SERVER_SNAPSHOT: CookieConsentState = {
   decided: true,
   essential: true,
   learningProgress: true,
   personalization: false,
-  updatedAt: "2027-01-01T00:00:00.000Z",
+  updatedAt: "2026-12-26T00:00:00.000Z",
 };
 
 const DEFAULT_UNDECIDED: CookieConsentState = {
@@ -96,6 +123,73 @@ export function getConsentSnapshot(): CookieConsentState {
   return cachedConsent;
 }
 
+export function isConsentCategoryAllowed(category: ConsentStorageCategory): boolean {
+  if (typeof window === "undefined") return false;
+  const snap = getConsentSnapshot();
+  return category === "learningProgress" ? snap.learningProgress : snap.personalization;
+}
+
+export function readConsentStorage(
+  key: string,
+  category: ConsentStorageCategory
+): string | null {
+  if (typeof window === "undefined") return null;
+  if (!isConsentCategoryAllowed(category)) {
+    return memoryStorageFallback.get(key) ?? null;
+  }
+  try {
+    if (typeof window.localStorage !== "undefined") {
+      const persisted = window.localStorage.getItem(key);
+      if (persisted !== null) return persisted;
+    }
+  } catch {
+    // Fall back to in-memory storage if localStorage is restricted
+  }
+  return memoryStorageFallback.get(key) ?? null;
+}
+
+export function writeConsentStorage(
+  key: string,
+  value: string,
+  category: ConsentStorageCategory
+): void {
+  if (typeof window === "undefined") return;
+  memoryStorageFallback.set(key, value);
+  if (!isConsentCategoryAllowed(category)) {
+    try {
+      if (typeof window.localStorage !== "undefined") {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage restriction errors
+    }
+    return;
+  }
+  try {
+    if (typeof window.localStorage !== "undefined") {
+      window.localStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+export function removeConsentStorage(
+  key: string,
+  category: ConsentStorageCategory
+): void {
+  memoryStorageFallback.delete(key);
+  if (typeof window === "undefined") return;
+  void category;
+  try {
+    if (typeof window.localStorage !== "undefined") {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
 export function getServerConsentSnapshot(): CookieConsentState {
   return SERVER_SNAPSHOT;
 }
@@ -118,6 +212,27 @@ export function subscribeConsent(listener: () => void): () => void {
   };
 }
 
+function clearStorageKeysForDisabledCategories(prefs: {
+  learningProgress: boolean;
+  personalization: boolean;
+}): void {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
+  try {
+    if (!prefs.learningProgress) {
+      for (const key of LEARNING_PROGRESS_STORAGE_KEYS) {
+        window.localStorage.removeItem(key);
+      }
+    }
+    if (!prefs.personalization) {
+      for (const key of PERSONALIZATION_STORAGE_KEYS) {
+        window.localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
 export function saveCookiePreferences(prefs: {
   learningProgress: boolean;
   personalization: boolean;
@@ -131,6 +246,8 @@ export function saveCookiePreferences(prefs: {
   } else {
     expireCookie(PREFS_COOKIE_NAME);
   }
+
+  clearStorageKeysForDisabledCategories(prefs);
 
   cachedRawCookie = value;
   cachedConsent = parseConsentCookieValue(value);
@@ -162,6 +279,8 @@ export function eraseAllLocalVeyskillData(): {
   let clearedStorageKeys = 0;
   let clearedCookies = 0;
 
+  memoryStorageFallback.clear();
+
   if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
     const keysToDelete: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -190,7 +309,6 @@ export function eraseAllLocalVeyskillData(): {
   cachedConsent = DEFAULT_UNDECIDED;
 
   if (typeof window !== "undefined") {
-    emitStorageChange();
     window.dispatchEvent(new Event(CONSENT_CHANGED_EVENT));
   }
 

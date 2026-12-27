@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSessionPayload } from "@/lib/authSession";
+import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import {
   extractTranscriptKeyConcepts,
   fetchYoutubeTranscript,
@@ -6,6 +8,26 @@ import {
 } from "@/lib/youtubeTranscript";
 
 export async function GET(request: NextRequest) {
+  const sessionPayload = await getServerSessionPayload();
+  const rl = await checkRateLimit({
+    bucket: "yt-transcript",
+    identifier: sessionPayload?.user?.uid ?? getClientIp(request),
+    limit: sessionPayload ? 30 : 15,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many transcript requests. Please wait a moment." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  }
+
   const videoId = request.nextUrl.searchParams.get("videoId")?.trim() || "";
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
     return NextResponse.json(

@@ -17,9 +17,11 @@ import {
   getLocalActivityCountsByDay,
   getLocalFocusMinutesByDay,
   getUserGenderProfile,
+  setCompanionAutoEnabled,
   setUserGenderProfile,
   triggerCompanionEvent,
 } from "@/lib/activity";
+import { withCompanionVersion } from "@/lib/companionPreload";
 import { useStorageRevision } from "@/lib/useStorage";
 import {
   getAllProgressMap,
@@ -47,12 +49,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const rev = useStorageRevision();
   const [namePromptValue, setNamePromptValue] = useState("");
-  const [namePromptGender, setNamePromptGender] = useState<"boy" | "girl" | null>(null);
+  const [namePromptGender, setNamePromptGender] = useState<
+    "boy" | "girl" | "unspecified" | null
+  >(null);
   const [namePromptSaving, setNamePromptSaving] = useState(false);
   const [namePromptError, setNamePromptError] = useState<string | null>(null);
   const [hydratedClient, setHydratedClient] = useState(false);
 
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const authModalRef = useRef<HTMLDivElement | null>(null);
+  const onboardingModalRef = useRef<HTMLFormElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setHydratedClient(true), 0);
@@ -77,21 +84,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user || namePromptSaving) return;
 
     const chosenGender =
-      namePromptGender ?? (storedGender === "boy" || storedGender === "girl" ? storedGender : null);
+      namePromptGender ??
+      (storedGender === "boy" || storedGender === "girl" || storedGender === "unspecified"
+        ? storedGender
+        : null);
     if (!chosenGender) {
-      setNamePromptError("Please select Boy or Girl to continue.");
+      setNamePromptError("Please select Momo, Mili, or Off to continue.");
       return;
     }
 
     if (!needsCertName) {
       setUserGenderProfile(chosenGender);
+      if (chosenGender === "unspecified") {
+        setCompanionAutoEnabled(false);
+      } else {
+        setCompanionAutoEnabled(true);
+        const firstName = user.displayName?.split(" ")[0];
+        const msg =
+          firstName && firstName.length >= 2 && !firstName.includes("@")
+            ? `Hey hi, ${firstName}!`
+            : "Hey hi! Let's learn";
+        setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 140);
+      }
       setNamePromptError(null);
-      const firstName = user.displayName?.split(" ")[0];
-      const msg =
-        firstName && firstName.length >= 2 && !firstName.includes("@")
-          ? `Hey hi, ${firstName}!`
-          : "Hey hi! Let's learn";
-      setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 140);
       return;
     }
 
@@ -119,18 +134,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setLearnerName(data.user.displayName);
       setUserGenderProfile(chosenGender);
+      if (chosenGender === "unspecified") {
+        setCompanionAutoEnabled(false);
+      } else {
+        setCompanionAutoEnabled(true);
+      }
       setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
       setNamePromptValue("");
-      const firstName = data.user.displayName.split(" ")[0];
-      setTimeout(
-        () =>
-          triggerCompanionEvent(
-            "welcome",
-            firstName && firstName.length >= 2 ? `Hey hi, ${firstName}!` : "Hey hi! Let's learn",
-            { force: true }
-          ),
-        160
-      );
+      if (chosenGender !== "unspecified") {
+        const firstName = data.user.displayName.split(" ")[0];
+        setTimeout(
+          () =>
+            triggerCompanionEvent(
+              "welcome",
+              firstName && firstName.length >= 2 ? `Hey hi, ${firstName}!` : "Hey hi! Let's learn",
+              { force: true }
+            ),
+          160
+        );
+      }
     } catch {
       setNamePromptError("Network error while saving your details. Please try again.");
     } finally {
@@ -222,10 +244,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
 
     async function bootstrapSession() {
-      import("@/lib/firebase")
-        .then(({ initFirebaseAnalytics }) => initFirebaseAnalytics())
-        .catch(() => {});
-
       const url = new URL(window.location.href);
       const code = url.searchParams.get("code");
       const state = url.searchParams.get("state");
@@ -394,6 +412,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openAuthModal = useCallback(() => {
+    if (typeof document !== "undefined") {
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
+    }
     setAuthError(null);
     setRedirecting(false);
     setAuthModalOpen(true);
@@ -401,7 +422,79 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const closeAuthModal = useCallback(() => {
     setAuthModalOpen(false);
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (prev && typeof prev.focus === "function") {
+      setTimeout(() => prev.focus(), 0);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!authModalOpen) return;
+    const container = authModalRef.current;
+    const focusFirst = () => {
+      if (!container) return;
+      const focusables = container.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      focusables[0]?.focus();
+    };
+    const focusTimer = setTimeout(focusFirst, 0);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeAuthModal();
+        return;
+      }
+      if (e.key !== "Tab" || !container) return;
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [authModalOpen, closeAuthModal]);
+
+  useEffect(() => {
+    if (!needsOnboardingPrompt) return;
+    const container = onboardingModalRef.current;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !container) return;
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [needsOnboardingPrompt]);
 
   return (
     <AuthContext.Provider
@@ -433,9 +526,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           aria-modal="true"
           aria-labelledby="veyskill-auth-title"
           data-testid="auth-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeAuthModal();
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-sm p-4"
         >
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] relative">
+          <div
+            ref={authModalRef}
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] relative"
+          >
             <button
               type="button"
               onClick={closeAuthModal}
@@ -534,6 +633,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-sm p-4"
         >
           <form
+            ref={onboardingModalRef}
             onSubmit={handleSaveConfirmedName}
             className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] space-y-4 animate-companion-pop"
           >
@@ -582,7 +682,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             <div className="space-y-2 pt-0.5">
               <span className="flex items-center justify-between text-xs font-semibold text-slate-700">
                 <span>Select Your Buddy</span>
-                <span className="text-[10.5px] font-bold text-orange-600">Required</span>
+                <span className="text-[10.5px] font-semibold text-slate-500">
+                  Or choose Off anytime
+                </span>
               </span>
               <div className="grid grid-cols-2 gap-3">
                 {(
@@ -591,19 +693,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                       id: "boy" as const,
                       label: "Momo",
                       sub: "Boy · 13 3D videos",
-                      img: "/companions/boy/poster.webp?v=13",
+                      img: withCompanionVersion("/companions/boy/poster.webp"),
                     },
                     {
                       id: "girl" as const,
                       label: "Mili",
                       sub: "Girl · 12 3D videos",
-                      img: "/companions/girl/poster.webp?v=13",
+                      img: withCompanionVersion("/companions/girl/poster.webp"),
                     },
                   ] as const
                 ).map((opt) => {
                   const selected =
                     (namePromptGender ??
-                      (storedGender === "boy" || storedGender === "girl"
+                      (storedGender === "boy" ||
+                      storedGender === "girl" ||
+                      storedGender === "unspecified"
                         ? storedGender
                         : null)) === opt.id;
                   return (
@@ -644,6 +748,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   );
                 })}
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setNamePromptGender("unspecified");
+                  setNamePromptError(null);
+                }}
+                data-testid="login-gender-unspecified"
+                aria-pressed={
+                  (namePromptGender ??
+                    (storedGender === "boy" ||
+                    storedGender === "girl" ||
+                    storedGender === "unspecified"
+                      ? storedGender
+                      : null)) === "unspecified"
+                }
+                className={`btn-press w-full h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                  (namePromptGender ??
+                    (storedGender === "boy" ||
+                    storedGender === "girl" ||
+                    storedGender === "unspecified"
+                      ? storedGender
+                      : null)) === "unspecified"
+                    ? "bg-slate-900 border-slate-900 text-white"
+                    : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-slate-300"
+                }`}
+              >
+                Off — Study without a companion
+              </button>
             </div>
 
             {namePromptError && (

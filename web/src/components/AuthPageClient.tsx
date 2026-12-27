@@ -64,8 +64,12 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
   const { user, signInWithGoogle, applyAuthenticatedUser } = useVeyskillAuth();
 
   const nextPath = useMemo(() => getSafeNextPath(searchParams.get("next")), [searchParams]);
+  const urlResetToken = (searchParams.get("resetToken") || "").trim();
 
-  const [mode, setMode] = useState<"signin" | "signup" | "recovery">(initialMode);
+  const [mode, setMode] = useState<"signin" | "signup" | "recovery" | "reset">(
+    urlResetToken ? "reset" : initialMode
+  );
+  const [resetToken, setResetToken] = useState(urlResetToken);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -95,9 +99,83 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
         setErrorMsg("Enter the email address connected to your account.");
         return;
       }
-      setRecoveryInfo(
-        `If "${cleanEmail}" was created with Google, select "Continue with Google" above. If created with email and password, sign in to update your password inside Dashboard Settings.`
-      );
+      setSubmitting(true);
+      try {
+        const res = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: cleanEmail }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          message?: string;
+          error?: string;
+        };
+        if (!res.ok) {
+          setErrorMsg(data.error || "Unable to send reset link right now. Please try again.");
+          return;
+        }
+        setRecoveryInfo(
+          data.message ||
+            "If an account exists for that email, a password reset link has been sent."
+        );
+      } catch {
+        setErrorMsg("Could not reach Veyskill right now. Please try again.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (mode === "reset") {
+      if (!resetToken) {
+        setErrorMsg("Password reset link is missing or invalid. Please request a new one.");
+        return;
+      }
+      if (password.length < 8) {
+        setErrorMsg("New password must be at least 8 characters long.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token: resetToken,
+            password,
+            newPassword: password,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          user?: VeyskillUser;
+          message?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          setErrorMsg(
+            data.error || "This reset link is invalid or expired. Please request a new reset email."
+          );
+          return;
+        }
+        setPassword("");
+        setResetToken("");
+        if (data.user) {
+          await applyAuthenticatedUser(data.user);
+          router.push(nextPath);
+          return;
+        }
+        setMode("signin");
+        setRecoveryInfo(
+          data.message || "Your password has been updated. Sign in with your new password."
+        );
+        router.replace("/login");
+      } catch {
+        setErrorMsg("Could not reach Veyskill right now. Please try again.");
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -219,14 +297,18 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                     {mode === "signup"
                       ? "Start learning with focus"
                       : mode === "recovery"
-                      ? "Find your sign-in method"
+                      ? "Reset your password"
+                      : mode === "reset"
+                      ? "Choose a new password"
                       : "Welcome back"}
                   </h1>
                   <p className="text-sm text-[#526071]">
                     {mode === "signup"
                       ? "Keep your courses, daily streak, notes, and verified certificates together."
                       : mode === "recovery"
-                      ? "Check how your email is linked or continue with Google."
+                      ? "Enter your account email and we will send a secure 30-minute reset link."
+                      : mode === "reset"
+                      ? "Set a strong new password of at least 8 characters for your account."
                       : "Pick up right where you left off across every screen."}
                   </p>
                 </div>
@@ -264,7 +346,7 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
 
                 <div className="relative flex items-center justify-center">
                   <div className="border-t border-slate-200 w-full" />
-                  <span className="bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap">
+                  <span className="bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">
                     or continue with email
                   </span>
                   <div className="border-t border-slate-200 w-full" />
@@ -314,27 +396,29 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                     </div>
                   )}
 
-                  <div>
-                    <label
-                      htmlFor="auth-email"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Email address
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="auth-email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className="w-full h-11 pl-10 pr-4 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm focus:bg-white focus:outline-none focus:border-[#4F46E5] transition-colors"
-                      />
+                  {mode !== "reset" && (
+                    <div>
+                      <label
+                        htmlFor="auth-email"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        Email address
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          id="auth-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className="w-full h-11 pl-10 pr-4 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm placeholder:text-slate-500 focus:bg-white focus:outline-none focus:border-[#4F46E5] transition-colors"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {mode !== "recovery" && (
                     <div>
@@ -343,14 +427,16 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                           htmlFor="auth-password"
                           className="block text-xs font-semibold text-slate-700"
                         >
-                          Password
+                          {mode === "reset" ? "New password" : "Password"}
                         </label>
                         {mode === "signin" && (
                           <button
                             type="button"
+                            data-testid="auth-forgot-password-btn"
                             onClick={() => {
                               setMode("recovery");
                               setErrorMsg(null);
+                              setRecoveryInfo(null);
                             }}
                             className="text-xs font-semibold text-[#4F46E5] hover:underline cursor-pointer"
                           >
@@ -359,27 +445,31 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                         )}
                       </div>
                       <div className="relative">
-                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
                           id="auth-password"
                           type={showPassword ? "text" : "password"}
                           required
-                          minLength={mode === "signup" ? 8 : 1}
+                          minLength={mode === "signup" || mode === "reset" ? 8 : 1}
                           autoComplete={
-                            mode === "signup" ? "new-password" : "current-password"
+                            mode === "signup" || mode === "reset"
+                              ? "new-password"
+                              : "current-password"
                           }
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder={
-                            mode === "signup" ? "8+ characters" : "Enter your password"
+                            mode === "signup" || mode === "reset"
+                              ? "8+ characters"
+                              : "Enter your password"
                           }
-                          className="w-full h-11 pl-10 pr-11 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm focus:bg-white focus:outline-none focus:border-[#4F46E5] transition-colors"
+                          className="w-full h-11 pl-10 pr-11 rounded-2xl border border-slate-200 bg-[#F9FAFB] text-sm placeholder:text-slate-500 focus:bg-white focus:outline-none focus:border-[#4F46E5] transition-colors"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
                           aria-label={showPassword ? "Hide password" : "Show password"}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-slate-700 cursor-pointer"
                         >
                           {showPassword ? (
                             <EyeOff className="w-4 h-4" />
@@ -389,7 +479,7 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                         </button>
                       </div>
 
-                      {mode === "signup" && (
+                      {(mode === "signup" || mode === "reset") && (
                         <div className="mt-2 space-y-1">
                           <div className="grid grid-cols-4 gap-1.5">
                             {[1, 2, 3, 4].map((step) => (
@@ -421,17 +511,23 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                       {submitting
                         ? mode === "signup"
                           ? "Creating account..."
+                          : mode === "recovery"
+                          ? "Sending reset link..."
+                          : mode === "reset"
+                          ? "Updating password..."
                           : "Signing in..."
                         : mode === "signup"
                         ? "Create account"
                         : mode === "recovery"
-                        ? "Check sign-in method"
+                        ? "Send password reset link"
+                        : mode === "reset"
+                        ? "Save new password"
                         : "Sign in"}
                     </span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
 
-                  {mode === "recovery" && (
+                  {(mode === "recovery" || mode === "reset") && (
                     <button
                       type="button"
                       onClick={() => {
@@ -439,7 +535,7 @@ export function AuthPageClient({ initialMode }: AuthPageClientProps) {
                         setRecoveryInfo(null);
                         setErrorMsg(null);
                       }}
-                      className="w-full text-xs font-semibold text-slate-500 hover:text-[#0B1220] cursor-pointer"
+                      className="w-full text-xs font-semibold text-slate-600 hover:text-[#0B1220] cursor-pointer"
                     >
                       ← Back to sign in
                     </button>

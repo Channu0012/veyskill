@@ -1,3 +1,11 @@
+import {
+  isCircuitOpen,
+  MAX_CONCURRENT_LLM,
+  recordCircuitFailure,
+  recordCircuitSuccess,
+  releaseSemaphore,
+  tryAcquireSemaphore,
+} from "@/lib/capacityControl";
 import type { CourseEduGateSummary } from "@/lib/types";
 
 export interface EduGateVideoInput {
@@ -320,6 +328,8 @@ async function runOptionalLlmCheck(
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   if (!geminiKey && !openaiKey) return null;
+  if (isCircuitOpen("llm-edugate")) return null;
+  if (!tryAcquireSemaphore("llm", MAX_CONCURRENT_LLM)) return null;
 
   const snippet = [
     `Title: ${input.title}`,
@@ -355,6 +365,7 @@ Return ONLY valid JSON:
 VIDEO:
 ${snippet}`;
 
+  const startedAt = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2400);
 
@@ -379,7 +390,10 @@ ${snippet}`;
           signal: controller.signal,
         }
       );
-      if (!res.ok) return null;
+      if (!res.ok) {
+        recordCircuitFailure("llm-edugate", Date.now() - startedAt);
+        return null;
+      }
       const data = (await res.json()) as {
         candidates?: { content?: { parts?: { text?: string }[] } }[];
       };
@@ -400,7 +414,10 @@ ${snippet}`;
         }),
         signal: controller.signal,
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        recordCircuitFailure("llm-edugate", Date.now() - startedAt);
+        return null;
+      }
       const data = (await res.json()) as {
         choices?: { message?: { content?: string } }[];
       };
@@ -408,14 +425,21 @@ ${snippet}`;
     }
 
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return null;
+    if (!jsonMatch) {
+      recordCircuitFailure("llm-edugate", Date.now() - startedAt);
+      return null;
+    }
     const parsed = JSON.parse(jsonMatch[0]) as {
       isCertifiableCourse?: boolean;
       score?: number;
       contentType?: CourseEduGateSummary["contentType"];
       reason?: string;
     };
-    if (typeof parsed.isCertifiableCourse !== "boolean") return null;
+    if (typeof parsed.isCertifiableCourse !== "boolean") {
+      recordCircuitFailure("llm-edugate", Date.now() - startedAt);
+      return null;
+    }
+    recordCircuitSuccess("llm-edugate", Date.now() - startedAt);
     return {
       isCertifiableCourse: parsed.isCertifiableCourse,
       score:
@@ -434,9 +458,11 @@ ${snippet}`;
           : getFriendlyBlockReason("unknown"),
     };
   } catch {
+    recordCircuitFailure("llm-edugate", Date.now() - startedAt);
     return null;
   } finally {
     clearTimeout(timer);
+    releaseSemaphore("llm");
   }
 }
 

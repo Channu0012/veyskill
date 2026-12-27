@@ -37,12 +37,6 @@ export default function CreateCoursePage() {
         ])}
       />
       <div className="bg-white">
-        {/* Server-rendered H1 and intro so crawlers & AI answer engines read real HTML without waiting for JS */}
-        <section className="sr-only" aria-label="About Veyskill Course Studio">
-          <h1>Turn Any Public YouTube Playlist or Long Lecture Into a Structured Course</h1>
-          <p>{DESCRIPTION}</p>
-        </section>
-
         <Suspense
           fallback={
             <div className="min-h-[60vh] flex items-center justify-center bg-white text-sm text-slate-600">

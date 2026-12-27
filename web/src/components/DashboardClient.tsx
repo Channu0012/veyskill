@@ -292,7 +292,11 @@ export function DashboardClient() {
 
   const myLiveRow = useMemo(() => {
     if (!user) return null;
-    return leaderboard.find((r) => r.uid === user.uid) ?? standings?.myEntry ?? null;
+    return (
+      leaderboard.find((r) => r.isCurrentUser || r.uid === user.uid) ??
+      standings?.myEntry ??
+      null
+    );
   }, [user, leaderboard, standings?.myEntry]);
 
   const myRank =
@@ -801,7 +805,7 @@ export function DashboardClient() {
                 ) : (
                   <div className="divide-y divide-slate-100">
                     {leaderboard.slice(0, 10).map((row) => {
-                      const isMe = Boolean(user && row.uid === user.uid);
+                      const isMe = Boolean(row.isCurrentUser || (user && row.uid === user.uid));
                       return (
                         <div
                           key={row.uid}

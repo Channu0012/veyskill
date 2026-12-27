@@ -23,7 +23,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     headline: "Don't Just Watch. Actually Learn.",
     ctaLabel: "Explore Courses",
     href: "/explore",
-    imageSrc: "/banners/banner-02.png",
+    imageSrc: "/banners/banner-02.webp",
     alt: "Don't Just Watch. Actually Learn. Turn YouTube videos into structured learning experiences.",
   },
   {
@@ -32,7 +32,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     headline: "One Playlist. A Complete Learning Journey.",
     ctaLabel: "Create Your Learning Path",
     href: "/create",
-    imageSrc: "/banners/banner-06.png",
+    imageSrc: "/banners/banner-06.webp",
     alt: "One Playlist. A Complete Learning Journey. Transform YouTube playlists into structured courses.",
   },
   {
@@ -41,7 +41,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     headline: "Learning Gets Smarter With AI.",
     ctaLabel: "Meet Your AI Tutor",
     href: "/learn/deep-learning-llms-zero-to-gpt",
-    imageSrc: "/banners/banner-03.png",
+    imageSrc: "/banners/banner-03.webp",
     alt: "Learning Gets Smarter With AI. Ask questions and get personalized explanations while you learn.",
   },
   {
@@ -50,7 +50,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     headline: "The World Is Your Classroom.",
     ctaLabel: "Start Learning",
     href: "/explore",
-    imageSrc: "/banners/banner-07.png",
+    imageSrc: "/banners/banner-07.webp",
     alt: "The World Is Your Classroom. Learn from the world's best educators at your own pace.",
   },
   {
@@ -59,7 +59,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     headline: "Great Knowledge. One Learning Space.",
     ctaLabel: "Explore Learning",
     href: "/creators",
-    imageSrc: "/banners/banner-05.png",
+    imageSrc: "/banners/banner-05.webp",
     alt: "Great Knowledge. One Learning Space. Discover educational content from leading creators.",
   },
 ];
@@ -173,15 +173,22 @@ export function HeroBannerCarousel() {
   return (
     <section
       aria-label="Veyskill featured banners"
-      className="vey-hero-canvas relative overflow-hidden pt-5 pb-9 sm:pt-8 sm:pb-11 border-b border-slate-200/60"
+      className="vey-hero-canvas relative overflow-hidden pt-4 pb-8 sm:pt-6 sm:pb-10 border-b border-slate-200/60"
     >
-      <h1 className="sr-only">
-        Veyskill — Turn YouTube Videos and Playlists Into Structured Learning Experiences
-      </h1>
-
       <div aria-hidden="true" className="vey-dot-field pointer-events-none absolute inset-0" />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 space-y-3.5 sm:space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2 lg:gap-6 min-w-0">
+          <h1 className="font-display font-extrabold text-[1.45rem] sm:text-3xl lg:text-[2.15rem] leading-[1.12] tracking-[-0.03em] text-[#0B1220] min-w-0">
+            Turn YouTube lectures into{" "}
+            <span className="bg-linear-to-r from-[#4F46E5] to-[#0D9488] bg-clip-text text-transparent">
+              structured courses.
+            </span>
+          </h1>
+          <p className="text-xs sm:text-sm text-[#526071] max-w-md leading-snug shrink-0">
+            Official YouTube embeds with AI Q&amp;A, graded module checks, and QR-verified certificates.
+          </p>
+        </div>
         {/* Crisp Gallery-Elevated Banner Frame */}
         <div
           ref={viewportRef}
@@ -225,7 +232,8 @@ export function HeroBannerCarousel() {
                   alt={slide.alt}
                   width={2880}
                   height={1200}
-                  loading={idx === 0 ? "eager" : "eager"}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  fetchPriority={idx === 0 ? "high" : "low"}
                   decoding="async"
                   draggable={false}
                   className="w-full h-full object-cover block select-none transition-transform duration-500 group-hover:scale-[1.006]"

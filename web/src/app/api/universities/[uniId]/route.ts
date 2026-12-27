@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload } from "@/lib/authSession";
 import {
   getInstitutionFresh,
   getInstitutionStatsSummary,
@@ -12,11 +12,12 @@ export async function GET(
   context: { params: Promise<{ uniId: string }> }
 ) {
   const { uniId } = await context.params;
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
     return NextResponse.json(
       { ok: false, code: "AUTH_REQUIRED", error: "Please sign in to view this university hub." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }
 

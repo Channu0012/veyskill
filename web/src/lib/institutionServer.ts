@@ -1,11 +1,11 @@
 /**
  * Server-side institutional engine for Colleges, Universities, and Coaching Institutes.
  *
- * Uses privileged transactions and non-transactional 50/100-shard increments when
- * service-account credentials are configured (`getAdminDb()`), with clean REST fallback
- * for local dev / CI / pre-cutover environments.
+ * Uses privileged server Admin DB transactions and non-transactional 50/100-shard increments.
+ * Fails closed when privileged server credentials are not configured.
  */
 import crypto from "node:crypto";
+import type { Query, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { CURATED_COURSES } from "@/data/courses";
 import {
   acquireDistributedLock,
@@ -15,7 +15,7 @@ import {
   releaseSeatSlot,
   reserveSeatSlot,
 } from "@/lib/capacityControl";
-import { getAdminDb, getAdminRtdb, hasAdminCredentials } from "@/lib/firebaseAdmin";
+import { getAdminDb, getAdminRtdb } from "@/lib/firebaseAdmin";
 import {
   COLLEGE_SHARD_COUNT,
   generateAffiliationCode,
@@ -32,16 +32,10 @@ import {
 } from "@/lib/institutionValidation";
 import { progressRepo } from "@/lib/repositories/progressRepo";
 import {
-  deleteFsDoc,
   getCloudCourse,
-  getFsDoc,
   listCloudCourses,
   listCloudTeamMembers,
   listCloudTeamPathways,
-  listFsCollection,
-  patchFsDocFields,
-  publishRtdbPing,
-  setFsDoc,
 } from "@/lib/serverFirestoreRest";
 import { computeVerifiedCourseStats } from "@/lib/teamServer";
 import type {
@@ -220,35 +214,32 @@ export async function resolveVerifiedInstitutionCourses(
   return resolved.filter((c): c is Course => Boolean(c));
 }
 
-// ---------- Low-level single/collection helpers ----------
+// ---------- Low-level single/collection helpers (Admin DB only, zero REST fallback) ----------
 
 async function readDoc<T>(col: string, id: string): Promise<T | null> {
   const db = await getAdminDb();
-  if (db) {
+  if (!db) return null;
+  try {
     const snap = await db.collection(col).doc(id).get();
     return snap.exists ? (snap.data() as T) : null;
+  } catch {
+    return null;
   }
-  return getFsDoc<T>(`${col}/${encodeURIComponent(id)}`);
 }
 
 async function writeDoc(col: string, id: string, data: Record<string, unknown>): Promise<boolean> {
   const db = await getAdminDb();
-  if (db) {
-    try {
-      await db.collection(col).doc(id).set(data);
-      return true;
-    } catch (err) {
-      console.error(`[veyskill] writeDoc failed for ${col}/${id}:`, err);
-      return false;
-    }
+  if (!db) {
+    console.error(`[veyskill] writeDoc rejected for ${col}/${id}: privileged storage client unavailable.`);
+    return false;
   }
-  const ok = await setFsDoc(`${col}/${encodeURIComponent(id)}`, data);
-  if (!ok && !hasAdminCredentials()) {
-    console.error(
-      `[veyskill] writeDoc rejected for ${col}/${id}: server admin credentials are not configured and REST fallback was denied.`
-    );
+  try {
+    await db.collection(col).doc(id).set(data);
+    return true;
+  } catch (err) {
+    console.error(`[veyskill] writeDoc failed for ${col}/${id}:`, err);
+    return false;
   }
-  return ok;
 }
 
 async function patchDoc(
@@ -257,31 +248,26 @@ async function patchDoc(
   fields: Record<string, unknown>
 ): Promise<boolean> {
   const db = await getAdminDb();
-  if (db) {
-    try {
-      await db.collection(col).doc(id).set(fields, { merge: true });
-      return true;
-    } catch (err) {
-      console.error(`[veyskill] patchDoc failed for ${col}/${id}:`, err);
-      return false;
-    }
+  if (!db) return false;
+  try {
+    await db.collection(col).doc(id).set(fields, { merge: true });
+    return true;
+  } catch (err) {
+    console.error(`[veyskill] patchDoc failed for ${col}/${id}:`, err);
+    return false;
   }
-  const res = await patchFsDocFields(`${col}/${encodeURIComponent(id)}`, fields);
-  return res.ok;
 }
 
 async function deleteDoc(col: string, id: string): Promise<boolean> {
   const db = await getAdminDb();
-  if (db) {
-    try {
-      await db.collection(col).doc(id).delete();
-      return true;
-    } catch (err) {
-      console.error(`[veyskill] deleteDoc failed for ${col}/${id}:`, err);
-      return false;
-    }
+  if (!db) return false;
+  try {
+    await db.collection(col).doc(id).delete();
+    return true;
+  } catch (err) {
+    console.error(`[veyskill] deleteDoc failed for ${col}/${id}:`, err);
+    return false;
   }
-  return deleteFsDoc(`${col}/${encodeURIComponent(id)}`);
 }
 
 async function readSubDoc<T>(
@@ -291,13 +277,13 @@ async function readSubDoc<T>(
   subId: string
 ): Promise<T | null> {
   const db = await getAdminDb();
-  if (db) {
+  if (!db) return null;
+  try {
     const snap = await db.collection(col).doc(id).collection(sub).doc(subId).get();
     return snap.exists ? (snap.data() as T) : null;
+  } catch {
+    return null;
   }
-  return getFsDoc<T>(
-    `${col}/${encodeURIComponent(id)}/${sub}/${encodeURIComponent(subId)}`
-  );
 }
 
 async function writeSubDoc(
@@ -308,44 +294,67 @@ async function writeSubDoc(
   data: Record<string, unknown>
 ): Promise<boolean> {
   const db = await getAdminDb();
-  if (db) {
-    try {
-      await db.collection(col).doc(id).collection(sub).doc(subId).set(data);
-      return true;
-    } catch (err) {
-      console.error(`[veyskill] writeSubDoc failed for ${col}/${id}/${sub}/${subId}:`, err);
-      return false;
-    }
+  if (!db) return false;
+  try {
+    await db.collection(col).doc(id).collection(sub).doc(subId).set(data);
+    return true;
+  } catch (err) {
+    console.error(`[veyskill] writeSubDoc failed for ${col}/${id}/${sub}/${subId}:`, err);
+    return false;
   }
-  return setFsDoc(
-    `${col}/${encodeURIComponent(id)}/${sub}/${encodeURIComponent(subId)}`,
-    data
-  );
 }
 
-async function listSubDocs<T>(col: string, id: string, sub: string, limit = 500): Promise<T[]> {
+async function listSubDocs<T>(
+  col: string,
+  id: string,
+  sub: string,
+  limit?: number,
+  whereEq?: { field: string; value: unknown }
+): Promise<T[]> {
   const db = await getAdminDb();
-  if (db) {
-    const snap = await db.collection(col).doc(id).collection(sub).limit(limit).get();
-    return snap.docs.map((d) => d.data() as T);
+  if (!db) return [];
+
+  const results: T[] = [];
+  const hasExplicitLimit = typeof limit === "number" && limit > 0;
+  const maxTotal = hasExplicitLimit ? limit : 10_000;
+  const batchSize = Math.min(500, maxTotal);
+
+  try {
+    let baseQuery: Query = db.collection(col).doc(id).collection(sub);
+    if (whereEq) {
+      baseQuery = baseQuery.where(whereEq.field, "==", whereEq.value);
+    }
+
+    let lastDoc: QueryDocumentSnapshot | null = null;
+    while (results.length < maxTotal) {
+      const remaining = maxTotal - results.length;
+      const pageLimit = Math.min(batchSize, remaining);
+      let q: Query = baseQuery.limit(pageLimit);
+      if (lastDoc) {
+        q = q.startAfter(lastDoc);
+      }
+      const snap = await q.get();
+      if (snap.empty) break;
+      for (const doc of snap.docs) {
+        results.push(doc.data() as T);
+      }
+      if (snap.docs.length < pageLimit) break;
+      lastDoc = snap.docs[snap.docs.length - 1];
+    }
+    return results;
+  } catch {
+    return results;
   }
-  return listFsCollection<T>(`${col}/${encodeURIComponent(id)}/${sub}`, {
-    pageSize: Math.min(200, limit),
-    maxPages: Math.max(1, Math.ceil(limit / 200)),
-  });
 }
 
 async function deleteSubDoc(col: string, id: string, sub: string, subId: string): Promise<void> {
   const db = await getAdminDb();
-  if (db) {
-    try {
-      await db.collection(col).doc(id).collection(sub).doc(subId).delete();
-    } catch (err) {
-      console.error(`[veyskill] deleteSubDoc failed for ${col}/${id}/${sub}/${subId}:`, err);
-    }
-    return;
+  if (!db) return;
+  try {
+    await db.collection(col).doc(id).collection(sub).doc(subId).delete();
+  } catch (err) {
+    console.error(`[veyskill] deleteSubDoc failed for ${col}/${id}/${sub}/${subId}:`, err);
   }
-  await deleteFsDoc(`${col}/${encodeURIComponent(id)}/${sub}/${encodeURIComponent(subId)}`);
 }
 
 export async function deleteInstitutionDraft(
@@ -479,6 +488,14 @@ async function commitInstitutionActivation(args: {
   const { inst, emailLockKey, verifId, createFreshInstitution } = args;
   const nowIso = new Date().toISOString();
   const db = await getAdminDb();
+  if (!db) {
+    return {
+      ok: false,
+      status: 503,
+      code: "STORAGE_UNAVAILABLE",
+      error: "Could not save your institution workspace right now. Please try again shortly.",
+    };
+  }
 
   // Check duplicate email lock before claiming
   const existingLock = await readDoc<{ institutionId: string }>("email_locks", emailLockKey);
@@ -500,191 +517,113 @@ async function commitInstitutionActivation(args: {
     updatedAt: nowIso,
   };
 
-  if (db) {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      try {
-        await db.runTransaction(async (tx) => {
-          const lockRef = db.collection("email_locks").doc(emailLockKey);
-          const lockSnap = await tx.get(lockRef);
-          if (lockSnap.exists && lockSnap.data()?.institutionId !== inst.institutionId) {
-            throw new Error("EMAIL_LOCK_CONFLICT");
-          }
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      await db.runTransaction(async (tx) => {
+        const lockRef = db.collection("email_locks").doc(emailLockKey);
+        const lockSnap = await tx.get(lockRef);
+        if (lockSnap.exists && lockSnap.data()?.institutionId !== inst.institutionId) {
+          throw new Error("EMAIL_LOCK_CONFLICT");
+        }
 
-          const codeRef = db.collection("join_codes").doc(finalJoinCode);
-          const codeSnap = await tx.get(codeRef);
-          if (codeSnap.exists && codeSnap.data()?.institutionId !== inst.institutionId) {
-            throw new Error("JOIN_CODE_COLLISION");
-          }
+        const codeRef = db.collection("join_codes").doc(finalJoinCode);
+        const codeSnap = await tx.get(codeRef);
+        if (codeSnap.exists && codeSnap.data()?.institutionId !== inst.institutionId) {
+          throw new Error("JOIN_CODE_COLLISION");
+        }
 
-          const instRef = db.collection("institutions").doc(inst.institutionId);
-          const memberDocId = memberDocIdForUid(inst.coordinatorUid);
-          const memberRef = instRef.collection("members").doc(memberDocId);
-          const enrollRef = db
-            .collection("users")
-            .doc(inst.coordinatorUid)
-            .collection("enrollments")
-            .doc(inst.institutionId);
+        const instRef = db.collection("institutions").doc(inst.institutionId);
+        const memberDocId = memberDocIdForUid(inst.coordinatorUid);
+        const memberRef = instRef.collection("members").doc(memberDocId);
+        const enrollRef = db
+          .collection("users")
+          .doc(inst.coordinatorUid)
+          .collection("enrollments")
+          .doc(inst.institutionId);
 
-          tx.set(lockRef, {
-            emailHash: emailLockKey,
-            institutionId: inst.institutionId,
-            lockedAt: nowIso,
-          });
-          tx.set(codeRef, {
-            joinCode: finalJoinCode,
-            institutionId: inst.institutionId,
-            type: inst.type,
-            active: true,
-            createdAt: nowIso,
-          });
-          if (verifId) {
-            tx.update(db.collection("institution_verifications").doc(verifId), {
-              consumed: true,
-            });
-          }
-          if (createFreshInstitution) {
-            tx.set(instRef, { ...activeInstPayload, joinCode: finalJoinCode });
-          } else {
-            tx.set(
-              instRef,
-              {
-                status: "active",
-                joinCode: finalJoinCode,
-                verifiedAt: nowIso,
-                updatedAt: nowIso,
-              },
-              { merge: true }
-            );
-          }
-          tx.set(memberRef, {
-            memberDocId,
-            uid: inst.coordinatorUid,
-            role: "admin",
-            name: inst.coordinatorName,
-            email: inst.officialEmail,
-            emailVerified: true,
-            enrolledCourseSlugs: inst.courseSlugs,
-            courseProgress: {},
-            completedCoursesCount: 0,
-            completedLessonsTotal: 0,
-            totalLessonsAssigned: 0,
-            percentComplete: 0,
-            averageQuizScore: 0,
-            certificatesCount: 0,
-            removed: false,
-            joinedAt: nowIso,
-            lastActiveAt: nowIso,
-          });
-          tx.set(enrollRef, {
-            institutionId: inst.institutionId,
-            type: inst.type,
-            name: inst.name,
-            role: "admin",
-            ...(inst.parentUniversityId
-              ? {
-                  parentUniversityId: inst.parentUniversityId,
-                  parentUniversityName: inst.parentUniversityName,
-                }
-              : {}),
-            verificationBadge: inst.verificationBadge,
-            removed: false,
-            joinedAt: nowIso,
-            updatedAt: nowIso,
-          });
+        tx.set(lockRef, {
+          emailHash: emailLockKey,
+          institutionId: inst.institutionId,
+          lockedAt: nowIso,
         });
-        break;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "";
-        if (msg === "EMAIL_LOCK_CONFLICT") {
-          return {
-            ok: false,
-            status: 409,
-            code: "EMAIL_ALREADY_REGISTERED",
-            error: "This official email is already registered to an active institution.",
-          };
+        tx.set(codeRef, {
+          joinCode: finalJoinCode,
+          institutionId: inst.institutionId,
+          type: inst.type,
+          active: true,
+          createdAt: nowIso,
+        });
+        if (verifId) {
+          tx.update(db.collection("institution_verifications").doc(verifId), {
+            consumed: true,
+          });
         }
-        if (msg === "JOIN_CODE_COLLISION") {
-          finalJoinCode = generateJoinCode(inst.type === "university" ? "UNI" : "VEY");
-          continue;
+        if (createFreshInstitution) {
+          tx.set(instRef, { ...activeInstPayload, joinCode: finalJoinCode });
+        } else {
+          tx.set(
+            instRef,
+            {
+              status: "active",
+              joinCode: finalJoinCode,
+              verifiedAt: nowIso,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          );
         }
-        console.error("[veyskill] Institution activation transaction failed:", err);
+        tx.set(memberRef, {
+          memberDocId,
+          uid: inst.coordinatorUid,
+          role: "admin",
+          name: inst.coordinatorName,
+          email: inst.officialEmail,
+          emailVerified: true,
+          enrolledCourseSlugs: inst.courseSlugs,
+          courseProgress: {},
+          completedCoursesCount: 0,
+          completedLessonsTotal: 0,
+          totalLessonsAssigned: 0,
+          percentComplete: 0,
+          averageQuizScore: null,
+          certificatesCount: 0,
+          removed: false,
+          joinedAt: nowIso,
+          lastActiveAt: nowIso,
+        });
+        tx.set(enrollRef, {
+          institutionId: inst.institutionId,
+          type: inst.type,
+          name: inst.name,
+          role: "admin",
+          ...(inst.parentUniversityId
+            ? {
+                parentUniversityId: inst.parentUniversityId,
+                parentUniversityName: inst.parentUniversityName,
+              }
+            : {}),
+          verificationBadge: inst.verificationBadge,
+          removed: false,
+          joinedAt: nowIso,
+          updatedAt: nowIso,
+        });
+      });
+      break;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg === "EMAIL_LOCK_CONFLICT") {
         return {
           ok: false,
-          status: 503,
-          code: "STORAGE_UNAVAILABLE",
-          error: "Could not save your institution workspace right now. Please try again shortly.",
+          status: 409,
+          code: "EMAIL_ALREADY_REGISTERED",
+          error: "This official email is already registered to an active institution.",
         };
       }
-    }
-  } else {
-    // REST fallback (local dev / pre-cutover)
-    const memberDocId = memberDocIdForUid(inst.coordinatorUid);
-    const results = await Promise.all([
-      writeDoc("email_locks", emailLockKey, {
-        emailHash: emailLockKey,
-        institutionId: inst.institutionId,
-        lockedAt: nowIso,
-      }),
-      writeDoc("join_codes", finalJoinCode, {
-        joinCode: finalJoinCode,
-        institutionId: inst.institutionId,
-        type: inst.type,
-        active: true,
-        createdAt: nowIso,
-      }),
-      verifId
-        ? patchDoc("institution_verifications", verifId, { consumed: true })
-        : Promise.resolve(true),
-      createFreshInstitution
-        ? writeDoc(
-            "institutions",
-            inst.institutionId,
-            { ...activeInstPayload, joinCode: finalJoinCode } as unknown as Record<string, unknown>
-          )
-        : patchDoc("institutions", inst.institutionId, {
-            status: "active",
-            joinCode: finalJoinCode,
-            verifiedAt: nowIso,
-            updatedAt: nowIso,
-          }),
-      writeSubDoc("institutions", inst.institutionId, "members", memberDocId, {
-        memberDocId,
-        uid: inst.coordinatorUid,
-        role: "admin",
-        name: inst.coordinatorName,
-        email: inst.officialEmail,
-        emailVerified: true,
-        enrolledCourseSlugs: inst.courseSlugs,
-        courseProgress: {},
-        completedCoursesCount: 0,
-        completedLessonsTotal: 0,
-        totalLessonsAssigned: 0,
-        percentComplete: 0,
-        averageQuizScore: 0,
-        certificatesCount: 0,
-        removed: false,
-        joinedAt: nowIso,
-        lastActiveAt: nowIso,
-      }),
-      writeSubDoc("users", inst.coordinatorUid, "enrollments", inst.institutionId, {
-        institutionId: inst.institutionId,
-        type: inst.type,
-        name: inst.name,
-        role: "admin",
-        ...(inst.parentUniversityId
-          ? {
-              parentUniversityId: inst.parentUniversityId,
-              parentUniversityName: inst.parentUniversityName,
-            }
-          : {}),
-        verificationBadge: inst.verificationBadge,
-        removed: false,
-        joinedAt: nowIso,
-        updatedAt: nowIso,
-      }),
-    ]);
-
-    if (!results.every(Boolean)) {
+      if (msg === "JOIN_CODE_COLLISION") {
+        finalJoinCode = generateJoinCode(inst.type === "university" ? "UNI" : "VEY");
+        continue;
+      }
+      console.error("[veyskill] Institution activation transaction failed:", err);
       return {
         ok: false,
         status: 503,
@@ -837,100 +776,60 @@ export async function incrementInstitutionShard(args: {
   courseCompletionsDelta?: number;
   courseCertsDelta?: number;
 }): Promise<void> {
+  const db = await getAdminDb();
+  if (!db) return;
+
   const shardCount = args.isUniversity ? UNIVERSITY_SHARD_COUNT : COLLEGE_SHARD_COUNT;
   const idx = shardIndexForKey(args.routingKey, shardCount);
   const shardId = `shard_${idx}`;
   const nowIso = new Date().toISOString();
 
-  const db = await getAdminDb();
-  if (db) {
-    const { FieldValue } = await import("firebase-admin/firestore");
-    const update: Record<string, unknown> = { updatedAt: nowIso };
-    if (args.totalEnrolledDelta) {
-      update.totalEnrolled = FieldValue.increment(args.totalEnrolledDelta);
-    }
-    if (args.lessonsDelta) {
-      update.totalLessonsCompleted = FieldValue.increment(args.lessonsDelta);
-    }
-    if (args.completionsDelta) {
-      update.courseCompletions = FieldValue.increment(args.completionsDelta);
-    }
-    if (args.certificatesDelta) {
-      update.certificatesIssued = FieldValue.increment(args.certificatesDelta);
-    }
-    if (args.courseSlug) {
-      const safe = args.courseSlug.replace(/[^a-zA-Z0-9_-]/g, "_");
-      if (args.courseEnrolledDelta) {
-        update[`perCourse.${safe}.enrolled`] = FieldValue.increment(args.courseEnrolledDelta);
-      }
-      if (args.courseLessonsDelta) {
-        update[`perCourse.${safe}.lessonsCompleted`] = FieldValue.increment(
-          args.courseLessonsDelta
-        );
-      }
-      if (args.courseCompletionsDelta) {
-        update[`perCourse.${safe}.completions`] = FieldValue.increment(
-          args.courseCompletionsDelta
-        );
-      }
-      if (args.courseCertsDelta) {
-        update[`perCourse.${safe}.certificates`] = FieldValue.increment(args.courseCertsDelta);
-      }
-    }
-    await db
-      .collection("institutions")
-      .doc(args.institutionId)
-      .collection("stats")
-      .doc(shardId)
-      .set(update, { merge: true });
-    return;
+  const { FieldValue } = await import("firebase-admin/firestore");
+  const update: Record<string, unknown> = { updatedAt: nowIso };
+  if (args.totalEnrolledDelta) {
+    update.totalEnrolled = FieldValue.increment(args.totalEnrolledDelta);
   }
-
-  // REST fallback
-  const existing = (await readSubDoc<StatsShardDoc>(
-    "institutions",
-    args.institutionId,
-    "stats",
-    shardId
-  )) ?? {};
-  const nextPerCourse = { ...(existing.perCourse ?? {}) };
+  if (args.lessonsDelta) {
+    update.totalLessonsCompleted = FieldValue.increment(args.lessonsDelta);
+  }
+  if (args.completionsDelta) {
+    update.courseCompletions = FieldValue.increment(args.completionsDelta);
+  }
+  if (args.certificatesDelta) {
+    update.certificatesIssued = FieldValue.increment(args.certificatesDelta);
+  }
   if (args.courseSlug) {
     const safe = args.courseSlug.replace(/[^a-zA-Z0-9_-]/g, "_");
-    const prev = nextPerCourse[safe] ?? {};
-    nextPerCourse[safe] = {
-      enrolled: Math.max(0, (prev.enrolled ?? 0) + (args.courseEnrolledDelta ?? 0)),
-      lessonsCompleted: Math.max(
-        0,
-        (prev.lessonsCompleted ?? 0) + (args.courseLessonsDelta ?? 0)
-      ),
-      completions: Math.max(0, (prev.completions ?? 0) + (args.courseCompletionsDelta ?? 0)),
-      certificates: Math.max(0, (prev.certificates ?? 0) + (args.courseCertsDelta ?? 0)),
-    };
+    if (args.courseEnrolledDelta) {
+      update[`perCourse.${safe}.enrolled`] = FieldValue.increment(args.courseEnrolledDelta);
+    }
+    if (args.courseLessonsDelta) {
+      update[`perCourse.${safe}.lessonsCompleted`] = FieldValue.increment(
+        args.courseLessonsDelta
+      );
+    }
+    if (args.courseCompletionsDelta) {
+      update[`perCourse.${safe}.completions`] = FieldValue.increment(
+        args.courseCompletionsDelta
+      );
+    }
+    if (args.courseCertsDelta) {
+      update[`perCourse.${safe}.certificates`] = FieldValue.increment(args.courseCertsDelta);
+    }
   }
-  await writeSubDoc("institutions", args.institutionId, "stats", shardId, {
-    totalEnrolled: Math.max(0, (existing.totalEnrolled ?? 0) + (args.totalEnrolledDelta ?? 0)),
-    totalLessonsCompleted: Math.max(
-      0,
-      (existing.totalLessonsCompleted ?? 0) + (args.lessonsDelta ?? 0)
-    ),
-    courseCompletions: Math.max(
-      0,
-      (existing.courseCompletions ?? 0) + (args.completionsDelta ?? 0)
-    ),
-    certificatesIssued: Math.max(
-      0,
-      (existing.certificatesIssued ?? 0) + (args.certificatesDelta ?? 0)
-    ),
-    perCourse: nextPerCourse,
-    updatedAt: nowIso,
-  });
+  await db
+    .collection("institutions")
+    .doc(args.institutionId)
+    .collection("stats")
+    .doc(shardId)
+    .set(update, { merge: true });
 }
 
 export async function getInstitutionStatsSummary(
   institutionId: string,
   members?: InstitutionMemberRecord[]
 ): Promise<InstitutionStatsSummary> {
-  const shards = await listSubDocs<StatsShardDoc>("institutions", institutionId, "stats", 120);
+  const shards = await listSubDocs<StatsShardDoc>("institutions", institutionId, "stats", 200);
   let totalEnrolled = 0;
   let totalLessonsCompleted = 0;
   let courseCompletions = 0;
@@ -972,11 +871,13 @@ export async function getInstitutionStatsSummary(
         studentMembers.reduce((sum, m) => sum + (m.percentComplete ?? 0), 0) /
           studentMembers.length
       );
-      const scored = studentMembers.filter((m) => (m.averageQuizScore ?? 0) > 0);
+      const scored = studentMembers.filter(
+        (m) => m.averageQuizScore != null && Number.isFinite(Number(m.averageQuizScore))
+      );
       avgQuizScore =
         scored.length > 0
           ? Math.round(
-              scored.reduce((sum, m) => sum + (m.averageQuizScore ?? 0), 0) / scored.length
+              scored.reduce((sum, m) => sum + Number(m.averageQuizScore), 0) / scored.length
             )
           : 0;
       totalLessonsCompleted = Math.max(
@@ -991,6 +892,44 @@ export async function getInstitutionStatsSummary(
         certificatesIssued,
         studentMembers.reduce((sum, m) => sum + (m.certificatesCount ?? 0), 0)
       );
+
+      // Reconcile perCourse shards with actual active student members
+      const memberPerCourse: InstitutionStatsSummary["perCourse"] = {};
+      for (const m of studentMembers) {
+        const coveredSlugs = new Set<string>([
+          ...(m.enrolledCourseSlugs ?? []),
+          ...Object.keys(m.courseProgress ?? {}),
+        ]);
+        for (const rawSlug of coveredSlugs) {
+          const safe = rawSlug.replace(/[^a-zA-Z0-9_-]/g, "_");
+          const cp = m.courseProgress?.[rawSlug] ?? m.courseProgress?.[safe];
+          const cur = memberPerCourse[safe] ?? {
+            enrolled: 0,
+            lessonsCompleted: 0,
+            completions: 0,
+            certificates: 0,
+          };
+          cur.enrolled += 1;
+          cur.lessonsCompleted += cp?.completedLessons ?? 0;
+          cur.completions += cp?.completed ? 1 : 0;
+          cur.certificates += cp?.certId ? 1 : 0;
+          memberPerCourse[safe] = cur;
+        }
+      }
+      for (const [slug, mCourse] of Object.entries(memberPerCourse)) {
+        const existing = perCourse[slug] ?? {
+          enrolled: 0,
+          lessonsCompleted: 0,
+          completions: 0,
+          certificates: 0,
+        };
+        perCourse[slug] = {
+          enrolled: Math.max(existing.enrolled, mCourse.enrolled),
+          lessonsCompleted: Math.max(existing.lessonsCompleted, mCourse.lessonsCompleted),
+          completions: Math.max(existing.completions, mCourse.completions),
+          certificates: Math.max(existing.certificates, mCourse.certificates),
+        };
+      }
     }
   }
 
@@ -1011,36 +950,116 @@ export async function publishInstitutionActivityPing(
   institutionId: string,
   parentUniversityId?: string
 ): Promise<void> {
-  const nowIso = new Date().toISOString();
   const rtdb = await getAdminRtdb();
-  if (rtdb) {
-    await Promise.all([
-      rtdb.ref(`institution_activity/${institutionId}`).set({ updatedAt: nowIso }),
-      parentUniversityId
-        ? rtdb.ref(`university_activity/${parentUniversityId}`).set({ updatedAt: nowIso })
-        : Promise.resolve(),
-    ]).catch(() => {});
-    return;
-  }
+  if (!rtdb) return;
+  const nowIso = new Date().toISOString();
   await Promise.all([
-    publishRtdbPing(`institution_activity/${institutionId}`, { updatedAt: nowIso }),
+    rtdb.ref(`institution_activity/${institutionId}`).set({ updatedAt: nowIso }),
     parentUniversityId
-      ? publishRtdbPing(`university_activity/${parentUniversityId}`, { updatedAt: nowIso })
+      ? rtdb.ref(`university_activity/${parentUniversityId}`).set({ updatedAt: nowIso })
       : Promise.resolve(),
-  ]);
+  ]).catch(() => {});
 }
 
-// ---------- Members & Enrollments ----------
+// ---------- Members, Enrollments & Export Aggregation ----------
 
 export async function listInstitutionMembers(
   institutionId: string,
-  limit = 500
+  limit = 500,
+  options?: { activeOnly?: boolean }
 ): Promise<InstitutionMemberRecord[]> {
-  return listSubDocs<InstitutionMemberRecord>("institutions", institutionId, "members", limit);
+  return listSubDocs<InstitutionMemberRecord>(
+    "institutions",
+    institutionId,
+    "members",
+    limit,
+    options?.activeOnly ? { field: "removed", value: false } : undefined
+  );
+}
+
+export async function listAllInstitutionMembers(
+  institutionId: string,
+  options?: { activeOnly?: boolean }
+): Promise<InstitutionMemberRecord[]> {
+  return listSubDocs<InstitutionMemberRecord>(
+    "institutions",
+    institutionId,
+    "members",
+    undefined,
+    options?.activeOnly ? { field: "removed", value: false } : undefined
+  );
+}
+
+export async function aggregateMemberTimeSpentSeconds(
+  uid: string,
+  courseSlugs?: string[]
+): Promise<number> {
+  const db = await getAdminDb();
+  if (!db) return 0;
+  const allowedSet =
+    Array.isArray(courseSlugs) && courseSlugs.length > 0 ? new Set(courseSlugs) : null;
+  let totalSeconds = 0;
+
+  try {
+    let lastDoc: QueryDocumentSnapshot | null = null;
+    for (let page = 0; page < 20; page += 1) {
+      let q: Query = db
+        .collection("users")
+        .doc(uid)
+        .collection("quiz_attempts")
+        .where("submitted", "==", true)
+        .limit(500);
+      if (lastDoc) q = q.startAfter(lastDoc);
+      const snap = await q.get();
+      if (snap.empty) break;
+      for (const doc of snap.docs) {
+        const data = doc.data() as { courseSlug?: string; timeSpentSeconds?: unknown };
+        if (allowedSet && (!data.courseSlug || !allowedSet.has(data.courseSlug))) {
+          continue;
+        }
+        const secs = Number(data.timeSpentSeconds);
+        if (Number.isFinite(secs) && secs > 0) {
+          totalSeconds += Math.round(secs);
+        }
+      }
+      if (snap.docs.length < 500) break;
+      lastDoc = snap.docs[snap.docs.length - 1];
+    }
+  } catch {
+    // Non-fatal aggregation fallback
+  }
+
+  return totalSeconds;
+}
+
+export async function exportInstitutionRoster(
+  institutionId: string,
+  courseSlugs?: string[]
+): Promise<Array<InstitutionMemberRecord & { timeSpentSeconds: number }>> {
+  const members = await listAllInstitutionMembers(institutionId, { activeOnly: true });
+  const students = members
+    .filter((m) => !m.removed && m.role === "student")
+    .sort((a, b) => (b.percentComplete ?? 0) - (a.percentComplete ?? 0));
+
+  const enriched: Array<InstitutionMemberRecord & { timeSpentSeconds: number }> = [];
+  for (let i = 0; i < students.length; i += 20) {
+    const wave = students.slice(i, i + 20);
+    const waveRes = await Promise.all(
+      wave.map(async (m) => ({
+        ...m,
+        timeSpentSeconds: await aggregateMemberTimeSpentSeconds(
+          m.uid,
+          courseSlugs ?? m.enrolledCourseSlugs
+        ),
+      }))
+    );
+    enriched.push(...waveRes);
+  }
+  return enriched;
 }
 
 export async function listUserEnrollments(uid: string): Promise<UserEnrollmentRecord[]> {
-  return listSubDocs<UserEnrollmentRecord>("users", uid, "enrollments", 50);
+  return listSubDocs<UserEnrollmentRecord>("users", uid, "enrollments", 100);
 }
 
 export function buildMemberProgressSnapshot(
@@ -1073,7 +1092,7 @@ export function buildMemberProgressSnapshot(
     const certId = existingCertIds?.[course.slug];
     if (certId) certificatesCount += 1;
     if (stats.eligibleForCertificate) completedCoursesCount += 1;
-    if (stats.averageQuizScore > 0) quizScores.push(stats.averageQuizScore);
+    if (stats.attemptedQuizzes > 0) quizScores.push(stats.averageQuizScore);
 
     completedLessonsTotal += stats.completedLessons;
     totalLessonsAssigned += stats.totalLessons;
@@ -1083,7 +1102,10 @@ export function buildMemberProgressSnapshot(
       totalLessons: stats.totalLessons,
       percentComplete: percent,
       passedQuizzes: stats.passedQuizzes,
-      averageQuizScore: stats.averageQuizScore,
+      averageQuizScore:
+        stats.attemptedQuizzes > 0
+          ? stats.averageQuizScore
+          : (null as unknown as number),
       completed: stats.eligibleForCertificate,
       ...(certId ? { certId } : {}),
       updatedAt: nowIso,
@@ -1102,7 +1124,7 @@ export function buildMemberProgressSnapshot(
     averageQuizScore:
       quizScores.length > 0
         ? Math.round(quizScores.reduce((a, b) => a + b, 0) / quizScores.length)
-        : 0,
+        : (null as unknown as number),
     certificatesCount,
   };
 }
@@ -1151,6 +1173,16 @@ export async function joinInstitutionAtomic(args: {
     }
   | { ok: false; status: number; code: string; error: string }
 > {
+  const db = await getAdminDb();
+  if (!db) {
+    return {
+      ok: false,
+      status: 503,
+      code: "STORAGE_UNAVAILABLE",
+      error: "Could not complete enrollment right now. Please try again shortly.",
+    };
+  }
+
   const cleanCode = args.joinCode.trim().toUpperCase();
   const codeDoc = await getJoinCodeDoc(cleanCode);
   if (!codeDoc || !codeDoc.active) {
@@ -1217,9 +1249,12 @@ export async function joinInstitutionAtomic(args: {
     };
   }
 
-  // Reserve seat slot atomically outside Firestore counter shard lock
-  const currentMembers = await listInstitutionMembers(inst.institutionId, inst.seatLimit + 5);
-  const activeCount = currentMembers.filter((m) => !m.removed && m.role === "student").length;
+  // Reserve seat slot atomically outside shard counter lock; query active-only members
+  // so >5 removed members never skew active seat counting.
+  const activeMembers = await listInstitutionMembers(inst.institutionId, inst.seatLimit + 5, {
+    activeOnly: true,
+  });
+  const activeCount = activeMembers.filter((m) => !m.removed && m.role === "student").length;
   const reservation = await reserveSeatSlot(inst.institutionId, inst.seatLimit, activeCount);
   if (!reservation.reserved) {
     return {
@@ -1268,41 +1303,24 @@ export async function joinInstitutionAtomic(args: {
     updatedAt: nowIso,
   };
 
-  const db = await getAdminDb();
   try {
-    if (db) {
-      await db.runTransaction(async (tx) => {
-        const codeRef = db.collection("join_codes").doc(cleanCode);
-        const freshCode = await tx.get(codeRef);
-        if (!freshCode.exists || !freshCode.data()?.active) {
-          throw new Error("JOIN_CODE_INACTIVE");
-        }
-        const instRef = db.collection("institutions").doc(inst.institutionId);
-        const memRef = instRef.collection("members").doc(memberDocId);
-        const enrRef = db
-          .collection("users")
-          .doc(args.user.uid)
-          .collection("enrollments")
-          .doc(inst.institutionId);
-
-        tx.set(memRef, member);
-        tx.set(enrRef, enrollDoc);
-      });
-    } else {
-      const results = await Promise.all([
-        writeSubDoc("institutions", inst.institutionId, "members", memberDocId, member as unknown as Record<string, unknown>),
-        writeSubDoc("users", args.user.uid, "enrollments", inst.institutionId, enrollDoc as unknown as Record<string, unknown>),
-      ]);
-      if (!results.every(Boolean)) {
-        await releaseSeatSlot(inst.institutionId);
-        return {
-          ok: false,
-          status: 503,
-          code: "STORAGE_UNAVAILABLE",
-          error: "Could not complete enrollment right now. Please try again shortly.",
-        };
+    await db.runTransaction(async (tx) => {
+      const codeRef = db.collection("join_codes").doc(cleanCode);
+      const freshCode = await tx.get(codeRef);
+      if (!freshCode.exists || !freshCode.data()?.active) {
+        throw new Error("JOIN_CODE_INACTIVE");
       }
-    }
+      const instRef = db.collection("institutions").doc(inst.institutionId);
+      const memRef = instRef.collection("members").doc(memberDocId);
+      const enrRef = db
+        .collection("users")
+        .doc(args.user.uid)
+        .collection("enrollments")
+        .doc(inst.institutionId);
+
+      tx.set(memRef, member);
+      tx.set(enrRef, enrollDoc);
+    });
   } catch (err) {
     await releaseSeatSlot(inst.institutionId);
     if (err instanceof Error && err.message === "JOIN_CODE_INACTIVE") {
@@ -1457,7 +1475,7 @@ export async function recomputeMembersForCourseSwap(
 ): Promise<number> {
   const [courses, members] = await Promise.all([
     resolveVerifiedInstitutionCourses(nextCourseSlugs),
-    listInstitutionMembers(institutionId, 500),
+    listAllInstitutionMembers(institutionId, { activeOnly: true }),
   ]);
   let updated = 0;
   for (const m of members) {
@@ -1478,7 +1496,7 @@ export async function recomputeMembersForCourseSwap(
   return updated;
 }
 
-// ---------- University Hierarchy & Redis-Leased Rollup Sync ----------
+// ---------- University Hierarchy & Single-Writer Leased Rollup Sync ----------
 
 export async function syncCollegeMirrorToUniversity(
   universityId: string,
@@ -1497,7 +1515,7 @@ export async function syncCollegeMirrorToUniversity(
   try {
     const college = await getInstitutionFresh(collegeId);
     if (!college || college.parentUniversityId !== universityId) return null;
-    const members = await listInstitutionMembers(collegeId, 500);
+    const members = await listAllInstitutionMembers(collegeId, { activeOnly: true });
     const stats = await getInstitutionStatsSummary(collegeId, members);
     const nowIso = new Date().toISOString();
 
@@ -1538,7 +1556,27 @@ export async function syncCollegeMirrorToUniversity(
 export async function listUniversityColleges(
   universityId: string
 ): Promise<UniversityCollegeMirror[]> {
-  return listSubDocs<UniversityCollegeMirror>("institutions", universityId, "colleges", 300);
+  return listSubDocs<UniversityCollegeMirror>("institutions", universityId, "colleges");
+}
+
+export async function exportUniversityRollup(
+  universityId: string
+): Promise<
+  Array<{
+    college: UniversityCollegeMirror;
+    members: Array<InstitutionMemberRecord & { timeSpentSeconds: number }>;
+  }>
+> {
+  const colleges = await listUniversityColleges(universityId);
+  const out: Array<{
+    college: UniversityCollegeMirror;
+    members: Array<InstitutionMemberRecord & { timeSpentSeconds: number }>;
+  }> = [];
+  for (const college of colleges) {
+    const members = await exportInstitutionRoster(college.collegeId, college.courseSlugs);
+    out.push({ college, members });
+  }
+  return out;
 }
 
 export async function unlinkCollegeFromUniversity(
@@ -1582,29 +1620,37 @@ export async function createUniversityLinkRequest(args: {
 }
 
 export async function findPendingLinkRequestByCode(
-  affiliationCode: string
+  affiliationCode: string,
+  targetEmail?: string
 ): Promise<UniversityLinkRequest | null> {
   const expectedHash = hashSecret(`uni_aff:${affiliationCode.trim().toUpperCase()}`);
   const db = await getAdminDb();
-  if (db) {
+  if (!db) return null;
+
+  try {
     const snap = await db
       .collection("university_link_requests")
       .where("affiliationCodeHash", "==", expectedHash)
       .where("status", "==", "pending")
-      .limit(1)
+      .limit(5)
       .get();
-    return snap.empty ? null : (snap.docs[0].data() as UniversityLinkRequest);
+    if (snap.empty) return null;
+
+    const cleanTarget = targetEmail?.trim().toLowerCase();
+    const expectedEmailHash = cleanTarget ? sha256EmailLock(cleanTarget) : null;
+
+    for (const doc of snap.docs) {
+      const req = doc.data() as UniversityLinkRequest;
+      if (!timingSafeHexMatch(req.affiliationCodeHash, expectedHash)) continue;
+      if (expectedEmailHash && !timingSafeHexMatch(req.targetEmailHash, expectedEmailHash)) {
+        continue;
+      }
+      return req;
+    }
+    return null;
+  } catch {
+    return null;
   }
-  const all = await listFsCollection<UniversityLinkRequest>("university_link_requests", {
-    pageSize: 100,
-    maxPages: 2,
-  });
-  return (
-    all.find(
-      (r) =>
-        r.status === "pending" && timingSafeHexMatch(r.affiliationCodeHash, expectedHash)
-    ) ?? null
-  );
 }
 
 // ---------- Active Affiliations for Navbar Pill & Hover Popover ----------

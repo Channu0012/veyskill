@@ -67,8 +67,8 @@ export function isValidEmail(email: string): boolean {
 
 export function hashSecret(raw: string): string {
   const secret =
+    process.env.INSTITUTION_HASH_SECRET?.trim() ||
     process.env.AUTH_SESSION_SECRET?.trim() ||
-    process.env.GOOGLE_CLIENT_SECRET?.trim() ||
     (process.env.NODE_ENV === "production" ? "" : "veyskill_dev_hmac_secret");
   if (!secret) {
     throw new Error("Missing AUTH_SESSION_SECRET");

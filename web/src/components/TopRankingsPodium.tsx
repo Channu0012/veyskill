@@ -10,7 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
-import { ArrowRight, Crown, Flame, Plus, Sparkles, Trophy } from "lucide-react";
+import { ArrowRight, Crown, Flame, Pause, Play, Plus, Sparkles, Trophy } from "lucide-react";
 import { ScrollReveal } from "@/components/MotionPrimitives";
 import type { PublicRankedLearner } from "@/lib/rankingShared";
 
@@ -75,7 +75,10 @@ function RankAvatar({
     );
   }
   return (
-    <span className="w-full h-full rounded-full bg-gradient-to-br from-indigo-50 via-white to-teal-50 text-[#0B1220] font-display font-extrabold text-sm sm:text-base inline-flex items-center justify-center select-none">
+    <span
+      aria-hidden="true"
+      className="w-full h-full rounded-full bg-gradient-to-br from-indigo-50 via-white to-teal-50 text-[#0B1220] font-display font-extrabold text-sm sm:text-base inline-flex items-center justify-center select-none"
+    >
       {learner.publicName.slice(0, 1).toUpperCase()}
     </span>
   );
@@ -87,6 +90,7 @@ export function TopRankingsPodium() {
   const [loading, setLoading] = useState(true);
   const [brokenPhotos, setBrokenPhotos] = useState<Record<string, true>>({});
   const [peekRank, setPeekRank] = useState<number | null>(null);
+  const [isOrbitPaused, setIsOrbitPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [arenaSize, setArenaSize] = useState({ width: 960, isMobile: false });
 
@@ -101,6 +105,9 @@ export function TopRankingsPodium() {
   const angleRef = useRef<number>(FRONT_ANGLE);
   const velocityRef = useRef<number>(0);
   const isVisibleRef = useRef<boolean>(true);
+  const isOrbitPausedRef = useRef<boolean>(false);
+  const isHoveringArenaRef = useRef<boolean>(false);
+  const isFocusedWithinArenaRef = useRef<boolean>(false);
   const isDraggingRef = useRef<boolean>(false);
   const dragPointerIdRef = useRef<number | null>(null);
   const dragStartXRef = useRef<number>(0);
@@ -250,7 +257,12 @@ export function TopRankingsPodium() {
     layoutNodes(angleRef.current);
   }, [layoutNodes, loading]);
 
-  // Continuous non-stop 60fps orbital loop (smoothly blends drag momentum into auto-orbit)
+  // Sync explicit orbit pause ref without restarting rAF
+  useEffect(() => {
+    isOrbitPausedRef.current = isOrbitPaused;
+  }, [isOrbitPaused]);
+
+  // Continuous non-stop 60fps orbital loop (smoothly blends drag momentum into auto-orbit; pauses on user toggle, hover, or focus-within)
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
@@ -260,6 +272,10 @@ export function TopRankingsPodium() {
       lastTs = now;
 
       const hidden = typeof document !== "undefined" && document.hidden;
+      const autoPaused =
+        isOrbitPausedRef.current ||
+        isHoveringArenaRef.current ||
+        isFocusedWithinArenaRef.current;
       if (!hidden && isVisibleRef.current) {
         if (isDraggingRef.current) {
           layoutNodes(angleRef.current);
@@ -267,7 +283,7 @@ export function TopRankingsPodium() {
           angleRef.current += velocityRef.current * dt;
           velocityRef.current *= Math.pow(VELOCITY_DECAY_PER_FRAME, dt * 60);
           layoutNodes(angleRef.current);
-        } else if (!reducedMotion) {
+        } else if (!reducedMotion && !autoPaused) {
           angleRef.current += AUTO_SPEED_RAD_PER_SEC * dt;
           layoutNodes(angleRef.current);
         }
@@ -413,27 +429,78 @@ export function TopRankingsPodium() {
               </h2>
             </div>
 
-            <Link
-              href="/dashboard?tab=rankings"
-              className="btn-press h-9 px-4 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-auto"
-            >
-              <span>View Standings</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setIsOrbitPaused((prev) => !prev)}
+                aria-pressed={isOrbitPaused}
+                data-testid="podium-orbit-toggle"
+                className="btn-press h-9 px-3.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1220] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {isOrbitPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Play</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Pause</span>
+                  </>
+                )}
+                <span className="sr-only"> leaderboard orbit rotation</span>
+              </button>
+
+              <Link
+                href="/dashboard?tab=rankings"
+                className="btn-press h-9 px-4 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <span>View Standings</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </ScrollReveal>
 
         {/* Compact Non-Stop 3D Gyroscope Orbital Stage */}
         <div
           ref={arenaRef}
+          tabIndex={0}
+          onMouseEnter={() => {
+            isHoveringArenaRef.current = true;
+          }}
+          onMouseLeave={() => {
+            isHoveringArenaRef.current = false;
+          }}
+          onFocus={() => {
+            isFocusedWithinArenaRef.current = true;
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              isFocusedWithinArenaRef.current = false;
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              velocityRef.current = 0;
+              angleRef.current -= STEP_ANGLE;
+              layoutNodes(angleRef.current);
+            } else if (e.key === "ArrowRight") {
+              e.preventDefault();
+              velocityRef.current = 0;
+              angleRef.current += STEP_ANGLE;
+              layoutNodes(angleRef.current);
+            }
+          }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
           role="region"
-          aria-label="Top 10 learners non-stop 3D rotating ring"
+          aria-label="Top 10 learners rotating leaderboard ring. Use Left and Right arrow keys to rotate."
           style={{ height: arenaHeight }}
-          className="relative w-full mx-auto select-none touch-pan-y cursor-grab active:cursor-grabbing"
+          className="relative w-full mx-auto select-none touch-pan-y cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-3xl"
         >
           {/* Sculpted 3D Multi-Ring Gyroscope Rails */}
           <svg
@@ -614,11 +681,10 @@ export function TopRankingsPodium() {
                       type="button"
                       data-rank-num={slot.rank}
                       data-testid={slot.rank <= 3 ? `podium-slot-${slot.rank}` : `orbit-node-${slot.rank}`}
-                      aria-label={`Rank ${slot.rank}: ${learner.publicName}, ${learner.totalXp.toLocaleString()} XP`}
                       onMouseEnter={handleNodeHover}
                       onMouseLeave={handleNodeLeave}
                       onClick={handleNodeClick}
-                      className="group relative flex flex-col items-center gap-1 focus:outline-none cursor-pointer"
+                      className="group relative flex flex-col items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-2xl cursor-pointer"
                     >
                       {/* Delicate floating gold crown on #1 wherever it orbits */}
                       {isCrown && (
@@ -659,13 +725,16 @@ export function TopRankingsPodium() {
                           · {learner.totalXp.toLocaleString()}
                         </span>
                       </span>
+                      <span className="sr-only">
+                        {" "}
+                        XP, Rank {slot.rank} ({learner.publicName})
+                      </span>
                     </button>
                   ) : (
                     <Link
                       href="/explore"
                       data-testid={`orbit-node-${slot.rank}`}
-                      aria-label={`Rank ${slot.rank}: Open spot. Start learning to claim it.`}
-                      className="group relative flex flex-col items-center gap-1 focus:outline-none"
+                      className="group relative flex flex-col items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-2xl"
                     >
                       <div className="relative h-[40px] w-[40px] sm:h-[50px] sm:w-[50px] rounded-full border border-dashed border-slate-300 bg-white/85 group-hover:border-[#4F46E5] shadow-xs inline-flex items-center justify-center text-slate-400 group-hover:text-[#4F46E5] transition-colors">
                         <Plus className="w-4 h-4" aria-hidden="true" />
@@ -673,8 +742,12 @@ export function TopRankingsPodium() {
                           {slot.rank}
                         </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full bg-white/85 border border-dashed border-slate-200 text-[9px] font-medium text-slate-400 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-full bg-white/85 border border-dashed border-slate-200 text-[9px] font-medium text-slate-600 whitespace-nowrap">
                         Open
+                      </span>
+                      <span className="sr-only">
+                        {" "}
+                        spot at rank {slot.rank}. Start learning to claim it.
                       </span>
                     </Link>
                   )}

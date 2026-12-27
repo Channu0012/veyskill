@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
+import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import {
   listCloudTeamMembers,
   listCloudTeamPathways,
@@ -29,9 +30,13 @@ interface CreateTeamPayload {
 }
 
 export async function GET() {
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
-    return NextResponse.json({ ok: true, authenticated: false, teams: [] });
+    return NextResponse.json(
+      { ok: true, authenticated: false, teams: [] },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const allTeams = await listCloudTeamPathways();
@@ -69,12 +74,23 @@ export async function GET() {
     .filter((t): t is NonNullable<typeof t> => Boolean(t))
     .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
 
-  return NextResponse.json({ ok: true, authenticated: true, teams });
+  return NextResponse.json(
+    { ok: true, authenticated: true, teams },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(req: Request) {
+  if (!validateSameOrigin(req)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin team requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
-    const user = await getServerSessionUser();
+    const payload = await getServerSessionPayload();
+    const user = payload?.user ?? null;
     if (!user) {
       return NextResponse.json(
         {
@@ -82,7 +98,26 @@ export async function POST(req: Request) {
           code: "AUTH_REQUIRED",
           error: "Please sign in to launch and manage a team pathway.",
         },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const rl = await checkRateLimit({
+      bucket: "teams-create",
+      identifier: `${user.uid}:${getClientIp(req)}`,
+      limit: 6,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many team workspace requests. Please wait a few minutes." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rl.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
       );
     }
 
@@ -202,17 +237,20 @@ export async function POST(req: Request) {
 
     await publishTeamActivityPing(teamId);
 
-    return NextResponse.json({
-      ok: true,
-      persisted: true,
-      team,
-      initialMember: ownerMember,
-      workspaceUrl: `/team/${teamId}?invite=${encodeURIComponent(inviteCode)}`,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: true,
+        team,
+        initialMember: ownerMember,
+        workspaceUrl: `/team/${teamId}?invite=${encodeURIComponent(inviteCode)}`,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Failed to publish team workspace." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

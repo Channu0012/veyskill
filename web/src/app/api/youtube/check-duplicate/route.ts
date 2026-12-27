@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { CURATED_COURSES } from "@/data/courses";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
+import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import {
   batchSourceKey,
   extractYoutubeIdentifiers,
@@ -22,6 +24,13 @@ interface CheckDupBody {
   urls?: string[];
 }
 
+function safeSummaryThumb(slug: string, rawThumb: string): string {
+  if (typeof rawThumb === "string" && rawThumb.startsWith("data:image/")) {
+    return `/api/courses/${encodeURIComponent(slug)}/cover`;
+  }
+  return rawThumb;
+}
+
 async function resolveExistingCoursesPool(): Promise<Course[]> {
   const cloud = await listCloudCourses({ fresh: true });
   const bySlug = new Map<string, Course>();
@@ -41,7 +50,34 @@ async function resolveExistingCoursesPool(): Promise<Course[]> {
  * - Exact same sorted set in Multi-Creator Batch -> hard block & show existing batch course
  */
 export async function POST(req: Request) {
+  if (!validateSameOrigin(req)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
+    const sessionPayload = await getServerSessionPayload();
+    const rl = await checkRateLimit({
+      bucket: "yt-check-duplicate",
+      identifier: sessionPayload?.user?.uid ?? getClientIp(req),
+      limit: sessionPayload ? 40 : 20,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many lookup requests. Please wait a moment." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rl.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    }
+
     const body = (await req.json()) as CheckDupBody;
     const mode = body.mode ?? "playlist";
 
@@ -63,7 +99,7 @@ export async function POST(req: Request) {
             slug: indexed.slug,
             title: indexed.title,
             instructor: indexed.instructor,
-            thumbnailUrl: indexed.thumbnailUrl,
+            thumbnailUrl: safeSummaryThumb(indexed.slug, indexed.thumbnailUrl),
             durationHours: indexed.durationHours,
             totalMinutes: indexed.totalMinutes,
             language: indexed.language,
@@ -109,7 +145,7 @@ export async function POST(req: Request) {
                 slug: indexed.slug,
                 title: indexed.title,
                 instructor: indexed.instructor,
-                thumbnailUrl: indexed.thumbnailUrl,
+                thumbnailUrl: safeSummaryThumb(indexed.slug, indexed.thumbnailUrl),
                 durationHours: indexed.durationHours,
                 totalMinutes: indexed.totalMinutes,
                 language: indexed.language,
@@ -156,7 +192,7 @@ export async function POST(req: Request) {
               slug: indexed.slug,
               title: indexed.title,
               instructor: indexed.instructor,
-              thumbnailUrl: indexed.thumbnailUrl,
+              thumbnailUrl: safeSummaryThumb(indexed.slug, indexed.thumbnailUrl),
               durationHours: indexed.durationHours,
               totalMinutes: indexed.totalMinutes,
               language: indexed.language,

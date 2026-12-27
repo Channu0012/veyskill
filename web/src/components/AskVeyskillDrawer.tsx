@@ -240,9 +240,7 @@ export function AskVeyskillDrawer({
                           citations: evt.citations ?? [],
                           followUps: evt.followUps ?? [],
                           timestamp:
-                            evt.mode === "gemini-live" || evt.mode === "openai-live"
-                              ? "Live AI"
-                              : "Lesson AI",
+                            evt.mode === "tutor-live" ? "Live AI" : "Lesson AI",
                         }
                       : m
                   )
@@ -272,9 +270,7 @@ export function AskVeyskillDrawer({
                   citations: data.citations ?? [],
                   followUps: data.followUps ?? [],
                   timestamp:
-                    data.mode === "gemini-live" || data.mode === "openai-live"
-                      ? "Live AI"
-                      : "Lesson AI",
+                    data.mode === "tutor-live" ? "Live AI" : "Lesson AI",
                 }
               : m
           )
@@ -480,7 +476,7 @@ export function AskVeyskillDrawer({
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about this lesson..."
             aria-label="Ask AI Study Tutor"
-            className="flex-1 h-9 bg-transparent text-sm placeholder:text-slate-400 focus:outline-none"
+            className="flex-1 h-9 bg-transparent text-sm placeholder:text-slate-500 focus:outline-none"
           />
           <button
             type="submit"

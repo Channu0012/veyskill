@@ -1,18 +1,32 @@
 import { NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import {
   getInstitutionFresh,
   unlinkCollegeFromUniversity,
 } from "@/lib/institutionServer";
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ uniId: string; collegeId: string }> }
 ) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const { uniId, collegeId } = await context.params;
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
-    return NextResponse.json({ ok: false, error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: "Authentication required." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const [uni, college] = await Promise.all([
@@ -36,5 +50,8 @@ export async function DELETE(
   }
 
   await unlinkCollegeFromUniversity(uniId, collegeId);
-  return NextResponse.json({ ok: true, unlinked: collegeId });
+  return NextResponse.json(
+    { ok: true, unlinked: collegeId },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

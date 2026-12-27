@@ -2,17 +2,29 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  getServerSessionUser,
+  getServerSessionPayload,
   hashOwnerKey,
   OWNER_KEY_COOKIE_NAME,
 } from "@/lib/authSession";
-import { listCloudCourses } from "@/lib/serverFirestoreRest";
+import {
+  listCloudCourses,
+  sanitizeCourseCoverForClient,
+} from "@/lib/serverFirestoreRest";
+import type { Course } from "@/lib/types";
 
 function timingSafeMatch(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
   const bufB = Buffer.from(b, "utf8");
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function stripCourseOwnerFields(course: Course): Course {
+  const sanitized = sanitizeCourseCoverForClient(course);
+  const { ownerTokenHash: _th, ownerUid: _ou, ...rest } = sanitized;
+  void _th;
+  void _ou;
+  return rest;
 }
 
 export async function GET(request: NextRequest) {
@@ -24,7 +36,8 @@ export async function GET(request: NextRequest) {
   });
 
   if (mine) {
-    const sessionUser = await getServerSessionUser();
+    const sessionPayload = await getServerSessionPayload();
+    const sessionUser = sessionPayload?.user ?? null;
     const store = await cookies();
     const rawOwnerKey = store.get(OWNER_KEY_COOKIE_NAME)?.value;
     const hashedOwner = rawOwnerKey ? hashOwnerKey(rawOwnerKey) : null;
@@ -37,11 +50,7 @@ export async function GET(request: NextRequest) {
         );
         return byUid || byToken;
       })
-      .map((c) => {
-        const copy = { ...c };
-        delete copy.ownerTokenHash;
-        return copy;
-      });
+      .map(stripCourseOwnerFields);
 
     return NextResponse.json(
       { ok: true, courses: myCourses },
@@ -50,7 +59,7 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json(
-    { ok: true, courses },
+    { ok: true, courses: courses.map(stripCourseOwnerFields) },
     {
       headers: {
         "Cache-Control": fresh

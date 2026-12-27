@@ -69,7 +69,7 @@ const LOCAL_STORAGE_KEYS = [
   {
     name: "veyskill_progress_v1",
     category: "Learning progress",
-    purpose: "Completed lessons, module quiz scores, and private lesson notes.",
+    purpose: "Completed lessons, module quiz scores, concept defenses, and private lesson notes.",
   },
   {
     name: "veyskill_certificates_v1",
@@ -82,24 +82,44 @@ const LOCAL_STORAGE_KEYS = [
     purpose: "Structured playlists, long-video splits, and batches created in Course Studio.",
   },
   {
+    name: "veyskill_learner_name_v1",
+    category: "Learning progress",
+    purpose: "Confirmed learner display name used for local certificate previews.",
+  },
+  {
+    name: "veyskill_activity_counts_v1 & veyskill_focus_minutes_v1",
+    category: "Learning progress",
+    purpose: "Daily study counts and completed focus minutes that power the 365-day activity heatmap.",
+  },
+  {
     name: "veyskill_focus_timer_v1",
-    category: "Study utility",
+    category: "Learning progress",
     purpose: "Active Focus/Break timer minutes, chime toggle, and daily session count.",
   },
   {
-    name: "veyskill_timer_theme_v1",
+    name: "veyskill_timer_theme_v1, veyskill_timer_ambient_v1 & veyskill_timer_pos_v1",
     category: "Personalization",
-    purpose: "Your selected Focus Timer background scene (e.g., Porcelain Studio or Kyoto Rain).",
+    purpose: "Selected Focus Timer background scene, ambient sound volume, and floating dock coordinates.",
   },
   {
-    name: "veyskill_user_gender_v1 & veyskill_companion_auto_v1",
+    name: "veyskill_companion_pref_v1, veyskill_user_gender_v1 & veyskill_companion_*",
     category: "Personalization",
-    purpose: "Your chosen study buddy (Boy, Girl, or Off) and automatic greeting preference.",
+    purpose: "Study buddy selection (Momo, Mili, or Off), cadence, sound toggle, and snooze state.",
   },
   {
-    name: "veyskill_activity_v1",
-    category: "Learning progress",
-    purpose: "Daily study counts and focus minutes that power the orange 365-day heatmap.",
+    name: "veyskill_study_prefs_v1",
+    category: "Personalization",
+    purpose: "Optional study goal, companion vibe, and daily minute target preferences.",
+  },
+  {
+    name: "veyskill_recent_searches_v1",
+    category: "Study utility",
+    purpose: "Recent catalog search queries shown inside the quick search bar.",
+  },
+  {
+    name: "veyskill_inst_onboarding_draft_v1 (sessionStorage)",
+    category: "Strictly transient",
+    purpose: "Temporary form draft during institutional onboarding; cleared when your tab closes.",
   },
 ];
 
@@ -149,8 +169,8 @@ export default function CookiesGovernancePage() {
       title="Cookie Policy"
       summary="A complete inventory of every HTTP cookie and local browser storage key used on Veyskill, with live controls you can change at any time."
       meta={[
-        { label: "Effective date", value: "January 1, 2027" },
-        { label: "Version", value: "2.0" },
+        { label: "Effective date", value: "December 26, 2026" },
+        { label: "Version", value: "2.1" },
         { label: "Ad trackers", value: "None (0)" },
         { label: "Contact", value: "privacy@veyskill.in" },
       ]}
@@ -338,6 +358,12 @@ export default function CookiesGovernancePage() {
         <h2 className="font-display font-bold text-xl text-[#0B1220]">
           4. Browser local storage keys
         </h2>
+        <p className="text-xs sm:text-sm text-[#526071] leading-relaxed">
+          When optional <strong>Learning progress</strong> or <strong>Personalization</strong>{" "}
+          storage is switched off in your cookie preferences, Veyskill keeps values strictly in
+          temporary tab memory and does not persist those keys to browser{" "}
+          <code>localStorage</code>.
+        </p>
         <div className="overflow-x-auto rounded-2xl border border-slate-200">
           <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[540px]">
             <thead>

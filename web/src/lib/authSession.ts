@@ -1,12 +1,131 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import type { NextRequest } from "next/server";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
+import { kvGetJson, kvSetJson } from "@/lib/capacityControl";
+import { getCloudAccount, hasAdminCredentials } from "@/lib/serverFirestoreRest";
 import type { VeyskillUser } from "@/lib/types";
 
 export const SESSION_COOKIE_NAME = "veyskill_session";
 export const OAUTH_STATE_COOKIE_NAME = "veyskill_oauth_state";
 export const OWNER_KEY_COOKIE_NAME = "veyskill_owner_key";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+export function isLocalHostname(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    clean === "localhost" ||
+    clean === "127.0.0.1" ||
+    clean === "::1" ||
+    clean.endsWith(".local")
+  );
+}
+
+export function isLocalDevRequest(hostname: string): boolean {
+  return process.env.NODE_ENV !== "production" && isLocalHostname(hostname);
+}
+
+function getCanonicalSiteOrigin(): string {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://veyskill.in";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "https://veyskill.in";
+  }
+}
+
+function isAllowedOriginUrl(originStr: string, requestOrigin?: string): boolean {
+  if (!originStr || originStr === "null") return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(originStr);
+  } catch {
+    return false;
+  }
+  const normalized = parsed.origin;
+  const siteOrigin = getCanonicalSiteOrigin();
+  if (normalized === siteOrigin) return true;
+  if (siteOrigin === "https://veyskill.in" && normalized === "https://www.veyskill.in") {
+    return true;
+  }
+  if (requestOrigin && normalized === requestOrigin) {
+    if (process.env.NODE_ENV !== "production") return true;
+    // In production, trust https requestOrigin, or exact same-origin http://localhost / 127.0.0.1 during local `npm run start`
+    if (
+      parsed.protocol === "https:" ||
+      (parsed.protocol === "http:" &&
+        (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"))
+    ) {
+      return true;
+    }
+  }
+  if (
+    process.env.NODE_ENV !== "production" &&
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function validateSameOrigin(request: Request | NextRequest): boolean {
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return false;
+  }
+
+  let requestOrigin: string | undefined;
+  const hostHeader = request.headers.get("host")?.trim();
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+
+  if (hostHeader && /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(hostHeader)) {
+    const hostOnly = hostHeader.split(":")[0]?.toLowerCase() || "";
+    let proto: string;
+    if (forwardedProto === "http" || forwardedProto === "https") {
+      proto = forwardedProto;
+    } else if (isLocalHostname(hostOnly)) {
+      proto = "http";
+    } else {
+      proto = "https";
+    }
+    requestOrigin = `${proto}://${hostHeader.toLowerCase()}`;
+  } else {
+    try {
+      requestOrigin = new URL(request.url).origin;
+    } catch {
+      if ("nextUrl" in request && request.nextUrl?.origin) {
+        requestOrigin = request.nextUrl.origin;
+      } else {
+        requestOrigin = undefined;
+      }
+    }
+  }
+
+  const originHeader = request.headers.get("origin")?.trim();
+  if (originHeader) {
+    return isAllowedOriginUrl(originHeader, requestOrigin);
+  }
+
+  const refererHeader = request.headers.get("referer")?.trim();
+  if (refererHeader) {
+    return isAllowedOriginUrl(refererHeader, requestOrigin);
+  }
+
+  if (secFetchSite) {
+    return (
+      secFetchSite === "same-origin" ||
+      secFetchSite === "same-site" ||
+      secFetchSite === "none"
+    );
+  }
+
+  return true;
+}
 
 export function hashOwnerKey(rawKey: string): string {
   return crypto
@@ -20,15 +139,14 @@ export function generateOwnerKey(): string {
   return crypto.randomBytes(18).toString("base64url");
 }
 
-interface SignedSessionPayload {
+export interface SessionPayload {
   user: VeyskillUser;
+  sessionVersion?: number;
   exp: number;
 }
 
 function getSessionSecret(): string {
-  const configured =
-    process.env.AUTH_SESSION_SECRET?.trim() ||
-    process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const configured = process.env.AUTH_SESSION_SECRET?.trim();
   if (configured) return configured;
   if (process.env.NODE_ENV === "production") {
     throw new Error("Missing AUTH_SESSION_SECRET in production environment");
@@ -71,9 +189,17 @@ export function verifyPassword(password: string, storedHash?: string | null): bo
   }
 }
 
-export function createSignedSessionToken(user: VeyskillUser): string {
-  const payload: SignedSessionPayload = {
+export function createSignedSessionToken(
+  user: VeyskillUser,
+  sessionVersion = 1
+): string {
+  const safeVersion =
+    typeof sessionVersion === "number" && Number.isFinite(sessionVersion) && sessionVersion >= 1
+      ? Math.floor(sessionVersion)
+      : 1;
+  const payload: SessionPayload = {
     user,
+    sessionVersion: safeVersion,
     exp: Date.now() + SESSION_TTL_MS,
   };
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -81,7 +207,7 @@ export function createSignedSessionToken(user: VeyskillUser): string {
   return `${body}.${sig}`;
 }
 
-export function verifySignedSessionToken(token?: string | null): VeyskillUser | null {
+export function verifySignedSessionPayload(token?: string | null): SessionPayload | null {
   if (!token || !token.includes(".")) return null;
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
@@ -96,22 +222,63 @@ export function verifySignedSessionToken(token?: string | null): VeyskillUser | 
   try {
     const parsed = JSON.parse(
       Buffer.from(body, "base64url").toString("utf8")
-    ) as SignedSessionPayload;
+    ) as SessionPayload;
     if (!parsed?.user?.uid || Date.now() > parsed.exp) return null;
-    return parsed.user;
+    return {
+      user: parsed.user,
+      sessionVersion:
+        typeof parsed.sessionVersion === "number" && parsed.sessionVersion >= 1
+          ? Math.floor(parsed.sessionVersion)
+          : 1,
+      exp: parsed.exp,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function verifySignedSessionToken(token?: string | null): VeyskillUser | null {
+  return verifySignedSessionPayload(token)?.user ?? null;
+}
+
+export async function getServerSessionPayload(): Promise<SessionPayload | null> {
+  try {
+    const store = await cookies();
+    const token = store.get(SESSION_COOKIE_NAME)?.value;
+    const payload = verifySignedSessionPayload(token);
+    if (!payload) return null;
+
+    if (payload.user.email && hasAdminCredentials()) {
+      const accountKey = accountKeyForEmail(payload.user.email);
+      const cacheKey = `acct_sv:${accountKey}`;
+      let currentVersion: number | null = null;
+      const cached = await kvGetJson<{ sessionVersion: number }>(cacheKey);
+      if (cached && typeof cached.sessionVersion === "number") {
+        currentVersion = cached.sessionVersion;
+      } else {
+        const account = await getCloudAccount(accountKey);
+        if (account) {
+          currentVersion =
+            typeof account.sessionVersion === "number" && account.sessionVersion >= 1
+              ? Math.floor(account.sessionVersion)
+              : 1;
+          await kvSetJson(cacheKey, { sessionVersion: currentVersion }, 30);
+        }
+      }
+      if (currentVersion !== null && (payload.sessionVersion ?? 1) < currentVersion) {
+        return null;
+      }
+    }
+
+    return payload;
   } catch {
     return null;
   }
 }
 
 export async function getServerSessionUser(): Promise<VeyskillUser | null> {
-  try {
-    const store = await cookies();
-    const token = store.get(SESSION_COOKIE_NAME)?.value;
-    return verifySignedSessionToken(token);
-  } catch {
-    return null;
-  }
+  const payload = await getServerSessionPayload();
+  return payload?.user ?? null;
 }
 
 export async function exchangeGoogleAuthCode(

@@ -6,6 +6,8 @@ import {
   absoluteUrl,
   buildBreadcrumbJsonLd,
   buildCourseJsonLd,
+  sanitizeCourseCoverUrl,
+  sanitizeCourseForSsr,
 } from "@/lib/seo";
 import { getCloudCourseCached } from "@/lib/serverFirestoreRest";
 
@@ -23,33 +25,64 @@ async function resolveCourse(slug: string) {
   );
 }
 
+const UPPERCASE_ACRONYMS = new Set([
+  "AI", "ML", "DSA", "SQL", "API", "UI", "UX", "CSS", "HTML",
+  "JS", "TS", "LLM", "NLP", "AWS", "GCP", "GPT", "RAG", "CLI",
+  "OOP", "DOM", "HTTP", "HTTPS", "REST", "SDK", "CI", "CD",
+  "DBMS", "NOSQL", "JWT", "SSO", "QR", "PDF", "PNG", "SVG",
+  "CPU", "GPU", "CS50", "SEO", "MERN", "MEAN", "PERN",
+]);
+
+const MINOR_WORDS = new Set([
+  "a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with", "vs",
+]);
+
+function preserveKnownAcronyms(title: string): string {
+  return title
+    .replace(/\b(ai|ml|dsa|sql|api|ui|ux|css|html|js|ts|llm|nlp|aws|gcp)\b/gi, (m) =>
+      m.toUpperCase()
+    )
+    .replace(/\bllms\b/gi, "LLMs")
+    .replace(/\bapis\b/gi, "APIs");
+}
+
 function compactSeoTitle(rawTitle: string): string {
   const clean = rawTitle.replace(/\s+/g, " ").trim();
-  // Normalize aggressive ALL-CAPS YouTube titles so SERP CTR stays clean
-  const normalized =
+  // Normalize aggressive ALL-CAPS YouTube titles while preserving uppercase acronyms
+  const caseFixed =
     clean.length > 18 && clean === clean.toUpperCase()
-      ? clean.replace(/\w\S*/g, (w) => w[0] + w.slice(1).toLowerCase())
+      ? clean.replace(/\b([A-Za-z0-9]+)\b/g, (word, _g, offset: number) => {
+          if (UPPERCASE_ACRONYMS.has(word)) return word;
+          if (word === "LLMS") return "LLMs";
+          if (word === "APIS") return "APIs";
+          const lower = word.toLowerCase();
+          if (offset > 0 && MINOR_WORDS.has(lower)) {
+            const prevChar = clean[offset - 1];
+            const prevTwo = clean.slice(Math.max(0, offset - 2), offset);
+            if (prevChar !== ":" && prevTwo !== "- " && prevTwo !== "— " && prevTwo !== "| ") {
+              return lower;
+            }
+          }
+          return word[0].toUpperCase() + word.slice(1).toLowerCase();
+        })
       : clean;
+  const normalized = preserveKnownAcronyms(caseFixed);
   if (normalized.length <= 60) return normalized;
   const slice = normalized.slice(0, 57);
   const lastSpace = slice.lastIndexOf(" ");
   return `${(lastSpace > 36 ? slice.slice(0, lastSpace) : slice).replace(/[\s|—:-]+$/, "")}…`;
 }
 
-function stripHeavyCoursePayload<T extends { modules: { lessons: { transcriptSegments?: unknown }[] }[] }>(
-  course: T
-): T {
-  return {
-    ...course,
-    modules: course.modules.map((m) => ({
-      ...m,
-      lessons: m.lessons.map((l) => {
-        const { transcriptSegments: _t, ...rest } = l;
-        void _t;
-        return rest;
-      }),
-    })),
-  };
+function stripHeavyCoursePayload<
+  T extends {
+    slug: string;
+    thumbnailUrl: string;
+    coverThumbnailUrl?: string;
+    primaryYoutubeId: string;
+    modules: { lessons: { transcriptSegments?: unknown }[] }[];
+  }
+>(course: T): T {
+  return sanitizeCourseForSsr(course);
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -69,6 +102,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       : `Learn ${course.title} by ${course.instructor} in structured YouTube modules with timestamped AI Q&A, quizzes, and a QR-verified certificate.`
   ).slice(0, 158);
   const canonicalPath = `/courses/${course.slug}`;
+  const rawCover = (course.coverThumbnailUrl || course.thumbnailUrl || "").trim();
+  const metaImageUrl = /^data:image\//i.test(rawCover)
+    ? `https://veyskill.in/api/courses/${encodeURIComponent(course.slug)}/cover`
+    : sanitizeCourseCoverUrl(course);
 
   return {
     title: seoTitle,
@@ -79,13 +116,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: `${seoTitle} | Veyskill`,
       description,
       url: absoluteUrl(canonicalPath),
-      images: course.thumbnailUrl ? [{ url: course.thumbnailUrl, alt: seoTitle }] : undefined,
+      images: metaImageUrl ? [{ url: metaImageUrl, alt: seoTitle }] : undefined,
     },
     twitter: {
       card: "summary_large_image",
       title: `${seoTitle} | Veyskill`,
       description,
-      images: course.thumbnailUrl ? [course.thumbnailUrl] : undefined,
+      images: metaImageUrl ? [metaImageUrl] : undefined,
     },
   };
 }

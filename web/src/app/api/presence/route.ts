@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validateSameOrigin } from "@/lib/authSession";
 import {
   checkRateLimit,
   getClientIp,
@@ -6,6 +7,13 @@ import {
 } from "@/lib/capacityControl";
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin presence requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const ip = getClientIp(request);
     const rl = await checkRateLimit({

@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { saveQuizFlag } from "@/lib/quizGenerator";
 
 const VALID_REASONS = new Set(["unclear", "wrong-answer", "off-topic", "typo"]);
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   let body: {
     courseSlug?: string;
     moduleId?: string;
@@ -16,10 +23,14 @@ export async function POST(request: NextRequest) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ ok: false, error: "Invalid request payload." }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, error: "Invalid request payload." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
-  const user = await getServerSessionUser();
+  const sessionPayload = await getServerSessionPayload();
+  const user = sessionPayload?.user ?? null;
   const rl = await checkRateLimit({
     bucket: "quiz-flag",
     identifier: user?.uid ?? getClientIp(request),
@@ -29,7 +40,7 @@ export async function POST(request: NextRequest) {
   if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, error: "Too many reports. Please wait a few minutes." },
-      { status: 429 }
+      { status: 429, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -45,11 +56,11 @@ export async function POST(request: NextRequest) {
   if (!courseSlug || !moduleId || !questionId || !VALID_REASONS.has(reason)) {
     return NextResponse.json(
       { ok: false, error: "Missing required report details." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 
-  await saveQuizFlag({
+  const saved = await saveQuizFlag({
     uid: user?.uid,
     courseSlug,
     moduleId,
@@ -58,5 +69,12 @@ export async function POST(request: NextRequest) {
     note: body.note?.trim(),
   });
 
-  return NextResponse.json({ ok: true });
+  if (!saved) {
+    return NextResponse.json(
+      { ok: false, error: "Could not save your question report right now. Please try again." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

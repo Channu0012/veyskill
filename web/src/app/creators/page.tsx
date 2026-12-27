@@ -1,12 +1,13 @@
 import { CreatorsPortalClient } from "@/components/CreatorsPortalClient";
 import { JsonLd } from "@/components/JsonLd";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, sanitizeCourseForSsr } from "@/lib/seo";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
 
 export const revalidate = 60;
 
 export default async function CreatorsPortalPage() {
-  const cloudCourses = await listCloudCourses();
+  const rawCloudCourses = await listCloudCourses();
+  const cloudCourses = rawCloudCourses.map((c) => sanitizeCourseForSsr(c));
   return (
     <>
       <JsonLd

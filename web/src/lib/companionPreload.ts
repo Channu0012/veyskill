@@ -4,27 +4,80 @@ import type { CompanionPreference } from "@/lib/types";
 
 /**
  * Bump whenever companion video files are replaced so browsers & CDN edge
- * immediately fetch the fresh 1080p real clips instead of old immutable cache entries.
+ * immediately fetch the fresh compressed clips instead of old cached entries.
  */
-export const COMPANION_ASSET_VERSION = "v14";
+export const COMPANION_ASSET_VERSION = "v15";
 
 export function withCompanionVersion(path: string): string {
   return path.includes("?") ? path : `${path}?v=${COMPANION_ASSET_VERSION}`;
 }
 
+const MAX_BLOB_CACHE_ENTRIES = 4;
 const blobCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const warmedGenders = new Set<string>();
 
+function setBoundedBlobCache(url: string, objUrl: string): void {
+  const existing = blobCache.get(url);
+  if (existing && existing !== objUrl) {
+    try {
+      URL.revokeObjectURL(existing);
+    } catch {
+      // Ignore revoke errors
+    }
+    blobCache.delete(url);
+  } else if (existing === objUrl) {
+    blobCache.delete(url);
+  }
+
+  blobCache.set(url, objUrl);
+
+  while (blobCache.size > MAX_BLOB_CACHE_ENTRIES) {
+    const oldestKey = blobCache.keys().next().value as string | undefined;
+    if (!oldestKey) break;
+    const oldestVal = blobCache.get(oldestKey);
+    blobCache.delete(oldestKey);
+    if (oldestVal) {
+      try {
+        URL.revokeObjectURL(oldestVal);
+      } catch {
+        // Ignore revoke errors
+      }
+    }
+  }
+}
+
+export function clearCompanionBlobCache(): void {
+  for (const objUrl of blobCache.values()) {
+    try {
+      URL.revokeObjectURL(objUrl);
+    } catch {
+      // Ignore revoke errors
+    }
+  }
+  blobCache.clear();
+}
+
 export function getCachedCompanionUrl(rawUrl: string): string {
   const url = withCompanionVersion(rawUrl);
-  return blobCache.get(url) ?? url;
+  const hit = blobCache.get(url);
+  if (hit) {
+    // Refresh LRU order
+    blobCache.delete(url);
+    blobCache.set(url, hit);
+    return hit;
+  }
+  return url;
 }
 
 export function warmCompanionUrl(rawUrl: string): Promise<string | null> {
   const url = withCompanionVersion(rawUrl);
   const existing = blobCache.get(url);
-  if (existing) return Promise.resolve(existing);
+  if (existing) {
+    blobCache.delete(url);
+    blobCache.set(url, existing);
+    return Promise.resolve(existing);
+  }
   const active = inflight.get(url);
   if (active) return active;
 
@@ -33,7 +86,7 @@ export function warmCompanionUrl(rawUrl: string): Promise<string | null> {
     .then((blob) => {
       if (!blob || blob.size < 1000) return null;
       const objUrl = URL.createObjectURL(blob);
-      blobCache.set(url, objUrl);
+      setBoundedBlobCache(url, objUrl);
       return objUrl;
     })
     .catch(() => null)
@@ -93,7 +146,7 @@ export function preloadCompanionPack(
         ];
 
   const runQueue = async () => {
-    // Only warm the single lightweight welcome clip + poster (avoid downloading 13-18 MB of video on load).
+    // Only warm the single lightweight welcome clip + poster.
     const first = clips[0] || "welcome";
     const img = new Image();
     img.src = withCompanionVersion(`/companions/${gender}/${first}-poster.webp`);

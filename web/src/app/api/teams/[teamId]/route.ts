@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
+import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import {
   getCloudTeamPathway,
   listCloudTeamMembers,
@@ -27,16 +28,17 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const cleanId = decodeURIComponent(teamId).trim();
   const inviteParam = request.nextUrl.searchParams.get("invite");
 
-  const [team, rawMembers, viewer] = await Promise.all([
+  const [team, rawMembers, payload] = await Promise.all([
     getCloudTeamPathway(cleanId),
     listCloudTeamMembers(cleanId),
-    getServerSessionUser(),
+    getServerSessionPayload(),
   ]);
+  const viewer = payload?.user ?? null;
 
   if (!team || team.status === "archived") {
     return NextResponse.json(
       { ok: false, found: false, team: null, members: [] },
-      { status: 404 }
+      { status: 404, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -49,16 +51,27 @@ export async function GET(request: NextRequest, context: RouteContext) {
     assignedCourses,
   });
 
-  return NextResponse.json({
-    ok: true,
-    found: true,
-    ...sanitized,
-  });
+  return NextResponse.json(
+    {
+      ok: true,
+      found: true,
+      ...sanitized,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
-    const user = await getServerSessionUser();
+    const payload = await getServerSessionPayload();
+    const user = payload?.user ?? null;
     if (!user) {
       return NextResponse.json(
         {
@@ -66,7 +79,26 @@ export async function POST(request: NextRequest, context: RouteContext) {
           code: "AUTH_REQUIRED",
           error: "Sign in to join this team pathway and sync verified progress.",
         },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const rl = await checkRateLimit({
+      bucket: "teams-join",
+      identifier: `${user.uid}:${getClientIp(request)}`,
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many team requests. Please wait a moment." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rl.retryAfterSeconds),
+            "Cache-Control": "no-store",
+          },
+        }
       );
     }
 
@@ -166,25 +198,39 @@ export async function POST(request: NextRequest, context: RouteContext) {
       assignedCourses,
     });
 
-    return NextResponse.json({
-      ok: true,
-      persisted: true,
-      member: verifiedMember,
-      ...sanitized,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: true,
+        member: verifiedMember,
+        ...sanitized,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to sync team member progress." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
-    const user = await getServerSessionUser();
+    const payload = await getServerSessionPayload();
+    const user = payload?.user ?? null;
     if (!user) {
-      return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
+      return NextResponse.json(
+        { ok: false, error: "Sign in required." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     const { teamId } = await context.params;
@@ -287,20 +333,34 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       assignedCourses,
     });
 
-    return NextResponse.json({ ok: true, ...sanitized });
+    return NextResponse.json(
+      { ok: true, ...sanitized },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to update team workspace." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
-    const user = await getServerSessionUser();
+    const payload = await getServerSessionPayload();
+    const user = payload?.user ?? null;
     if (!user) {
-      return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
+      return NextResponse.json(
+        { ok: false, error: "Sign in required." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     const { teamId } = await context.params;
@@ -337,7 +397,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         );
       }
       await publishTeamActivityPing(cleanId);
-      return NextResponse.json({ ok: true, removedMemberId: memberId });
+      return NextResponse.json(
+        { ok: true, removedMemberId: memberId },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     const res = await patchCloudTeamPathway(cleanId, {
@@ -347,16 +410,19 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (!res.ok) {
       return NextResponse.json(
         { ok: false, error: "Could not archive team workspace right now." },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
 
     await publishTeamActivityPing(cleanId);
-    return NextResponse.json({ ok: true, archivedTeamId: cleanId });
+    return NextResponse.json(
+      { ok: true, archivedTeamId: cleanId },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to process delete request." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import {
@@ -31,10 +34,21 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ uniId: string }> }
 ) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const { uniId } = await context.params;
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
-    return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: "Sign in required." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const uni = await getInstitutionFresh(uniId);
@@ -252,14 +266,17 @@ export async function POST(
 
     await syncCollegeMirrorToUniversity(uni.institutionId, collegeId);
 
-    return NextResponse.json({
-      ok: true,
-      collegeId,
-      verifId: verif.verifId,
-      status: "pending_verification",
-      emailSent: true,
-      deliveryMode: emailRes.mode === "dev-sink" ? "local-dev" : "sent",
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        collegeId,
+        verifId: verif.verifId,
+        status: "pending_verification",
+        emailSent: true,
+        deliveryMode: emailRes.mode === "dev-sink" ? "local-dev" : "sent",
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     console.error("[veyskill] POST /api/universities/[uniId]/colleges failed:", err);
     return NextResponse.json(

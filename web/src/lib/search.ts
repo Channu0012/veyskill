@@ -1,4 +1,10 @@
 import { FEATURED_CREATORS, resolveCourseCreators } from "@/data/creators";
+import {
+  isConsentCategoryAllowed,
+  readConsentStorage,
+  removeConsentStorage,
+  writeConsentStorage,
+} from "@/lib/consent";
 import type { Course } from "@/lib/types";
 
 export interface SiteSearchCourseHit {
@@ -140,8 +146,9 @@ const MAX_RECENT_SEARCHES = 6;
 
 export function getRecentSearches(): string[] {
   if (typeof window === "undefined") return [];
+  if (!isConsentCategoryAllowed("personalization")) return [];
   try {
-    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+    const raw = readConsentStorage(RECENT_SEARCHES_KEY, "personalization");
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -155,6 +162,7 @@ export function getRecentSearches(): string[] {
 
 export function saveRecentSearch(query: string): string[] {
   if (typeof window === "undefined") return [];
+  if (!isConsentCategoryAllowed("personalization")) return [];
   const clean = query.trim().replace(/\s+/g, " ").slice(0, 80);
   if (clean.length < 2 || isYoutubeSearchInput(clean)) return getRecentSearches();
   const next = [
@@ -162,7 +170,11 @@ export function saveRecentSearch(query: string): string[] {
     ...getRecentSearches().filter((item) => item.toLowerCase() !== clean.toLowerCase()),
   ].slice(0, MAX_RECENT_SEARCHES);
   try {
-    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+    writeConsentStorage(
+      RECENT_SEARCHES_KEY,
+      JSON.stringify(next),
+      "personalization"
+    );
   } catch {
     // Ignore storage quota issues
   }
@@ -175,7 +187,11 @@ export function removeRecentSearch(query: string): string[] {
     (item) => item.toLowerCase() !== query.trim().toLowerCase()
   );
   try {
-    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+    writeConsentStorage(
+      RECENT_SEARCHES_KEY,
+      JSON.stringify(next),
+      "personalization"
+    );
   } catch {
     // Ignore
   }
@@ -185,7 +201,7 @@ export function removeRecentSearch(query: string): string[] {
 export function clearRecentSearches(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(RECENT_SEARCHES_KEY);
+    removeConsentStorage(RECENT_SEARCHES_KEY, "personalization");
   } catch {
     // Ignore
   }

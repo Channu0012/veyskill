@@ -174,13 +174,10 @@ export default function BusinessMonetizationPage() {
     return Array.from(map.values()).slice(0, 12);
   }, [cloudCourses]);
 
-  // Transparent pricing & savings calculation
+  // Transparent pricing & creator share calculation
   const isINR = currency === "INR";
-  const legacySeatYear = isINR ? 33000 : 399;
   const veyskillSeatMonth = isINR ? 499 : 18;
-  const legacyCostPerYear = seats * legacySeatYear;
   const veyskillCostPerYear = seats * veyskillSeatMonth * 12;
-  const annualSavings = Math.max(0, legacyCostPerYear - veyskillCostPerYear);
   const creatorRevSharePool = Math.round(veyskillCostPerYear * 0.2);
 
   const fmtMoney = (amount: number) =>
@@ -293,7 +290,7 @@ export default function BusinessMonetizationPage() {
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full apple-glass border border-slate-200 text-xs font-semibold text-[#4F46E5]">
                 <VeyskillEnterpriseIcon className="w-4 h-4" />
-                <span>Veyskill for Teams &amp; Cohorts · 2027</span>
+                <span>Veyskill for Teams &amp; Cohorts · 2026</span>
               </div>
 
               <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-[1.06] tracking-tight text-[#0B1220]">
@@ -402,10 +399,10 @@ export default function BusinessMonetizationPage() {
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div className="p-3.5 rounded-2xl bg-[#F9FAFB] border border-slate-200">
                     <p className="text-xs text-slate-500">
-                      Legacy LMS ({fmtMoney(legacySeatYear)}/yr est.)
+                      Traditional paid enterprise seat licensing
                     </p>
-                    <p className="font-display font-bold text-lg text-slate-500 line-through tabular-nums">
-                      {fmtMoney(legacyCostPerYear)}/yr
+                    <p className="font-display font-bold text-sm sm:text-base text-slate-700 mt-1">
+                      Multi-year catalog lock-in
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200">
@@ -421,15 +418,15 @@ export default function BusinessMonetizationPage() {
                 <div className="rounded-2xl bg-teal-50/80 border border-teal-200 p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#0D9488]">
-                      Estimated Annual Savings
+                      20% Creator Revenue Pool
                     </span>
                     <span className="font-display font-extrabold text-xl text-[#0B1220] tabular-nums">
-                      {fmtMoney(annualSavings)}/yr
+                      {fmtMoney(creatorRevSharePool)}/yr
                     </span>
                   </div>
                   <p className="text-xs text-teal-900">
-                    Reserves <strong>{fmtMoney(creatorRevSharePool)}/yr</strong> (20% of net
-                    collected seats) for credited YouTube educators assigned to your team.
+                    Allocated across credited YouTube educators assigned to your team, with no
+                    long-term content lock-in.
                   </p>
                 </div>
               </SpotlightTiltCard>
@@ -528,7 +525,7 @@ export default function BusinessMonetizationPage() {
             <div className="lg:col-span-7 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1220]">
-                  Transparent 2027 Team Tiers
+                  Transparent 2026 Team Tiers
                 </h2>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D9488] bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
                   <ShieldCheck className="w-3.5 h-3.5" />
@@ -647,17 +644,25 @@ export default function BusinessMonetizationPage() {
                       Colleges, Bootcamps &amp; Placement Cells
                     </p>
                     <p className="text-xs text-[#526071]">
-                      Semester cohorts available from <strong>₹199/student</strong> with verified
-                      quiz integrity reports and shareable placement links.
+                      Launch a <strong>free 1–3 course cohort (up to 500 seats)</strong> instantly
+                      in Institution Onboarding, or request a custom managed campus rollout.
                     </p>
                   </div>
                 </div>
-                <a
-                  href="#pilot-form"
-                  className="text-xs font-bold text-[#4F46E5] hover:underline shrink-0"
-                >
-                  Request Cohort →
-                </a>
+                <div className="flex items-center gap-3 shrink-0">
+                  <Link
+                    href="/institutions/onboarding"
+                    className="btn-press h-8 px-3.5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center"
+                  >
+                    Free 500-Seat Setup →
+                  </Link>
+                  <a
+                    href="#pilot-form"
+                    className="text-xs font-bold text-[#4F46E5] hover:underline shrink-0"
+                  >
+                    Custom Cohort
+                  </a>
+                </div>
               </div>
             </div>
 

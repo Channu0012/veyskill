@@ -120,7 +120,7 @@ export function Footer() {
         {/* Bottom Trust & Compliance Rail */}
         <div className="py-6 md:pr-32 border-t border-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="font-medium text-slate-600">© 2027 Veyskill. All rights reserved.</p>
+            <p className="font-medium text-slate-600">© 2026 Veyskill. All rights reserved.</p>
             <span className="hidden sm:inline text-slate-300" aria-hidden="true">
               |
             </span>
@@ -131,6 +131,14 @@ export function Footer() {
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <a
+              href="https://www.linkedin.com/company/veyskill/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#0B1220] transition-colors"
+            >
+              LinkedIn
+            </a>
             <Link href="/terms" className="hover:text-[#0B1220] transition-colors">
               Terms
             </Link>

@@ -3,6 +3,7 @@ import { HomeClient } from "@/components/HomeClient";
 import { JsonLd } from "@/components/JsonLd";
 import {
   buildHomeEntityGraphJsonLd,
+  sanitizeCourseForSsr,
   SITE_DESCRIPTION,
   SITE_URL,
 } from "@/lib/seo";
@@ -24,17 +25,7 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const rawCloudCourses = await listCloudCourses();
-  const cloudCourses = rawCloudCourses.map((c) => ({
-    ...c,
-    modules: c.modules.map((m) => ({
-      ...m,
-      lessons: m.lessons.map((l) => {
-        const { transcriptSegments: _t, ...rest } = l;
-        void _t;
-        return rest;
-      }),
-    })),
-  }));
+  const cloudCourses = rawCloudCourses.map((c) => sanitizeCourseForSsr(c));
   return (
     <>
       <JsonLd data={buildHomeEntityGraphJsonLd()} />

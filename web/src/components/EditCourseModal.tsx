@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2, Save, X } from "lucide-react";
 import { SUPPORTED_COURSE_LANGUAGES } from "@/lib/languageDetect";
 import type { CategoryId, Course, DifficultyLevel } from "@/lib/types";
@@ -24,13 +24,51 @@ export function EditCourseModal({ course, onClose, onSaved }: EditCourseModalPro
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
+    const prevFocused =
+      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const container = formRef.current;
+    const focusTimer = setTimeout(() => {
+      if (!container) return;
+      const focusables = container.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      focusables[0]?.focus();
+    }, 0);
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !container) return;
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKey);
+      if (prevFocused && typeof prevFocused.focus === "function") {
+        setTimeout(() => prevFocused.focus(), 0);
+      }
+    };
   }, [onClose]);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -82,6 +120,7 @@ export function EditCourseModal({ course, onClose, onSaved }: EditCourseModalPro
       onClick={onClose}
     >
       <form
+        ref={formRef}
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg rounded-3xl bg-white border border-slate-200 shadow-[0_32px_80px_-24px_rgba(11,18,32,0.3)] p-6 space-y-4 animate-companion-pop"
@@ -94,7 +133,7 @@ export function EditCourseModal({ course, onClose, onSaved }: EditCourseModalPro
             >
               Edit Course
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Updates sync in real time across Veyskill.
             </p>
           </div>
@@ -102,7 +141,7 @@ export function EditCourseModal({ course, onClose, onSaved }: EditCourseModalPro
             type="button"
             onClick={onClose}
             aria-label="Close edit dialog"
-            className="h-8 w-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer"
+            className="h-8 w-8 rounded-full text-slate-500 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -225,7 +264,7 @@ export function EditCourseModal({ course, onClose, onSaved }: EditCourseModalPro
                 value={thumbnailUrl}
                 onChange={(e) => setThumbnailUrl(e.target.value)}
                 placeholder="Leave blank to keep current cover"
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-[#F9FAFB] text-xs text-[#0B1220] focus:bg-white focus:outline-none focus:border-[#4F46E5]"
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-[#F9FAFB] text-xs text-[#0B1220] placeholder:text-slate-500 focus:bg-white focus:outline-none focus:border-[#4F46E5]"
               />
             </div>
           )}

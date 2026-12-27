@@ -20,7 +20,7 @@ export const FEATURED_CREATORS: CreatorProfile[] = [
     handleLabel: "@AndrejKarpathy",
     channelUrl: "https://www.youtube.com/@AndrejKarpathy",
     avatarUrl:
-      "https://yt3.googleusercontent.com/ytc/AIdro_nDvyq2NoPL626bk1IbxQ94SfQsD-B0qgZchghtQNkLWoEz=s900-c-k-c0x00ffffff-no-rj",
+      "https://yt3.googleusercontent.com/ytc/AIdro_nDvyq2NoPL626bk1IbxQ94SfQsD-B0qgZchghtQNkLWoEz=s176-c-k-c0x00ffffff-no-rj",
     specialty: "Neural Networks, Autograd & GPT Systems",
     bio: "Founding OpenAI member and former Director of AI at Tesla. Known worldwide for first-principles walkthroughs of backpropagation and Transformers built line by line.",
     accentColor: "#4F46E5",
@@ -33,7 +33,7 @@ export const FEATURED_CREATORS: CreatorProfile[] = [
     handleLabel: "@3blue1brown",
     channelUrl: "https://www.youtube.com/@3blue1brown",
     avatarUrl:
-      "https://yt3.googleusercontent.com/ytc/AIdro_nFzZFPLxPZRHcE3SSwzdrbuWqfoWYwLAu0_2iO6blQYAU=s900-c-k-c0x00ffffff-no-rj",
+      "https://yt3.googleusercontent.com/ytc/AIdro_nFzZFPLxPZRHcE3SSwzdrbuWqfoWYwLAu0_2iO6blQYAU=s176-c-k-c0x00ffffff-no-rj",
     specialty: "Visual Calculus, Linear Algebra & Deep Learning",
     bio: "Mathematician and visual educator illuminating neural networks, gradient descent, and attention geometry through custom programmatic animation.",
     accentColor: "#0EA597",
@@ -46,7 +46,7 @@ export const FEATURED_CREATORS: CreatorProfile[] = [
     handleLabel: "@cs50",
     channelUrl: "https://www.youtube.com/@cs50",
     avatarUrl:
-      "https://yt3.googleusercontent.com/ytc/AIdro_m7MWMBm4PynPndRMCxUEfNcU9Eufkk5ZkYI5RNjPchQ_c=s900-c-k-c0x00ffffff-no-rj",
+      "https://yt3.googleusercontent.com/ytc/AIdro_m7MWMBm4PynPndRMCxUEfNcU9Eufkk5ZkYI5RNjPchQ_c=s176-c-k-c0x00ffffff-no-rj",
     specialty: "Computer Science, C Pointers, Python & SQL",
     bio: "Gordon McKay Professor of the Practice of Computer Science at Harvard University teaching foundational engineering from binary bits to web architectures.",
     accentColor: "#0B1220",
@@ -59,7 +59,7 @@ export const FEATURED_CREATORS: CreatorProfile[] = [
     handleLabel: "@TechWorldwithNana",
     channelUrl: "https://www.youtube.com/@TechWorldwithNana",
     avatarUrl:
-      "https://yt3.googleusercontent.com/ZAuMKdMcyV3mhX857oCGWzQAQ4AqZhiDIO76MTC_DqckrujSNg5Mh2AQh6ngWYv7bzfu7TBoj24=s900-c-k-c0x00ffffff-no-rj",
+      "https://yt3.googleusercontent.com/ZAuMKdMcyV3mhX857oCGWzQAQ4AqZhiDIO76MTC_DqckrujSNg5Mh2AQh6ngWYv7bzfu7TBoj24=s176-c-k-c0x00ffffff-no-rj",
     specialty: "Docker, Kubernetes & Cloud DevOps",
     bio: "DevOps architect and educator translating distributed containers, ingress routing, and production orchestration into clear architectural mental models.",
     accentColor: "#2563EB",
@@ -72,7 +72,7 @@ export const FEATURED_CREATORS: CreatorProfile[] = [
     handleLabel: "@freecodecamp",
     channelUrl: "https://www.youtube.com/@freecodecamp",
     avatarUrl:
-      "https://yt3.googleusercontent.com/ytc/AIdro_lGRc-05M2OoE1ejQdxeFhyP7OkJg9h4Y-7CK_5je3QqFI=s900-c-k-c0x00ffffff-no-rj",
+      "https://yt3.googleusercontent.com/ytc/AIdro_lGRc-05M2OoE1ejQdxeFhyP7OkJg9h4Y-7CK_5je3QqFI=s176-c-k-c0x00ffffff-no-rj",
     specialty: "JavaScript, React, SQL, Data Science & Figma",
     bio: "Open developer education collective collaborating with veteran engineers (Bob Ziroll, William Fiset, Mike Dane, Barton Poulson) to publish full university-length tracks.",
     accentColor: "#059669",
@@ -85,7 +85,7 @@ export const FEATURED_CREATORS: CreatorProfile[] = [
     handleLabel: "@programmingwithmosh",
     channelUrl: "https://www.youtube.com/@programmingwithmosh",
     avatarUrl:
-      "https://yt3.googleusercontent.com/HCv0fXFEEcD0HRyF0_qR1K7b7qO3KCzmIoyH1DEJYB94CIUFhIE5i2t2IDIPX97W1-DK4hegww=s900-c-k-c0x00ffffff-no-rj",
+      "https://yt3.googleusercontent.com/HCv0fXFEEcD0HRyF0_qR1K7b7qO3KCzmIoyH1DEJYB94CIUFhIE5i2t2IDIPX97W1-DK4hegww=s176-c-k-c0x00ffffff-no-rj",
     specialty: "Clean Python & Applied Machine Learning",
     bio: "Software engineer with two decades of practical pedagogy breaking down clean coding workflows and tabular Scikit-Learn pipelines cleanly.",
     accentColor: "#4F46E5",

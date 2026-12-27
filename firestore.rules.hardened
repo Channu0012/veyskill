@@ -82,6 +82,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /student_otps/{docId} {
+      allow read, write: if false;
+    }
+
     match /university_link_requests/{reqId} {
       allow read, write: if false;
     }

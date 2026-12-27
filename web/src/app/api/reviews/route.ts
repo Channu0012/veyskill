@@ -2,7 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  isLocalDevRequest,
+  validateSameOrigin,
+} from "@/lib/authSession";
+import { checkRateLimit } from "@/lib/capacityControl";
+import { progressRepo } from "@/lib/repositories/progressRepo";
 import {
   getCloudUserState,
   listCloudCourseReviews,
@@ -12,17 +18,8 @@ import type { CourseReview } from "@/lib/types";
 
 const LOCAL_REVIEWS_PATH = path.join(os.tmpdir(), "veyskill-local-reviews-v1.json");
 
-function isLocalHostname(hostname: string): boolean {
-  return (
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "::1" ||
-    hostname.endsWith(".local")
-  );
-}
-
 function readLocalReviews(slug: string, hostname: string): CourseReview[] {
-  if (!isLocalHostname(hostname)) return [];
+  if (!isLocalDevRequest(hostname)) return [];
   try {
     if (!fs.existsSync(LOCAL_REVIEWS_PATH)) return [];
     const map = JSON.parse(fs.readFileSync(LOCAL_REVIEWS_PATH, "utf8")) as Record<
@@ -36,7 +33,7 @@ function readLocalReviews(slug: string, hostname: string): CourseReview[] {
 }
 
 function writeLocalReview(slug: string, review: CourseReview, hostname: string): void {
-  if (!isLocalHostname(hostname)) return;
+  if (!isLocalDevRequest(hostname)) return;
   try {
     const map: Record<string, CourseReview[]> = fs.existsSync(LOCAL_REVIEWS_PATH)
       ? (JSON.parse(fs.readFileSync(LOCAL_REVIEWS_PATH, "utf8")) as Record<
@@ -67,25 +64,55 @@ function summarizeReviews(reviews: CourseReview[]) {
 }
 
 export async function GET(request: NextRequest) {
-  const slug = request.nextUrl.searchParams.get("slug")?.trim();
-  if (!slug) {
+  const slug = request.nextUrl.searchParams.get("slug")?.trim().toLowerCase() || "";
+  if (!/^[a-z0-9_-]{3,120}$/.test(slug)) {
     return NextResponse.json(
-      { ok: false, error: "Course slug is required." },
-      { status: 400 }
+      { ok: false, error: "Valid course slug is required." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 
   const cloud = await listCloudCourseReviews(slug);
   const list = cloud.length > 0 ? cloud : readLocalReviews(slug, request.nextUrl.hostname);
-  return NextResponse.json({ ok: true, ...summarizeReviews(list) });
+  return NextResponse.json(
+    { ok: true, ...summarizeReviews(list) },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getServerSessionUser();
-  if (!user) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin review submissions are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const sessionPayload = await getServerSessionPayload();
+  if (!sessionPayload) {
     return NextResponse.json(
       { ok: false, error: "Please sign in to post a verified course review." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const user = sessionPayload.user;
+
+  const rl = await checkRateLimit({
+    bucket: "course-review",
+    identifier: user.uid,
+    limit: 10,
+    windowSeconds: 300,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many review submissions. Please wait a few minutes." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
@@ -101,33 +128,39 @@ export async function POST(request: NextRequest) {
     const comment = body.comment?.trim() || "";
 
     if (!/^[a-z0-9_-]{3,120}$/.test(slug)) {
-      return NextResponse.json({ ok: false, error: "Invalid course slug." }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: "Invalid course slug." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
     }
     if (rating < 1 || rating > 5) {
       return NextResponse.json(
         { ok: false, error: "Rating must be between 1 and 5 stars." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
     if (comment.length < 4 || comment.length > 800) {
       return NextResponse.json(
         { ok: false, error: "Review comment must be between 4 and 800 characters." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    const userState = await getCloudUserState(user.uid);
-    const courseProg = userState?.progressMap?.[slug];
+    const [canonicalProg, userState] = await Promise.all([
+      progressRepo.getCourseProgress(user.uid, slug),
+      getCloudUserState(user.uid),
+    ]);
+    const courseProg = canonicalProg ?? userState?.progressMap?.[slug];
     const completedCount = courseProg?.completedLessonIds?.length ?? 0;
 
-    if (completedCount < 1 && !isLocalHostname(request.nextUrl.hostname)) {
+    if (completedCount < 1 && !isLocalDevRequest(request.nextUrl.hostname)) {
       return NextResponse.json(
         {
           ok: false,
           error:
             "Complete at least 1 lesson or checkpoint in this course before publishing a review.",
         },
-        { status: 403 }
+        { status: 403, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -146,16 +179,26 @@ export async function POST(request: NextRequest) {
 
     const saved = await saveCloudCourseReview(slug, review);
     if (!saved) {
-      writeLocalReview(slug, review, request.nextUrl.hostname);
+      if (isLocalDevRequest(request.nextUrl.hostname)) {
+        writeLocalReview(slug, review, request.nextUrl.hostname);
+      } else {
+        return NextResponse.json(
+          { ok: false, error: "Could not publish review right now. Please try again." },
+          { status: 503, headers: { "Cache-Control": "no-store" } }
+        );
+      }
     }
 
     const cloud = await listCloudCourseReviews(slug);
     const merged = cloud.length > 0 ? cloud : readLocalReviews(slug, request.nextUrl.hostname);
-    return NextResponse.json({ ok: true, persisted: saved, ...summarizeReviews(merged) });
+    return NextResponse.json(
+      { ok: true, persisted: saved, ...summarizeReviews(merged) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to publish review right now." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

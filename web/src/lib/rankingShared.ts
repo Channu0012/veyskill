@@ -3,6 +3,7 @@ import type { StudentRankingEntry } from "@/lib/types";
 export interface PublicRankedLearner extends StudentRankingEntry {
   rank: number;
   publicName: string;
+  isCurrentUser?: boolean;
 }
 
 const PLACEHOLDER_NAMES = new Set([

@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { CURATED_COURSES } from "@/data/courses";
+import { isLocalDevRequest } from "@/lib/authSession";
+import { kvDel } from "@/lib/capacityControl";
 import {
   computeDeduplicatedStandings,
   formatPublicRankName,
@@ -8,7 +11,7 @@ import {
   normalizeRankingNameKey,
   type PublicRankedLearner,
 } from "@/lib/rankingShared";
-import type { CourseProgress, StreakState, StudentRankingEntry } from "@/lib/types";
+import type { Course, CourseProgress, StreakState, StudentRankingEntry } from "@/lib/types";
 
 export {
   formatPublicRankName,
@@ -18,14 +21,12 @@ export {
 };
 
 const LOCAL_RANKINGS_PATH = path.join(os.tmpdir(), "veyskill-local-rankings-v1.json");
+const CURATED_BY_SLUG = new Map<string, Course>(CURATED_COURSES.map((c) => [c.slug, c]));
 
-function isLocalHostname(hostname: string): boolean {
-  return (
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "::1" ||
-    hostname.endsWith(".local")
-  );
+export const RANKINGS_SNAPSHOT_CACHE_KEY = "rankings:snapshot";
+
+export async function invalidateRankingsSnapshot(): Promise<void> {
+  await kvDel(RANKINGS_SNAPSHOT_CACHE_KEY);
 }
 
 export function computeDateKey(tzOffsetMinutes?: number): string {
@@ -209,7 +210,14 @@ export function evaluateStreakTransition(
   };
 }
 
-export function countProgressDeltas(progressMap: Record<string, CourseProgress>): {
+type ProgressWithModuleScores = CourseProgress & {
+  moduleQuizScores?: Record<string, number>;
+};
+
+export function countProgressDeltas(
+  progressMap: Record<string, CourseProgress>,
+  coursesBySlug?: Map<string, Course> | Record<string, Course>
+): {
   completedLessons: number;
   passedQuizzes: number;
   defensesPassed: number;
@@ -220,17 +228,116 @@ export function countProgressDeltas(progressMap: Record<string, CourseProgress>)
   let defensesPassed = 0;
   let quizBonusPoints = 0;
 
-  for (const prog of Object.values(progressMap || {})) {
+  const lookupCourse = (slug: string): Course | undefined => {
+    if (coursesBySlug instanceof Map) {
+      const hit = coursesBySlug.get(slug);
+      if (hit) return hit;
+    } else if (coursesBySlug && typeof coursesBySlug === "object") {
+      const hit = coursesBySlug[slug];
+      if (hit) return hit;
+    }
+    return CURATED_BY_SLUG.get(slug);
+  };
+
+  const addPassedScore = (rawScore: unknown) => {
+    const score = Number(rawScore);
+    if (Number.isFinite(score) && score >= 70) {
+      passedQuizzes += 1;
+      quizBonusPoints += Math.min(30, Math.max(0, Math.round(score - 70)));
+    }
+  };
+
+  for (const [slug, rawProg] of Object.entries(progressMap || {})) {
+    if (!rawProg) continue;
+    const prog = rawProg as ProgressWithModuleScores;
     const lessonsDone = Array.isArray(prog.completedLessonIds)
       ? Math.min(80, prog.completedLessonIds.length)
       : 0;
     completedLessons += lessonsDone;
 
-    for (const rawScore of Object.values(prog.quizScores || {})) {
-      const score = Number(rawScore);
-      if (score >= 70) {
-        passedQuizzes += 1;
-        quizBonusPoints += Math.min(30, Math.max(0, Math.round(score - 70)));
+    const moduleQuizScores =
+      prog.moduleQuizScores && typeof prog.moduleQuizScores === "object"
+        ? prog.moduleQuizScores
+        : null;
+    const lastModuleScoreById =
+      prog.lastModuleScoreById && typeof prog.lastModuleScoreById === "object"
+        ? prog.lastModuleScoreById
+        : null;
+    const quizScores =
+      prog.quizScores && typeof prog.quizScores === "object" ? prog.quizScores : {};
+
+    if (moduleQuizScores && Object.keys(moduleQuizScores).length > 0) {
+      for (const score of Object.values(moduleQuizScores)) {
+        addPassedScore(score);
+      }
+    } else {
+      const course = lookupCourse(slug);
+      if (course && Array.isArray(course.modules) && course.modules.length > 0) {
+        const coveredLessonIds = new Set<string>();
+        for (const mod of course.modules) {
+          const modLessonScores: number[] = [];
+          for (const lesson of mod.lessons ?? []) {
+            coveredLessonIds.add(lesson.id);
+            const s = quizScores[lesson.id];
+            if (typeof s === "number" && Number.isFinite(s)) {
+              modLessonScores.push(s);
+            }
+          }
+          const hasModuleRecord = Boolean(
+            lastModuleScoreById && mod.id in lastModuleScoreById
+          );
+          if (hasModuleRecord) {
+            const best = Math.max(
+              Number(lastModuleScoreById?.[mod.id] ?? 0),
+              ...modLessonScores
+            );
+            addPassedScore(best);
+          } else if (modLessonScores.length > 0) {
+            const allIdentical =
+              modLessonScores.length > 1 &&
+              modLessonScores.every((s) => s === modLessonScores[0]);
+            if (allIdentical) {
+              addPassedScore(modLessonScores[0]);
+            } else {
+              for (const s of modLessonScores) {
+                addPassedScore(s);
+              }
+            }
+          }
+        }
+        for (const [lessonId, score] of Object.entries(quizScores)) {
+          if (!coveredLessonIds.has(lessonId)) {
+            addPassedScore(score);
+          }
+        }
+      } else if (
+        lastModuleScoreById &&
+        Object.keys(lastModuleScoreById).length > 0 &&
+        Object.keys(quizScores).length > Object.keys(lastModuleScoreById).length
+      ) {
+        // Module-level assessments mirrored across N lessons in unknown custom courses:
+        // count once per module rather than multiplying N x 50 XP.
+        const allLessonScores = Object.values(quizScores).filter(
+          (v): v is number => typeof v === "number" && Number.isFinite(v)
+        );
+        for (const [modId, modScore] of Object.entries(lastModuleScoreById)) {
+          const matchingLessonScores = Object.entries(quizScores)
+            .filter(([k]) => k.includes(modId))
+            .map(([, v]) => Number(v))
+            .filter((v) => Number.isFinite(v));
+          const best =
+            matchingLessonScores.length > 0
+              ? Math.max(Number(modScore ?? 0), ...matchingLessonScores)
+              : Math.max(
+                  Number(modScore ?? 0),
+                  ...allLessonScores.filter((s) => s === Number(modScore))
+                );
+          addPassedScore(best);
+        }
+      } else {
+        for (const rawScore of Object.values(quizScores)) {
+          addPassedScore(rawScore);
+        }
       }
     }
 
@@ -247,7 +354,8 @@ export function countProgressDeltas(progressMap: Record<string, CourseProgress>)
 export function computeUserXpFromProgress(
   progressMap: Record<string, CourseProgress>,
   certificatesCount: number,
-  streakDays: number
+  streakDays: number,
+  coursesBySlug?: Map<string, Course> | Record<string, Course>
 ): {
   totalXp: number;
   completedLessons: number;
@@ -255,7 +363,7 @@ export function computeUserXpFromProgress(
   defensesPassed: number;
   certificatesCount: number;
 } {
-  const stats = countProgressDeltas(progressMap);
+  const stats = countProgressDeltas(progressMap, coursesBySlug);
   const safeCerts = Math.max(0, Math.min(50, Math.round(certificatesCount || 0)));
   const streakBonus = Math.min(900, Math.max(0, streakDays) * 30);
 
@@ -291,7 +399,7 @@ export function sortAndComputeStandings(
 }
 
 export function readLocalRankings(hostname = ""): StudentRankingEntry[] {
-  if (!isLocalHostname(hostname)) return [];
+  if (!isLocalDevRequest(hostname)) return [];
   try {
     if (!fs.existsSync(LOCAL_RANKINGS_PATH)) return [];
     const map = JSON.parse(
@@ -304,7 +412,7 @@ export function readLocalRankings(hostname = ""): StudentRankingEntry[] {
 }
 
 export function writeLocalRanking(entry: StudentRankingEntry, hostname = ""): void {
-  if (!isLocalHostname(hostname)) return;
+  if (!isLocalDevRequest(hostname)) return;
   try {
     const current: Record<string, StudentRankingEntry> = fs.existsSync(LOCAL_RANKINGS_PATH)
       ? (JSON.parse(fs.readFileSync(LOCAL_RANKINGS_PATH, "utf8")) as Record<

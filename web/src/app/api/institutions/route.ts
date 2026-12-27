@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import {
@@ -28,13 +31,17 @@ import {
 import type { InstitutionRecord, InstitutionType } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
-    return NextResponse.json({
-      ok: true,
-      authenticated: false,
-      affiliations: [],
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        authenticated: false,
+        affiliations: [],
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const mine = request.nextUrl.searchParams.get("mine");
@@ -69,8 +76,16 @@ interface OnboardingBody {
 }
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
-    const user = await getServerSessionUser();
+    const payload = await getServerSessionPayload();
+    const user = payload?.user ?? null;
     if (!user) {
       return NextResponse.json(
         {
@@ -78,7 +93,7 @@ export async function POST(request: NextRequest) {
           code: "AUTH_REQUIRED",
           error: "Please sign in first to register an institution workspace.",
         },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
 

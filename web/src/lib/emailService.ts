@@ -1,5 +1,6 @@
 /**
- * Transactional email delivery for institutional verification links & 6-digit OTPs.
+ * Transactional email delivery for institutional verification links, 6-digit OTPs,
+ * password reset emails, and internal operational alerts.
  * Never exposes internal email provider names in client-facing errors.
  * Stores the latest verification payload in tmp ONLY when NODE_ENV !== "production"
  * AND request hostname is localhost/127.0.0.1 for local E2E testing.
@@ -7,31 +8,82 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isLocalDevRequest, isLocalHostname } from "@/lib/authSession";
 
 const DEV_SINK_PATH = path.join(os.tmpdir(), "veyskill-dev-email-sink-v1.json");
 
 export interface DevEmailSinkRecord {
   to: string;
   subject: string;
-  purpose: "institution-verify" | "student-email-otp" | "college-invite";
+  purpose:
+    | "institution-verify"
+    | "student-email-otp"
+    | "college-invite"
+    | "password-reset"
+    | "ops-alert";
   otpCode?: string;
   verifyUrl?: string;
   institutionId?: string;
   sentAt: string;
 }
 
-export function isLocalHostname(hostname: string): boolean {
-  const clean = hostname.trim().toLowerCase();
-  return (
-    clean === "localhost" ||
-    clean === "127.0.0.1" ||
-    clean === "::1" ||
-    clean.endsWith(".local")
-  );
-}
+export { isLocalHostname };
 
 export function isDevEmailSinkAllowed(hostname: string): boolean {
-  return process.env.NODE_ENV !== "production" && isLocalHostname(hostname);
+  return isLocalDevRequest(hostname);
+}
+
+export function escapeHtml(raw: string): string {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function getCanonicalSiteUrl(requestOrigin?: string, hostname?: string): string {
+  const canonical = (
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://veyskill.in"
+  ).replace(/\/+$/, "");
+
+  if (
+    process.env.NODE_ENV !== "production" &&
+    hostname &&
+    isLocalHostname(hostname) &&
+    requestOrigin
+  ) {
+    try {
+      return new URL(requestOrigin).origin.replace(/\/+$/, "");
+    } catch {
+      return canonical;
+    }
+  }
+  return canonical;
+}
+
+export function resolveEmailActionUrl(
+  urlOrPath: string,
+  requestOrigin?: string,
+  hostname?: string
+): string {
+  const base = getCanonicalSiteUrl(requestOrigin, hostname);
+  const trimmed = urlOrPath.trim();
+  if (trimmed.startsWith("/")) {
+    return `${base}${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (process.env.NODE_ENV === "production") {
+      const canonicalOrigin = new URL(base).origin;
+      if (parsed.origin !== canonicalOrigin) {
+        return `${canonicalOrigin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return base;
+  }
 }
 
 function writeDevSink(record: DevEmailSinkRecord): void {
@@ -85,13 +137,17 @@ export interface SendVerificationEmailArgs {
 export async function sendVerificationEmail(
   args: SendVerificationEmailArgs
 ): Promise<{ ok: boolean; mode: "provider" | "dev-sink" | "unconfigured" | "error" }> {
+  const safeVerifyUrl = args.verifyUrl
+    ? resolveEmailActionUrl(args.verifyUrl, undefined, args.hostname)
+    : undefined;
+
   if (isDevEmailSinkAllowed(args.hostname)) {
     writeDevSink({
       to: args.to,
       subject: args.subject,
       purpose: args.purpose,
       otpCode: args.otpCode,
-      verifyUrl: args.verifyUrl,
+      verifyUrl: safeVerifyUrl,
       institutionId: args.institutionId,
       sentAt: new Date().toISOString(),
     });
@@ -142,18 +198,24 @@ export function buildInstitutionVerificationHtml(args: {
   otpCode: string;
   verifyUrl: string;
   institutionTypeLabel: string;
+  hostname?: string;
 }): { html: string; text: string } {
-  const safeName = args.institutionName.replace(/[<>]/g, "");
-  const safeCoord = args.coordinatorName.replace(/[<>]/g, "");
+  const safeUrl = resolveEmailActionUrl(args.verifyUrl, undefined, args.hostname);
+  const safeNameHtml = escapeHtml(args.institutionName);
+  const safeCoordHtml = escapeHtml(args.coordinatorName);
+  const safeTypeHtml = escapeHtml(args.institutionTypeLabel);
+  const safeOtpHtml = escapeHtml(args.otpCode);
+  const safeUrlHtml = escapeHtml(safeUrl);
+
   const text = [
-    `Hi ${safeCoord},`,
+    `Hi ${args.coordinatorName},`,
     ``,
-    `Confirm your official email to activate ${safeName} (${args.institutionTypeLabel}) on Veyskill.`,
+    `Confirm your official email to activate ${args.institutionName} (${args.institutionTypeLabel}) on Veyskill.`,
     ``,
     `Your 6-digit verification code: ${args.otpCode}`,
     ``,
     `Or open this link and click "Verify & Activate Institution":`,
-    args.verifyUrl,
+    safeUrl,
     ``,
     `This code and link expire in 15 minutes. If you did not request this, you can safely ignore this email.`,
   ].join("\n");
@@ -161,14 +223,14 @@ export function buildInstitutionVerificationHtml(args: {
   const html = `
   <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;border:1px solid #e2e8f0;border-radius:16px;color:#0b1220;">
     <p style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#4f46e5;margin:0 0 10px;">Veyskill Institutional Verification</p>
-    <h1 style="font-size:22px;line-height:1.3;margin:0 0 12px;">Activate ${safeName}</h1>
-    <p style="font-size:14px;line-height:1.6;color:#475569;margin:0 0 20px;">Hi ${safeCoord}, verify your email to immediately launch your ${args.institutionTypeLabel} dashboard and shareable student join link.</p>
+    <h1 style="font-size:22px;line-height:1.3;margin:0 0 12px;">Activate ${safeNameHtml}</h1>
+    <p style="font-size:14px;line-height:1.6;color:#475569;margin:0 0 20px;">Hi ${safeCoordHtml}, verify your email to immediately launch your ${safeTypeHtml} dashboard and shareable student join link.</p>
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px;text-align:center;margin:0 0 20px;">
       <p style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#64748b;margin:0 0 6px;">6-Digit Verification Code</p>
-      <p style="font-size:30px;font-weight:800;letter-spacing:0.28em;color:#0b1220;margin:0;font-family:monospace;">${args.otpCode}</p>
+      <p style="font-size:30px;font-weight:800;letter-spacing:0.28em;color:#0b1220;margin:0;font-family:monospace;">${safeOtpHtml}</p>
     </div>
     <p style="text-align:center;margin:0 0 20px;">
-      <a href="${args.verifyUrl}" style="display:inline-block;background:#0b1220;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:999px;">Review &amp; Verify Institution</a>
+      <a href="${safeUrlHtml}" style="display:inline-block;background:#0b1220;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:999px;">Review &amp; Verify Institution</a>
     </p>
     <p style="font-size:12px;line-height:1.5;color:#64748b;margin:0;">For security, opening the link does not consume your token until you confirm activation on screen. Expires in 15 minutes.</p>
   </div>`;
@@ -180,17 +242,92 @@ export function buildStudentOtpHtml(args: {
   institutionName: string;
   otpCode: string;
 }): { html: string; text: string } {
-  const safeName = args.institutionName.replace(/[<>]/g, "");
-  const text = `Your Veyskill verification code to join ${safeName} is: ${args.otpCode}\n\nThis code expires in 10 minutes.`;
+  const safeNameHtml = escapeHtml(args.institutionName);
+  const safeOtpHtml = escapeHtml(args.otpCode);
+  const text = `Your Veyskill verification code to join ${args.institutionName} is: ${args.otpCode}\n\nThis code expires in 10 minutes.`;
   const html = `
   <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;color:#0b1220;">
     <p style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#4f46e5;margin:0 0 8px;">Veyskill Student Verification</p>
-    <h1 style="font-size:20px;margin:0 0 10px;">Verify your email for ${safeName}</h1>
+    <h1 style="font-size:20px;margin:0 0 10px;">Verify your email for ${safeNameHtml}</h1>
     <p style="font-size:13px;color:#475569;margin:0 0 18px;">Enter this 6-digit code to confirm ownership of your institutional email address.</p>
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;text-align:center;">
-      <p style="font-size:28px;font-weight:800;letter-spacing:0.26em;color:#0b1220;margin:0;font-family:monospace;">${args.otpCode}</p>
+      <p style="font-size:28px;font-weight:800;letter-spacing:0.26em;color:#0b1220;margin:0;font-family:monospace;">${safeOtpHtml}</p>
     </div>
     <p style="font-size:12px;color:#64748b;margin:16px 0 0;">Expires in 10 minutes.</p>
   </div>`;
   return { html, text };
+}
+
+export async function sendPasswordResetEmail(args: {
+  toEmail: string;
+  resetUrl: string;
+  hostname?: string;
+}): Promise<{ ok: boolean; mode: "provider" | "dev-sink" | "unconfigured" | "error" }> {
+  const safeUrl = resolveEmailActionUrl(args.resetUrl, undefined, args.hostname);
+  const safeUrlHtml = escapeHtml(safeUrl);
+  const subject = "Reset your Veyskill password";
+  const text = [
+    "We received a request to reset the password for your Veyskill account.",
+    "",
+    "Open the link below to choose a new password (valid for 30 minutes):",
+    safeUrl,
+    "",
+    "If you did not request a password reset, you can safely ignore this email.",
+  ].join("\n");
+
+  const html = `
+  <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;border:1px solid #e2e8f0;border-radius:16px;color:#0b1220;">
+    <p style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#4f46e5;margin:0 0 10px;">Veyskill Account Security</p>
+    <h1 style="font-size:20px;line-height:1.3;margin:0 0 12px;">Reset your password</h1>
+    <p style="font-size:14px;line-height:1.6;color:#475569;margin:0 0 20px;">Click the button below to set a new password for your Veyskill account. This link expires in 30 minutes.</p>
+    <p style="text-align:center;margin:0 0 20px;">
+      <a href="${safeUrlHtml}" style="display:inline-block;background:#0b1220;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:999px;">Reset Password</a>
+    </p>
+    <p style="font-size:12px;line-height:1.5;color:#64748b;margin:0;">If you did not request this change, you can safely ignore this message.</p>
+  </div>`;
+
+  return sendVerificationEmail({
+    to: args.toEmail.trim().toLowerCase(),
+    subject,
+    html,
+    text,
+    hostname: args.hostname ?? "",
+    purpose: "password-reset",
+    verifyUrl: safeUrl,
+  });
+}
+
+export async function sendInternalOpsAlertEmail(args: {
+  subject: string;
+  bodyText: string;
+}): Promise<{ ok: boolean; mode: "provider" | "unconfigured" | "error" }> {
+  if (!hasEmailDeliveryConfigured()) {
+    return { ok: false, mode: "unconfigured" };
+  }
+
+  const target = process.env.OPS_ALERT_EMAIL?.trim() || "support@veyskill.in";
+  const safeSubject = args.subject.replace(/[\r\n]+/g, " ").slice(0, 160);
+  const safeBodyHtml = escapeHtml(args.bodyText).replace(/\r?\n/g, "<br/>");
+  const html = `
+  <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;color:#0b1220;">
+    <p style="font-size:12px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#4f46e5;margin:0 0 8px;">Veyskill Operations Alert</p>
+    <h2 style="font-size:17px;margin:0 0 12px;">${escapeHtml(safeSubject)}</h2>
+    <div style="font-size:13px;line-height:1.6;color:#334155;font-family:monospace;white-space:pre-wrap;">${safeBodyHtml}</div>
+  </div>`;
+
+  try {
+    const res = await sendVerificationEmail({
+      to: target,
+      subject: safeSubject,
+      html,
+      text: args.bodyText,
+      hostname: "",
+      purpose: "ops-alert",
+    });
+    if (res.mode === "provider") return { ok: true, mode: "provider" };
+    if (res.mode === "unconfigured") return { ok: false, mode: "unconfigured" };
+    return { ok: false, mode: "error" };
+  } catch {
+    return { ok: false, mode: "error" };
+  }
 }

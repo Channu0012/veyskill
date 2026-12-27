@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   accountKeyForEmail,
@@ -5,9 +6,11 @@ import {
   exchangeGoogleAuthCode,
   OAUTH_STATE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
+  validateSameOrigin,
 } from "@/lib/authSession";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
+import { checkRateLimit, getClientIp, kvDel } from "@/lib/capacityControl";
 import type { CloudAuthAccount } from "@/lib/serverFirestoreRest";
 import type { VeyskillUser } from "@/lib/types";
 
@@ -19,10 +22,34 @@ interface StoredOAuthState {
   returnTo: string;
 }
 
+function getOAuthStateSigningSecret(): string {
+  const configured = process.env.AUTH_SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing AUTH_SESSION_SECRET in production environment");
+  }
+  return "veyskill_local_dev_only_secret";
+}
+
 function parseStateCookie(raw?: string): StoredOAuthState | null {
-  if (!raw) return null;
+  if (!raw || !raw.includes(".")) return null;
+  const [body, sig] = raw.split(".");
+  if (!body || !sig) return null;
+
   try {
-    const parsed = JSON.parse(raw) as Partial<StoredOAuthState>;
+    const expected = crypto
+      .createHmac("sha256", getOAuthStateSigningSecret())
+      .update(`oauth_state:${body}`, "utf8")
+      .digest("base64url");
+    const sigBuf = Buffer.from(sig, "utf8");
+    const expBuf = Buffer.from(expected, "utf8");
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+
+    const parsed = JSON.parse(
+      Buffer.from(body, "base64url").toString("utf8")
+    ) as Partial<StoredOAuthState>;
     if (!parsed.state || !parsed.redirectUri) return null;
     return {
       state: parsed.state,
@@ -40,7 +67,7 @@ function parseStateCookie(raw?: string): StoredOAuthState | null {
 async function unifyGoogleUserAccount(
   oauthUser: VeyskillUser,
   hostname: string
-): Promise<VeyskillUser> {
+): Promise<{ user: VeyskillUser; sessionVersion: number }> {
   const existing = await findAccountByEmail(oauthUser.email, hostname);
   const nowIso = new Date().toISOString();
   const unifiedUid = existing?.uid || oauthUser.uid;
@@ -48,43 +75,74 @@ async function unifyGoogleUserAccount(
   const invalidName = isInvalidCertificateName(candidateName, oauthUser.email);
   const displayName = invalidName ? oauthUser.email.split("@")[0] : candidateName;
   const photoUrl = oauthUser.photoUrl || existing?.photoUrl;
+  const baseVersion =
+    typeof existing?.sessionVersion === "number" && existing.sessionVersion >= 1
+      ? Math.floor(existing.sessionVersion)
+      : 1;
 
   const alreadyConfirmed = Boolean(existing?.certNameConfirmed) && !invalidName;
   // Prevent account pre-hijacking: drop unverified email passwordHash when genuine OAuth proves ownership
   const keepVerifiedPassword =
     Boolean(existing?.passwordHash) &&
     (existing?.provider === "google-oauth" || existing?.emailVerified === true);
+  const droppedUnverifiedPassword = Boolean(
+    existing?.passwordHash && !keepVerifiedPassword
+  );
+  const sessionVersion = droppedUnverifiedPassword ? baseVersion + 1 : baseVersion;
+  const accountKey = existing?.accountKey || accountKeyForEmail(oauthUser.email);
   const isVerified = oauthUser.emailVerified === true;
   const account: CloudAuthAccount = {
-    accountKey: existing?.accountKey || accountKeyForEmail(oauthUser.email),
+    accountKey,
     uid: unifiedUid,
     email: oauthUser.email,
     displayName,
     photoUrl,
     ...(keepVerifiedPassword ? { passwordHash: existing?.passwordHash } : {}),
-    provider: existing?.provider || "google-oauth",
+    provider: droppedUnverifiedPassword
+      ? "google-oauth"
+      : existing?.provider || "google-oauth",
     hasPassword: keepVerifiedPassword && Boolean(existing?.hasPassword),
     emailVerified: isVerified,
     certNameConfirmed: alreadyConfirmed,
+    sessionVersion,
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso,
   };
 
   await persistAccount(account, hostname);
+  if (droppedUnverifiedPassword) {
+    await kvDel(`acct_sv:${accountKey}`);
+  }
 
   return {
-    uid: unifiedUid,
-    email: oauthUser.email,
-    displayName: invalidName ? "" : displayName,
-    photoUrl,
-    provider: "google-oauth",
-    emailVerified: isVerified,
-    needsNameConfirmation: invalidName,
-    certNameConfirmed: alreadyConfirmed,
+    user: {
+      uid: unifiedUid,
+      email: oauthUser.email,
+      displayName: invalidName ? "" : displayName,
+      photoUrl,
+      provider: "google-oauth",
+      emailVerified: isVerified,
+      needsNameConfirmation: invalidName,
+      certNameConfirmed: alreadyConfirmed,
+    },
+    sessionVersion,
   };
 }
 
 export async function GET(request: NextRequest) {
+  const rl = await checkRateLimit({
+    bucket: "auth-google-cb",
+    identifier: getClientIp(request),
+    limit: 20,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many sign-in attempts. Please wait a minute." },
+      { status: 429, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const code = request.nextUrl.searchParams.get("code") || "";
   const state = request.nextUrl.searchParams.get("state") || "";
   const oauthError = request.nextUrl.searchParams.get("error");
@@ -99,6 +157,7 @@ export async function GET(request: NextRequest) {
         request.nextUrl.origin
       )
     );
+    failRes.headers.set("Cache-Control", "no-store");
     failRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
     return failRes;
   }
@@ -108,13 +167,18 @@ export async function GET(request: NextRequest) {
     const failRes = NextResponse.redirect(
       new URL(`${returnTo}?auth_error=oauth_exchange_failed`, request.nextUrl.origin)
     );
+    failRes.headers.set("Cache-Control", "no-store");
     failRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
     return failRes;
   }
 
-  const user = await unifyGoogleUserAccount(rawGoogleUser, request.nextUrl.hostname);
-  const sessionToken = createSignedSessionToken(user);
+  const { user, sessionVersion } = await unifyGoogleUserAccount(
+    rawGoogleUser,
+    request.nextUrl.hostname
+  );
+  const sessionToken = createSignedSessionToken(user, sessionVersion);
   const okRes = NextResponse.redirect(new URL(returnTo, request.nextUrl.origin));
+  okRes.headers.set("Cache-Control", "no-store");
   okRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
   okRes.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
     httpOnly: true,
@@ -127,11 +191,36 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin callback requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const rl = await checkRateLimit({
+    bucket: "auth-google-cb",
+    identifier: getClientIp(request),
+    limit: 15,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many sign-in attempts. Please wait a minute." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  }
+
   try {
     const body = (await request.json()) as {
       code?: string;
       state?: string;
-      redirectUri?: string;
     };
     const code = body.code?.trim() || "";
     const state = body.state?.trim() || "";
@@ -140,28 +229,32 @@ export async function POST(request: NextRequest) {
     if (!code || !state || !stored || stored.state !== state) {
       return NextResponse.json(
         { ok: false, error: "Invalid or expired OAuth state." },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    const rawGoogleUser = await exchangeGoogleAuthCode(
-      code,
-      body.redirectUri?.trim() || stored.redirectUri
-    );
+    // Strictly enforce server-issued redirectUri from signed state cookie
+    const rawGoogleUser = await exchangeGoogleAuthCode(code, stored.redirectUri);
     if (!rawGoogleUser) {
       return NextResponse.json(
         { ok: false, error: "Google token exchange failed." },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    const user = await unifyGoogleUserAccount(rawGoogleUser, request.nextUrl.hostname);
-    const sessionToken = createSignedSessionToken(user);
-    const res = NextResponse.json({
-      ok: true,
-      user,
-      returnTo: stored.returnTo,
-    });
+    const { user, sessionVersion } = await unifyGoogleUserAccount(
+      rawGoogleUser,
+      request.nextUrl.hostname
+    );
+    const sessionToken = createSignedSessionToken(user, sessionVersion);
+    const res = NextResponse.json(
+      {
+        ok: true,
+        user,
+        returnTo: stored.returnTo,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
     res.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
     res.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
@@ -172,6 +265,9 @@ export async function POST(request: NextRequest) {
     });
     return res;
   } catch {
-    return NextResponse.json({ ok: false, error: "Malformed callback payload." }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, error: "Malformed callback payload." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
   }
 }

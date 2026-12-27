@@ -6,6 +6,12 @@ import {
   isInvalidCertificateName,
   normalizeCertificateName,
 } from "@/lib/certificateFormat";
+import {
+  CONSENT_CHANGED_EVENT,
+  readConsentStorage,
+  writeConsentStorage,
+} from "@/lib/consent";
+import { sanitizeCourseMediaUrls } from "@/lib/seo";
 import type {
   ConceptDefenseRecord,
   Course,
@@ -21,6 +27,10 @@ const STORAGE_KEYS = {
   activityCounts: "veyskill_activity_counts_v1",
 } as const;
 
+function sanitizeCoursesForCache(courses: Course[]): Course[] {
+  return courses.map((course) => sanitizeCourseMediaUrls(course));
+}
+
 function bumpLocalActivityCount(delta = 1): void {
   if (!safeBrowserWindow()) return;
   try {
@@ -30,7 +40,11 @@ function bumpLocalActivityCount(delta = 1): void {
     ).padStart(2, "0")}`;
     const current = readJson<Record<string, number>>(STORAGE_KEYS.activityCounts, {});
     current[ymd] = Math.min(240, (Number(current[ymd]) || 0) + Math.max(1, Math.round(delta)));
-    window.localStorage.setItem(STORAGE_KEYS.activityCounts, JSON.stringify(current));
+    writeConsentStorage(
+      STORAGE_KEYS.activityCounts,
+      JSON.stringify(current),
+      "learningProgress"
+    );
   } catch {
     // Non-blocking local activity ledger write
   }
@@ -81,9 +95,11 @@ export function subscribeStorage(listener: () => void): () => void {
       listener();
     };
     window.addEventListener("storage", onNativeStorage);
+    window.addEventListener(CONSENT_CHANGED_EVENT, onNativeStorage);
     return () => {
       listeners.delete(listener);
       window.removeEventListener("storage", onNativeStorage);
+      window.removeEventListener(CONSENT_CHANGED_EVENT, onNativeStorage);
     };
   }
   return () => {
@@ -92,13 +108,13 @@ export function subscribeStorage(listener: () => void): () => void {
 }
 
 function safeBrowserWindow(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  return typeof window !== "undefined";
 }
 
 function readJson<T>(key: string, fallback: T): T {
   if (!safeBrowserWindow()) return fallback;
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = readConsentStorage(key, "learningProgress");
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
   } catch {
@@ -109,7 +125,7 @@ function readJson<T>(key: string, fallback: T): T {
 function writeJson<T>(key: string, value: T): void {
   if (!safeBrowserWindow()) return;
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    writeConsentStorage(key, JSON.stringify(value), "learningProgress");
     emitStorageChange();
   } catch {
     // Ignore storage quota / private-mode write failures
@@ -118,7 +134,7 @@ function writeJson<T>(key: string, value: T): void {
 
 export function getLearnerName(): string {
   if (!safeBrowserWindow()) return "Open Scholar";
-  const stored = window.localStorage.getItem(STORAGE_KEYS.learnerName);
+  const stored = readConsentStorage(STORAGE_KEYS.learnerName, "learningProgress");
   return stored && stored.trim().length > 0 ? stored.trim() : "Open Scholar";
 }
 
@@ -126,7 +142,7 @@ export function setLearnerName(name: string): void {
   if (!safeBrowserWindow()) return;
   const clean = name.trim();
   if (clean.length > 0) {
-    window.localStorage.setItem(STORAGE_KEYS.learnerName, clean);
+    writeConsentStorage(STORAGE_KEYS.learnerName, clean, "learningProgress");
     emitStorageChange();
   }
 }
@@ -136,12 +152,14 @@ export function getCustomCourses(): Course[] {
 }
 
 export function saveCustomCourse(course: Course): void {
-  const existing = getCustomCourses().filter((item) => item.slug !== course.slug);
+  const sanitized = sanitizeCourseMediaUrls(course);
+  const existing = getCustomCourses().filter((item) => item.slug !== sanitized.slug);
   if (safeBrowserWindow()) {
     try {
-      window.localStorage.setItem(
+      writeConsentStorage(
         STORAGE_KEYS.customCourses,
-        JSON.stringify([course, ...existing])
+        JSON.stringify(sanitizeCoursesForCache([sanitized, ...existing])),
+        "learningProgress"
       );
       emitStorageChange(true);
     } catch {
@@ -154,7 +172,11 @@ export function deleteCustomCourse(slug: string): void {
   const existing = getCustomCourses().filter((item) => item.slug !== slug);
   if (safeBrowserWindow()) {
     try {
-      window.localStorage.setItem(STORAGE_KEYS.customCourses, JSON.stringify(existing));
+      writeConsentStorage(
+        STORAGE_KEYS.customCourses,
+        JSON.stringify(sanitizeCoursesForCache(existing)),
+        "learningProgress"
+      );
       emitStorageChange(true);
     } catch {
       // Ignore storage quota errors
@@ -164,12 +186,16 @@ export function deleteCustomCourse(slug: string): void {
 
 export function updateCustomCourse(slug: string, patch: Partial<Course>): void {
   const current = getCustomCourses();
-  const next = current.map((item) =>
-    item.slug === slug ? { ...item, ...patch } : item
+  const next = sanitizeCoursesForCache(
+    current.map((item) => (item.slug === slug ? { ...item, ...patch } : item))
   );
   if (safeBrowserWindow()) {
     try {
-      window.localStorage.setItem(STORAGE_KEYS.customCourses, JSON.stringify(next));
+      writeConsentStorage(
+        STORAGE_KEYS.customCourses,
+        JSON.stringify(next),
+        "learningProgress"
+      );
       emitStorageChange(true);
     } catch {
       // Ignore storage quota errors
@@ -182,18 +208,19 @@ export function mergeCloudCreatedCourses(cloudCourses: Course[]): void {
   const local = getCustomCourses();
   const mergedMap = new Map<string, Course>();
   for (const c of local) {
-    if (c?.slug) mergedMap.set(c.slug, c);
+    if (c?.slug) mergedMap.set(c.slug, sanitizeCourseMediaUrls(c));
   }
   for (const c of cloudCourses) {
     if (c?.slug && c.status !== "deleted") {
       const prev = mergedMap.get(c.slug);
-      mergedMap.set(c.slug, prev ? { ...prev, ...c } : c);
+      mergedMap.set(c.slug, sanitizeCourseMediaUrls(prev ? { ...prev, ...c } : c));
     }
   }
   try {
-    window.localStorage.setItem(
+    writeConsentStorage(
       STORAGE_KEYS.customCourses,
-      JSON.stringify(Array.from(mergedMap.values()))
+      JSON.stringify(Array.from(mergedMap.values())),
+      "learningProgress"
     );
     emitStorageChange(false);
   } catch {
@@ -464,7 +491,7 @@ export function importCloudCourses(cloudCourses: Course[]): void {
   const bySlug = new Map<string, Course>();
   for (const item of [...cloudCourses, ...local]) {
     if (!bySlug.has(item.slug)) {
-      bySlug.set(item.slug, item);
+      bySlug.set(item.slug, sanitizeCourseMediaUrls(item));
     }
   }
   writeJson(STORAGE_KEYS.customCourses, Array.from(bySlug.values()));

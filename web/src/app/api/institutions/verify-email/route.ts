@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { verifyAndActivateInstitution } from "@/lib/institutionServer";
 
 export async function POST(request: NextRequest) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin verification requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const rl = await checkRateLimit({
       bucket: "inst-verify",
@@ -44,7 +54,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sessionUser = await getServerSessionUser();
+    const payload = await getServerSessionPayload();
+    const sessionUser = payload?.user ?? null;
     const res = await verifyAndActivateInstitution({
       verifId,
       otpCode: body.otpCode?.trim() || undefined,
@@ -64,19 +75,22 @@ export async function POST(request: NextRequest) {
         ? `/university/${res.institution.institutionId}`
         : `/institution/${res.institution.institutionId}`;
 
-    return NextResponse.json({
-      ok: true,
-      institution: {
-        institutionId: res.institution.institutionId,
-        type: res.institution.type,
-        name: res.institution.name,
-        joinCode: res.institution.joinCode,
-        verificationBadge: res.institution.verificationBadge,
-        status: res.institution.status,
+    return NextResponse.json(
+      {
+        ok: true,
+        institution: {
+          institutionId: res.institution.institutionId,
+          type: res.institution.type,
+          name: res.institution.name,
+          joinCode: res.institution.joinCode,
+          verificationBadge: res.institution.verificationBadge,
+          status: res.institution.status,
+        },
+        dashboardHref,
+        requiresSignInForDashboard: res.requiresSignInForDashboard,
       },
-      dashboardHref,
-      requiresSignInForDashboard: res.requiresSignInForDashboard,
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     console.error("[veyskill] POST /api/institutions/verify-email failed:", err);
     return NextResponse.json(

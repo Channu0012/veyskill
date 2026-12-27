@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import {
+  getServerSessionPayload,
+  validateSameOrigin,
+} from "@/lib/authSession";
 import {
   getInstitutionFresh,
   getInstitutionStatsSummary,
@@ -23,11 +26,12 @@ export async function GET(
   context: { params: Promise<{ instId: string }> }
 ) {
   const { instId } = await context.params;
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
     return NextResponse.json(
       { ok: false, code: "AUTH_REQUIRED", error: "Please sign in to view this dashboard." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -57,26 +61,29 @@ export async function GET(
       );
     }
     const courses = await resolveVerifiedInstitutionCourses(inst.courseSlugs);
-    return NextResponse.json({
-      ok: true,
-      role: "student",
-      institution: {
-        institutionId: inst.institutionId,
-        type: inst.type,
-        name: inst.name,
-        city: inst.city,
-        state: inst.state,
-        verificationBadge: inst.verificationBadge,
-        parentUniversityId: inst.parentUniversityId,
-        parentUniversityName: inst.parentUniversityName,
-        courseSlugs: inst.courseSlugs,
-        status: inst.status,
+    return NextResponse.json(
+      {
+        ok: true,
+        role: "student",
+        institution: {
+          institutionId: inst.institutionId,
+          type: inst.type,
+          name: inst.name,
+          city: inst.city,
+          state: inst.state,
+          verificationBadge: inst.verificationBadge,
+          parentUniversityId: inst.parentUniversityId,
+          parentUniversityName: inst.parentUniversityName,
+          courseSlugs: inst.courseSlugs,
+          status: inst.status,
+        },
+        assignedCourses: courses.map(toInstitutionCourseSummary),
+        self,
+        members: [],
+        topLearners: [],
       },
-      assignedCourses: courses.map(toInstitutionCourseSummary),
-      self,
-      members: [],
-      topLearners: [],
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const page = Math.max(1, Number(request.nextUrl.searchParams.get("page") || 1));
@@ -170,12 +177,20 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ instId: string }> }
 ) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin requests are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const { instId } = await context.params;
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
     return NextResponse.json(
       { ok: false, error: "Authentication required." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -275,15 +290,18 @@ export async function PATCH(
     }
 
     const fresh = await getInstitutionFresh(instId);
-    return NextResponse.json({
-      ok: true,
-      institution: fresh,
-      recomputedCount,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        institution: fresh,
+        recomputedCount,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Invalid update payload." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

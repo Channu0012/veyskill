@@ -1057,6 +1057,27 @@ export async function fetchOembedCached(videoId: string): Promise<OembedMeta | n
   }
 }
 
+const ALLOWED_CHANNEL_AVATAR_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "yt3.googleusercontent.com",
+  "i.ytimg.com",
+]);
+
+function parseAllowlistedChannelAvatarUrl(rawUrl?: string): URL | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    if (!ALLOWED_CHANNEL_AVATAR_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchChannelAvatarCached(
   channelUrl?: string,
   authorName?: string
@@ -1068,11 +1089,12 @@ export async function fetchChannelAvatarCached(
   const hit = avatarCache.get(cacheKey);
   if (hit) return hit;
 
-  if (normalizedUrl && normalizedUrl.includes("youtube.com/")) {
+  const safeUrl = parseAllowlistedChannelAvatarUrl(normalizedUrl);
+  if (safeUrl) {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(normalizedUrl, {
+      const res = await fetch(safeUrl.toString(), {
         signal: controller.signal,
         headers: {
           "User-Agent":

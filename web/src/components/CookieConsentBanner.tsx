@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Cookie, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import {
@@ -46,37 +46,85 @@ export function CookieConsentBanner() {
   const [modalOpen, setModalOpen] = useState(false);
   const [draftLearningProgress, setDraftLearningProgress] = useState(true);
   const [draftPersonalization, setDraftPersonalization] = useState(false);
+  const modalCardRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const closeModal = () => {
+    setModalOpen(false);
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (prev && typeof prev.focus === "function") {
+      setTimeout(() => prev.focus(), 0);
+    }
+  };
 
   useEffect(() => {
     const handleOpen = () => {
+      if (typeof document !== "undefined") {
+        previousFocusRef.current = document.activeElement as HTMLElement | null;
+      }
       const current = getConsentSnapshot();
       setDraftLearningProgress(current.decided ? current.learningProgress : true);
       setDraftPersonalization(current.decided ? current.personalization : false);
       setModalOpen(true);
     };
 
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setModalOpen(false);
-      }
-    };
-
     window.addEventListener(OPEN_COOKIE_SETTINGS_EVENT, handleOpen);
-    window.addEventListener("keydown", handleKey);
     return () => {
       window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, handleOpen);
-      window.removeEventListener("keydown", handleKey);
     };
   }, []);
 
+  useEffect(() => {
+    if (!modalOpen) return;
+    const container = modalCardRef.current;
+    const focusTimer = setTimeout(() => {
+      if (!container) return;
+      const focusables = container.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      focusables[0]?.focus();
+    }, 0);
+
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeModal();
+        return;
+      }
+      if (e.key !== "Tab" || !container) return;
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [modalOpen]);
+
   const handleAcceptAll = () => {
     acceptAllCookies();
-    setModalOpen(false);
+    closeModal();
   };
 
   const handleEssentialOnly = () => {
     rejectOptionalCookies();
-    setModalOpen(false);
+    closeModal();
   };
 
   const handleSaveCustom = () => {
@@ -84,7 +132,7 @@ export function CookieConsentBanner() {
       learningProgress: draftLearningProgress,
       personalization: draftPersonalization,
     });
-    setModalOpen(false);
+    closeModal();
   };
 
   return (
@@ -126,6 +174,9 @@ export function CookieConsentBanner() {
                 type="button"
                 data-testid="cookie-manage-btn"
                 onClick={() => {
+                  if (typeof document !== "undefined") {
+                    previousFocusRef.current = document.activeElement as HTMLElement | null;
+                  }
                   setDraftLearningProgress(consent.learningProgress);
                   setDraftPersonalization(consent.personalization);
                   setModalOpen(true);
@@ -164,11 +215,14 @@ export function CookieConsentBanner() {
           aria-label="Manage cookie preferences"
           data-testid="cookie-settings-modal"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setModalOpen(false);
+            if (e.target === e.currentTarget) closeModal();
           }}
           className="no-print fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-lg rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden animate-cookie-dock-in">
+          <div
+            ref={modalCardRef}
+            className="w-full max-w-lg rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden animate-cookie-dock-in"
+          >
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-[#4F46E5]" aria-hidden="true" />
@@ -178,9 +232,9 @@ export function CookieConsentBanner() {
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 aria-label="Close cookie preferences"
-                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-full text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -247,7 +301,7 @@ export function CookieConsentBanner() {
             <div className="px-6 py-4 bg-[#F8FAFD] border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
               <Link
                 href="/cookies"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 className="text-xs font-semibold text-[#4F46E5] hover:underline"
               >
                 Full cookie inventory →

@@ -1,24 +1,34 @@
 /* Veyskill minimal, safe PWA service worker.
  * - Never caches API calls, auth routes, HTML documents, or user progress.
- * - Caches only static brand icons so installed apps feel instant and reliable.
+ * - Caches only static brand icons & manifest so installed apps feel instant and reliable.
  */
-const STATIC_CACHE = "veyskill-brand-v1";
-const STATIC_PREFIXES = ["/brand/", "/favicon", "/icon.svg", "/apple-touch-icon", "/apple-icon.png"];
+const STATIC_CACHE = "veyskill-brand-v2";
+const STATIC_PREFIXES = [
+  "/brand/",
+  "/favicon",
+  "/icon.svg",
+  "/apple-touch-icon",
+  "/apple-icon.png",
+  "/manifest.webmanifest",
+];
+const PRECACHE_ASSETS = [
+  "/brand/icon-48.png",
+  "/brand/icon-96.png",
+  "/brand/icon-192.png",
+  "/brand/icon-512.png",
+  "/brand/icon-maskable-192.png",
+  "/brand/icon-maskable-512.png",
+  "/favicon.ico",
+  "/icon.svg",
+  "/apple-touch-icon.png",
+  "/manifest.webmanifest",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((cache) =>
-        cache.addAll([
-          "/icon.svg",
-          "/brand/icon-192.png",
-          "/brand/icon-maskable-192.png",
-          "/brand/icon-512.png",
-          "/apple-touch-icon.png",
-        ])
-      )
-      .catch(() => {})
+      .then((cache) => cache.addAll(PRECACHE_ASSETS))
       .then(() => self.skipWaiting())
   );
 });
@@ -55,13 +65,13 @@ self.addEventListener("fetch", (event) => {
     caches.match(req).then((cached) => {
       const net = fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res && res.ok) {
             const copy = res.clone();
             caches.open(STATIC_CACHE).then((c) => c.put(req, copy)).catch(() => {});
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
       return cached || net;
     })
   );

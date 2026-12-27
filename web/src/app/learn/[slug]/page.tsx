@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LearningStudioClient } from "@/components/LearningStudioClient";
 import { CURATED_COURSES } from "@/data/courses";
+import { sanitizeCourseMediaUrls } from "@/lib/seo";
 import { getCloudCourseCached } from "@/lib/serverFirestoreRest";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +22,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function LearnCoursePage({ params }: PageProps) {
   const { slug } = await params;
-  const initialCourse =
+  const rawCourse =
     CURATED_COURSES.find((c) => c.slug === slug) ??
     (await getCloudCourseCached(slug)) ??
     null;
+  const initialCourse = rawCourse ? sanitizeCourseMediaUrls(rawCourse) : null;
 
   return (
     <Suspense

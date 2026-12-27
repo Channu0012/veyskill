@@ -1,12 +1,10 @@
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import type { ProgressRepository } from "@/lib/repositories/types";
-import {
-  getCloudUserState,
-  getFsDoc,
-  listFsCollection,
-  setFsDoc,
-} from "@/lib/serverFirestoreRest";
 import type { CourseProgress } from "@/lib/types";
+
+type ExtendedCourseProgress = CourseProgress & {
+  moduleQuizScores?: Record<string, number>;
+};
 
 function safeSlug(slug: string): string {
   return slug.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
@@ -19,8 +17,14 @@ export function mergeCourseProgressMonotonic(
   existing: CourseProgress | null | undefined,
   incoming: CourseProgress
 ): CourseProgress {
-  if (!existing) {
-    return {
+  const extExisting = existing as ExtendedCourseProgress | null | undefined;
+  const extIncoming = incoming as ExtendedCourseProgress;
+
+  if (!extExisting) {
+    const mergedModuleScores = extIncoming.moduleQuizScores
+      ? { ...extIncoming.moduleQuizScores }
+      : undefined;
+    const base: ExtendedCourseProgress = {
       completedLessonIds: Array.from(new Set(incoming.completedLessonIds ?? [])),
       quizScores: { ...(incoming.quizScores ?? {}) },
       ...(incoming.defenseByLesson ? { defenseByLesson: { ...incoming.defenseByLesson } } : {}),
@@ -32,28 +36,41 @@ export function mergeCourseProgressMonotonic(
       ...(incoming.lastModuleScoreById
         ? { lastModuleScoreById: { ...incoming.lastModuleScoreById } }
         : {}),
+      ...(mergedModuleScores && Object.keys(mergedModuleScores).length > 0
+        ? { moduleQuizScores: mergedModuleScores }
+        : {}),
       recentIdempotencyKeys: (incoming.recentIdempotencyKeys ?? []).slice(-50),
       updatedAt: incoming.updatedAt || new Date().toISOString(),
     };
+    return base;
   }
 
   const completedLessonIds = Array.from(
-    new Set([...(existing.completedLessonIds ?? []), ...(incoming.completedLessonIds ?? [])])
+    new Set([...(extExisting.completedLessonIds ?? []), ...(incoming.completedLessonIds ?? [])])
   );
 
-  const quizScores: Record<string, number> = { ...(existing.quizScores ?? {}) };
+  const quizScores: Record<string, number> = { ...(extExisting.quizScores ?? {}) };
   for (const [k, v] of Object.entries(incoming.quizScores ?? {})) {
     if (typeof v === "number" && Number.isFinite(v)) {
       quizScores[k] = Math.max(quizScores[k] ?? 0, Math.min(100, Math.round(v)));
     }
   }
 
+  const moduleQuizScores: Record<string, number> = {
+    ...(extExisting.moduleQuizScores ?? {}),
+  };
+  for (const [k, v] of Object.entries(extIncoming.moduleQuizScores ?? {})) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      moduleQuizScores[k] = Math.max(moduleQuizScores[k] ?? 0, Math.min(100, Math.round(v)));
+    }
+  }
+
   const defenseByLesson = {
-    ...(existing.defenseByLesson ?? {}),
+    ...(extExisting.defenseByLesson ?? {}),
     ...(incoming.defenseByLesson ?? {}),
   };
 
-  const notesByLesson: Record<string, string> = { ...(existing.notesByLesson ?? {}) };
+  const notesByLesson: Record<string, string> = { ...(extExisting.notesByLesson ?? {}) };
   for (const [k, v] of Object.entries(incoming.notesByLesson ?? {})) {
     if (typeof v === "string" && (v.length > 0 || !notesByLesson[k])) {
       notesByLesson[k] = v.slice(0, 4000);
@@ -62,13 +79,13 @@ export function mergeCourseProgressMonotonic(
 
   const recentIdempotencyKeys = Array.from(
     new Set([
-      ...(existing.recentIdempotencyKeys ?? []),
+      ...(extExisting.recentIdempotencyKeys ?? []),
       ...(incoming.recentIdempotencyKeys ?? []),
     ])
   ).slice(-50);
 
   const moduleAttemptCounts: Record<string, number> = {
-    ...(existing.moduleAttemptCounts ?? {}),
+    ...(extExisting.moduleAttemptCounts ?? {}),
   };
   for (const [k, v] of Object.entries(incoming.moduleAttemptCounts ?? {})) {
     if (typeof v === "number" && Number.isFinite(v)) {
@@ -77,31 +94,35 @@ export function mergeCourseProgressMonotonic(
   }
 
   const lastModuleScoreById: Record<string, number> = {
-    ...(existing.lastModuleScoreById ?? {}),
+    ...(extExisting.lastModuleScoreById ?? {}),
     ...(incoming.lastModuleScoreById ?? {}),
   };
 
-  return {
+  const result: ExtendedCourseProgress = {
     completedLessonIds,
     quizScores,
     ...(Object.keys(defenseByLesson).length > 0 ? { defenseByLesson } : {}),
     notesByLesson,
-    lastLessonId: incoming.lastLessonId || existing.lastLessonId,
+    lastLessonId: incoming.lastLessonId || extExisting.lastLessonId,
     ...(Object.keys(moduleAttemptCounts).length > 0 ? { moduleAttemptCounts } : {}),
     ...(Object.keys(lastModuleScoreById).length > 0 ? { lastModuleScoreById } : {}),
+    ...(Object.keys(moduleQuizScores).length > 0 ? { moduleQuizScores } : {}),
     recentIdempotencyKeys,
     updatedAt:
-      (incoming.updatedAt || "") >= (existing.updatedAt || "")
+      (incoming.updatedAt || "") >= (extExisting.updatedAt || "")
         ? incoming.updatedAt || new Date().toISOString()
-        : existing.updatedAt,
+        : extExisting.updatedAt,
   };
+  return result;
 }
 
-class FirestoreProgressRepository implements ProgressRepository {
+class CloudProgressRepository implements ProgressRepository {
   async getCourseProgress(uid: string, courseSlug: string): Promise<CourseProgress | null> {
     const cleanSlug = safeSlug(courseSlug);
     const db = await getAdminDb();
-    if (db) {
+    if (!db) return null;
+
+    try {
       const snap = await db
         .collection("users")
         .doc(uid)
@@ -114,22 +135,18 @@ class FirestoreProgressRepository implements ProgressRepository {
       // One-time read fallback from legacy progressMap
       const legacy = await db.collection("users").doc(uid).get();
       const map = legacy.data()?.progressMap as Record<string, CourseProgress> | undefined;
-      return map?.[courseSlug] ?? null;
+      return map?.[courseSlug] ?? map?.[cleanSlug] ?? null;
+    } catch {
+      return null;
     }
-
-    const doc = await getFsDoc<CourseProgress>(
-      `users/${encodeURIComponent(uid)}/course_progress/${encodeURIComponent(cleanSlug)}`
-    );
-    if (doc) return doc;
-    const legacy = await getCloudUserState(uid);
-    return legacy?.progressMap?.[courseSlug] ?? null;
   }
 
   async getAllCourseProgress(uid: string): Promise<Record<string, CourseProgress>> {
     const db = await getAdminDb();
+    if (!db) return {};
     const out: Record<string, CourseProgress> = {};
 
-    if (db) {
+    try {
       const [subSnap, legacySnap] = await Promise.all([
         db.collection("users").doc(uid).collection("course_progress").get(),
         db.collection("users").doc(uid).get(),
@@ -143,26 +160,9 @@ class FirestoreProgressRepository implements ProgressRepository {
         out[d.id] = mergeCourseProgressMonotonic(out[d.id], d.data() as CourseProgress);
       }
       return out;
+    } catch {
+      return out;
     }
-
-    const [subDocs, legacy] = await Promise.all([
-      listFsCollection<CourseProgress & { courseSlug?: string }>(
-        `users/${encodeURIComponent(uid)}/course_progress`,
-        { pageSize: 100, maxPages: 3 }
-      ),
-      getCloudUserState(uid),
-    ]);
-
-    for (const [slug, prog] of Object.entries(legacy?.progressMap ?? {})) {
-      if (prog) out[slug] = prog;
-    }
-    for (const d of subDocs) {
-      const slug = d.courseSlug;
-      if (slug) {
-        out[slug] = mergeCourseProgressMonotonic(out[slug], d);
-      }
-    }
-    return out;
   }
 
   async upsertCourseProgress(
@@ -172,7 +172,8 @@ class FirestoreProgressRepository implements ProgressRepository {
   ): Promise<boolean> {
     const cleanSlug = safeSlug(courseSlug);
     const db = await getAdminDb();
-    if (db) {
+    if (!db) return false;
+    try {
       await db
         .collection("users")
         .doc(uid)
@@ -180,12 +181,10 @@ class FirestoreProgressRepository implements ProgressRepository {
         .doc(cleanSlug)
         .set({ ...progress, courseSlug: cleanSlug }, { merge: true });
       return true;
+    } catch {
+      return false;
     }
-    return setFsDoc(
-      `users/${encodeURIComponent(uid)}/course_progress/${encodeURIComponent(cleanSlug)}`,
-      { ...progress, courseSlug: cleanSlug } as unknown as Record<string, unknown>
-    );
   }
 }
 
-export const progressRepo: ProgressRepository = new FirestoreProgressRepository();
+export const progressRepo: ProgressRepository = new CloudProgressRepository();

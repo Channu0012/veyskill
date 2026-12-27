@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload } from "@/lib/authSession";
 import { buildCsvDocument } from "@/lib/csvEscape";
 import { getInstitutionFresh, listInstitutionMembers } from "@/lib/institutionServer";
 
@@ -8,9 +8,13 @@ export async function GET(
   context: { params: Promise<{ instId: string }> }
 ) {
   const { instId } = await context.params;
-  const user = await getServerSessionUser();
+  const payload = await getServerSessionPayload();
+  const user = payload?.user ?? null;
   if (!user) {
-    return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: "Sign in required." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const inst = await getInstitutionFresh(instId);

@@ -109,6 +109,15 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
   const [transcriptQuery, setTranscriptQuery] = useState("");
   const playbackTimeRef = useRef<number>(0);
   const noteSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noteSyncTimerRef.current) {
+        clearTimeout(noteSyncTimerRef.current);
+        noteSyncTimerRef.current = null;
+      }
+    };
+  }, []);
   const [seekRequest, setSeekRequest] = useState<{ seconds: number; nonce: number } | null>(null);
   const seekNonceRef = useRef<number>(0);
   const [darkMode, setDarkMode] = useState<boolean>(false);
@@ -917,7 +926,7 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
                         </div>
                       )}
 
-                      <div className="pt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                      <div className="pt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span>Shortcuts:</span>
                         <span>
                           <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono-code text-slate-600">T</kbd>{" "}

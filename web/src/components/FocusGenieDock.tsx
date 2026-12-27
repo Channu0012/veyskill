@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { usePathname } from "next/navigation";
 import {
   GripVertical,
@@ -30,7 +36,23 @@ import {
   type TimerAmbientSettings,
   type TimerThemeId,
 } from "@/lib/activity";
-import { getConsentSnapshot, subscribeConsent } from "@/lib/consent";
+import {
+  getConsentSnapshot,
+  readConsentStorage,
+  removeConsentStorage,
+  subscribeConsent,
+  writeConsentStorage,
+} from "@/lib/consent";
+
+function subscribeCompactMobile(cb: () => void) {
+  const mq = window.matchMedia("(max-width: 767px)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function getIsCompactMobileSnapshot() {
+  return window.matchMedia("(max-width: 767px)").matches;
+}
 
 const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/", "/institutions/onboarding"];
 const TIMER_POS_KEY = "veyskill_timer_pos_v1";
@@ -77,7 +99,7 @@ function clampPosition(x: number, y: number, w = PILL_W_EST, h = PILL_H_EST): Do
 function loadSavedPosition(): DockPosition | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(TIMER_POS_KEY);
+    const raw = readConsentStorage(TIMER_POS_KEY, "personalization");
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<DockPosition>;
     if (typeof parsed.x === "number" && typeof parsed.y === "number") {
@@ -92,8 +114,8 @@ function loadSavedPosition(): DockPosition | null {
 function savePosition(pos: DockPosition | null): void {
   if (typeof window === "undefined") return;
   try {
-    if (!pos) window.localStorage.removeItem(TIMER_POS_KEY);
-    else window.localStorage.setItem(TIMER_POS_KEY, JSON.stringify(pos));
+    if (!pos) removeConsentStorage(TIMER_POS_KEY, "personalization");
+    else writeConsentStorage(TIMER_POS_KEY, JSON.stringify(pos), "personalization");
   } catch {
     // Ignore quota errors
   }
@@ -141,6 +163,11 @@ function playSoftBellChime(): void {
  */
 export function FocusGenieDock() {
   const pathname = usePathname() || "/";
+  const isCompactMobile = useSyncExternalStore(
+    subscribeCompactMobile,
+    getIsCompactMobileSnapshot,
+    () => false
+  );
   const [hydrated, setHydrated] = useState(false);
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -317,7 +344,6 @@ export function FocusGenieDock() {
     pathname.startsWith("/team/") ||
     pathname.startsWith("/institution/") ||
     pathname.startsWith("/university/");
-  const isCompactMobile = typeof window !== "undefined" && window.innerWidth < 768;
   // On phones, keep marketing/catalog CTAs unobstructed; show the floating timer inside study workspaces.
   if (
     !hydrated ||

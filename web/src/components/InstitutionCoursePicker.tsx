@@ -345,7 +345,6 @@ export function InstitutionCoursePicker({
                 tabIndex={disabled ? -1 : 0}
                 aria-pressed={picked}
                 aria-disabled={disabled}
-                aria-label={`${picked ? "Selected" : "Select"} course: ${c.title}`}
                 data-testid={`pick-course-${c.slug}`}
                 onClick={() => toggle(c.slug)}
                 onKeyDown={(e) => {
@@ -387,7 +386,7 @@ export function InstitutionCoursePicker({
                       {c.categoryLabel}
                     </span>
                     <span className="text-[10px] font-medium text-slate-500 tabular-nums">
-                      {c.totalLessons} lessons
+                      {c.totalLessons === 1 ? "1 lesson" : `${c.totalLessons} lessons`}
                     </span>
                     {c.language && c.language !== "English" && (
                       <span className="px-1.5 py-0.5 rounded-md bg-teal-50 text-[10px] font-semibold text-teal-700">

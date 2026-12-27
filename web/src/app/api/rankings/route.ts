@@ -1,6 +1,9 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSessionUser } from "@/lib/authSession";
+import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
+import { checkRateLimit } from "@/lib/capacityControl";
 import {
+  invalidateRankingsSnapshot,
   readLocalRankings,
   sortAndComputeStandings,
   writeLocalRanking,
@@ -13,8 +16,14 @@ import {
   saveCloudUserState,
 } from "@/lib/serverFirestoreRest";
 
+function maskPublicUid(uid: string): string {
+  const digest = crypto.createHash("sha256").update(uid, "utf8").digest("hex").slice(0, 10);
+  return `r_${digest}`;
+}
+
 export async function GET(request: NextRequest) {
-  const sessionUser = await getServerSessionUser();
+  const sessionPayload = await getServerSessionPayload();
+  const sessionUser = sessionPayload?.user ?? null;
   const hostname = request.nextUrl.hostname;
   const limitParam = Number(request.nextUrl.searchParams.get("limit") || "10");
   const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(10, limitParam)) : 10;
@@ -35,23 +44,59 @@ export async function GET(request: NextRequest) {
     sessionUser?.uid
   );
 
-  return NextResponse.json({
-    ok: true,
-    totalLearners: standings.totalLearners,
-    myRank: standings.myRank,
-    myEntry: standings.myEntry,
-    percentile: standings.percentile,
-    xpToNextRank: standings.xpToNextRank,
-    leaderboard: standings.leaderboard.slice(0, limit),
-  });
+  const maskedLeaderboard = standings.leaderboard.slice(0, limit).map((entry) => ({
+    ...entry,
+    uid: maskPublicUid(entry.uid),
+    isCurrentUser: Boolean(sessionUser?.uid && entry.uid === sessionUser.uid),
+  }));
+
+  return NextResponse.json(
+    {
+      ok: true,
+      totalLearners: standings.totalLearners,
+      myRank: standings.myRank,
+      myEntry: standings.myEntry,
+      percentile: standings.percentile,
+      xpToNextRank: standings.xpToNextRank,
+      leaderboard: maskedLeaderboard,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function PATCH(request: NextRequest) {
-  const sessionUser = await getServerSessionUser();
-  if (!sessionUser) {
+  if (!validateSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Cross-origin ranking updates are not permitted." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const sessionPayload = await getServerSessionPayload();
+  if (!sessionPayload) {
     return NextResponse.json(
       { ok: false, error: "Authentication required to update ranking privacy." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const sessionUser = sessionPayload.user;
+
+  const rl = await checkRateLimit({
+    bucket: "rankings-privacy",
+    identifier: sessionUser.uid,
+    limit: 12,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many privacy updates. Please wait a moment." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
@@ -84,11 +129,16 @@ export async function PATCH(request: NextRequest) {
       if (!saved) writeLocalRanking(updated, hostname);
     }
 
-    return NextResponse.json({ ok: true, anonymousRank });
+    await invalidateRankingsSnapshot();
+
+    return NextResponse.json(
+      { ok: true, anonymousRank },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Unable to update ranking visibility preference." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

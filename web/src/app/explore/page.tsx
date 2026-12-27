@@ -3,7 +3,12 @@ import { Suspense } from "react";
 import { ExploreClient } from "@/components/ExploreClient";
 import { JsonLd } from "@/components/JsonLd";
 import { CURATED_COURSES } from "@/data/courses";
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, DEFAULT_OG_IMAGE } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  buildCollectionPageJsonLd,
+  DEFAULT_OG_IMAGE,
+  sanitizeCourseForSsr,
+} from "@/lib/seo";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
 
 export const revalidate = 60;
@@ -31,17 +36,7 @@ export const metadata: Metadata = {
 
 export default async function ExplorePage() {
   const rawCloudCourses = await listCloudCourses();
-  const cloudCourses = rawCloudCourses.map((c) => ({
-    ...c,
-    modules: c.modules.map((m) => ({
-      ...m,
-      lessons: m.lessons.map((l) => {
-        const { transcriptSegments: _t, ...rest } = l;
-        void _t;
-        return rest;
-      }),
-    })),
-  }));
+  const cloudCourses = rawCloudCourses.map((c) => sanitizeCourseForSsr(c));
   const seen = new Set<string>();
   const catalogList = [...CURATED_COURSES, ...cloudCourses].filter((c) => {
     if (!c?.slug || seen.has(c.slug)) return false;
@@ -65,10 +60,6 @@ export default async function ExplorePage() {
           ]),
         ]}
       />
-      <section className="sr-only" aria-label="About Veyskill Course Catalog">
-        <h1>Explore Structured YouTube Courses</h1>
-        <p>{DESCRIPTION}</p>
-      </section>
       <Suspense
         fallback={
           <div className="min-h-screen flex items-center justify-center bg-white text-sm font-medium text-slate-600">

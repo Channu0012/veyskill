@@ -12,6 +12,7 @@ import {
   buildBreadcrumbJsonLd,
   buildCollectionPageJsonLd,
   DEFAULT_OG_IMAGE,
+  sanitizeCourseForSsr,
 } from "@/lib/seo";
 import { listCloudCourses } from "@/lib/serverFirestoreRest";
 import type { Course } from "@/lib/types";
@@ -152,17 +153,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
     if (c.status === "deleted" || c.eduGate?.verdict === "blocked") continue;
     if (/^(guard-test|qa-test|test-)/i.test(c.slug)) continue;
     if (c.category === cat.id) {
-      bySlug.set(c.slug, {
-        ...c,
-        modules: c.modules.map((m) => ({
-          ...m,
-          lessons: m.lessons.map((l) => {
-            const { transcriptSegments: _t, ...rest } = l;
-            void _t;
-            return rest;
-          }),
-        })),
-      });
+      bySlug.set(c.slug, sanitizeCourseForSsr(c));
     }
   }
   const courses = Array.from(bySlug.values());
