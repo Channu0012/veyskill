@@ -23,6 +23,12 @@ export interface PaginatedCoursesResult {
 export interface ProgressRepository {
   getCourseProgress(uid: string, courseSlug: string): Promise<CourseProgress | null>;
   getAllCourseProgress(uid: string): Promise<Record<string, CourseProgress>>;
+  getAllCourseProgressStatus?(
+    uid: string
+  ): Promise<
+    | { ok: true; data: Record<string, CourseProgress> }
+    | { ok: false; data: null }
+  >;
   upsertCourseProgress(uid: string, courseSlug: string, progress: CourseProgress): Promise<boolean>;
 }
 

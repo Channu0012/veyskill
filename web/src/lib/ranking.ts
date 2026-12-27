@@ -109,6 +109,39 @@ export function mergeFocusMinutesMap(
   return trimmed;
 }
 
+function computeStreakFromDays(
+  sortedDays: string[],
+  todayYmd: string,
+  freezesRemaining: number
+): { currentDays: number; longestDays: number; lastActiveDate: string | null } {
+  if (sortedDays.length === 0) {
+    return { currentDays: 0, longestDays: 0, lastActiveDate: null };
+  }
+  let longest = 1;
+  let run = 1;
+  for (let i = 1; i < sortedDays.length; i += 1) {
+    const gap = diffCalendarDays(sortedDays[i - 1], sortedDays[i]);
+    if (gap === 1) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else if (gap > 1) {
+      run = 1;
+    }
+  }
+  const lastDay = sortedDays[sortedDays.length - 1];
+  const gapFromToday = diffCalendarDays(lastDay, todayYmd);
+  let current = 0;
+  if (gapFromToday <= 1 || (gapFromToday === 2 && freezesRemaining > 0)) {
+    current = 1;
+    for (let i = sortedDays.length - 2; i >= 0; i -= 1) {
+      const gap = diffCalendarDays(sortedDays[i], sortedDays[i + 1]);
+      if (gap === 1) current += 1;
+      else break;
+    }
+  }
+  return { currentDays: current, longestDays: longest, lastActiveDate: lastDay };
+}
+
 export function evaluateStreakTransition(
   prevInput: StreakState | undefined,
   activityTriggered: boolean,
@@ -149,18 +182,29 @@ export function evaluateStreakTransition(
   let freezesRemaining = Math.max(0, prev.freezesRemaining || 0);
 
   if (!activityTriggered) {
-    // Decay expired streak visually if user missed > 1 day (or > 2 days with freeze) without breaking records
+    // Reconcile historical ledger days so multi-day learners never get stuck at 1d
+    const sortedActive = Array.from(activeSet).sort().slice(-370);
+    const derived = computeStreakFromDays(sortedActive, todayYmd, freezesRemaining);
+    if (derived.lastActiveDate && (!lastActiveDate || derived.lastActiveDate >= lastActiveDate)) {
+      lastActiveDate = derived.lastActiveDate;
+    }
     if (lastActiveDate) {
       const gap = diffCalendarDays(lastActiveDate, todayYmd);
       if (gap > 2 || (gap === 2 && freezesRemaining === 0)) {
         currentDays = 0;
+      } else {
+        currentDays = Math.max(currentDays, derived.currentDays);
       }
+    } else {
+      currentDays = derived.currentDays;
     }
+    longestDays = Math.max(longestDays, derived.longestDays, currentDays);
+
     return {
       currentDays,
       longestDays,
       lastActiveDate,
-      activeDays: Array.from(activeSet).sort().slice(-370),
+      activeDays: sortedActive,
       activityCountsByDay: normalizeDailyCounts(counts),
       focusMinutesByDay,
       freezesRemaining,
@@ -172,16 +216,18 @@ export function evaluateStreakTransition(
   activeSet.add(todayYmd);
   counts[todayYmd] = Math.min(240, (counts[todayYmd] ?? 0) + delta);
 
+  const sortedActive = Array.from(activeSet).sort().slice(-370);
+  const derived = computeStreakFromDays(sortedActive, todayYmd, freezesRemaining);
+
   if (!lastActiveDate) {
-    currentDays = 1;
+    currentDays = Math.max(1, derived.currentDays);
     lastActiveDate = todayYmd;
   } else {
     const gap = diffCalendarDays(lastActiveDate, todayYmd);
     if (gap <= 0) {
-      // Same calendar day — maintain streak idempotently (ensure minimum 1)
-      currentDays = Math.max(1, currentDays);
+      currentDays = Math.max(1, currentDays, derived.currentDays);
     } else if (gap === 1) {
-      currentDays += 1;
+      currentDays = Math.max(currentDays + 1, derived.currentDays);
       lastActiveDate = todayYmd;
       if (currentDays % 7 === 0 && freezesRemaining < 2) {
         freezesRemaining += 1;
@@ -191,18 +237,18 @@ export function evaluateStreakTransition(
       currentDays += 1;
       lastActiveDate = todayYmd;
     } else {
-      currentDays = 1;
+      currentDays = Math.max(1, derived.currentDays);
       lastActiveDate = todayYmd;
     }
   }
 
-  longestDays = Math.max(longestDays, currentDays);
+  longestDays = Math.max(longestDays, derived.longestDays, currentDays);
 
   return {
     currentDays,
     longestDays,
     lastActiveDate,
-    activeDays: Array.from(activeSet).sort().slice(-370),
+    activeDays: sortedActive,
     activityCountsByDay: normalizeDailyCounts(counts),
     focusMinutesByDay,
     freezesRemaining,

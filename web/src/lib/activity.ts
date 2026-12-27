@@ -582,18 +582,21 @@ export function getCompanionPrefs(): CompanionPrefs | undefined {
 
 export function applyCloudCompanionPrefs(prefs: CompanionPrefs | null | undefined): void {
   if (!safeWin() || !prefs) return;
-  const existing = getCompanionChoice();
-  if (!existing && (prefs.companionChoice === "momo" || prefs.companionChoice === "mili" || prefs.companionChoice === "off")) {
+  const existingChoice = getCompanionChoice();
+  const existingGender = getLearnerGender();
+  if (
+    !existingChoice &&
+    (prefs.companionChoice === "momo" ||
+      prefs.companionChoice === "mili" ||
+      prefs.companionChoice === "off")
+  ) {
     setCompanionChoice(prefs.companionChoice);
-    if (prefs.userGender === "male" || prefs.userGender === "female" || prefs.userGender === "neutral") {
-      setLearnerGender(prefs.userGender);
-    }
-    if (prefs.cadence === "milestones" || prefs.cadence === "charming" || prefs.cadence === "calm" || prefs.cadence === "active") {
-      setCompanionCadence(prefs.cadence);
-    }
-    if (typeof prefs.soundEnabled === "boolean") {
-      setCompanionSoundEnabled(prefs.soundEnabled);
-    }
+  }
+  if (
+    (existingGender !== "male" && existingGender !== "female") &&
+    (prefs.userGender === "male" || prefs.userGender === "female")
+  ) {
+    setLearnerGender(prefs.userGender);
   }
 }
 

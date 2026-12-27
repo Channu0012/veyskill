@@ -141,9 +141,14 @@ class CloudProgressRepository implements ProgressRepository {
     }
   }
 
-  async getAllCourseProgress(uid: string): Promise<Record<string, CourseProgress>> {
+  async getAllCourseProgressStatus(
+    uid: string
+  ): Promise<
+    | { ok: true; data: Record<string, CourseProgress> }
+    | { ok: false; data: null }
+  > {
     const db = await getAdminDb();
-    if (!db) return {};
+    if (!db) return { ok: false, data: null };
     const out: Record<string, CourseProgress> = {};
 
     try {
@@ -159,10 +164,15 @@ class CloudProgressRepository implements ProgressRepository {
       for (const d of subSnap.docs) {
         out[d.id] = mergeCourseProgressMonotonic(out[d.id], d.data() as CourseProgress);
       }
-      return out;
+      return { ok: true, data: out };
     } catch {
-      return out;
+      return { ok: false, data: null };
     }
+  }
+
+  async getAllCourseProgress(uid: string): Promise<Record<string, CourseProgress>> {
+    const res = await this.getAllCourseProgressStatus(uid);
+    return res.ok ? res.data : {};
   }
 
   async upsertCourseProgress(

@@ -12,6 +12,7 @@ import { X, CheckCircle2, AlertCircle, Mail } from "lucide-react";
 import { AuthContext, type StandingsSummary } from "@/lib/authContext";
 import {
   fetchUserBundleFromCloud,
+  saveUserPreferencesToCloud,
   syncUserBundleToCloud,
 } from "@/lib/cloudClient";
 import {
@@ -42,6 +43,8 @@ import {
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import type {
   ActiveAffiliationSummary,
+  CompanionChoice,
+  CompanionPrefs,
   StreakState,
   VeyskillUser,
 } from "@/lib/types";
@@ -52,6 +55,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [redirecting, setRedirecting] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudBundleLoaded, setCloudBundleLoaded] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [serverCompanionPrefs, setServerCompanionPrefs] = useState<CompanionPrefs | null>(null);
   const [streakState, setStreakState] = useState<StreakState | null>(null);
   const [standings, setStandings] = useState<StandingsSummary | null>(null);
   const [activeAffiliations, setActiveAffiliations] = useState<ActiveAffiliationSummary[]>([]);
@@ -76,20 +82,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Ask signed-in learners once for certificate name (if missing) + Gender (Male / Female only).
-  // Companion pairing happens quietly behind the scenes (users can switch Momo/Mili/Off in Settings).
+  // Gate strictly on server hydration completing so returning users NEVER see a re-prompt or flicker.
   const storedChoice = hydratedClient && rev >= 0 ? getCompanionChoice() : null;
+  const effectiveChoice =
+    serverCompanionPrefs?.companionChoice ?? user?.companionChoice ?? storedChoice;
   const hasBuddyDecision =
-    storedChoice === "momo" || storedChoice === "mili" || storedChoice === "off";
-  const hasGenderConfirmed = hydratedClient && rev >= 0 ? hasConfirmedLearnerGender() : false;
+    effectiveChoice === "momo" || effectiveChoice === "mili" || effectiveChoice === "off";
+  const serverGender =
+    serverCompanionPrefs?.userGender === "male" || serverCompanionPrefs?.userGender === "female"
+      ? serverCompanionPrefs.userGender
+      : user?.userGender === "male" || user?.userGender === "female"
+      ? user.userGender
+      : null;
+  const hasGenderConfirmed = Boolean(
+    user?.genderConfirmed ||
+      serverGender ||
+      (hydratedClient && rev >= 0 && hasConfirmedLearnerGender())
+  );
   const needsCertName = Boolean(
     user &&
       (!user.certNameConfirmed ||
         user.needsNameConfirmation ||
         isInvalidCertificateName(user.displayName, user.email))
   );
-  const needsGenderPrompt = Boolean(user && hydratedClient && !hasGenderConfirmed && !hasBuddyDecision);
+  const needsGenderPrompt = Boolean(
+    user &&
+      hydratedClient &&
+      !authLoading &&
+      cloudBundleLoaded &&
+      !hasGenderConfirmed &&
+      !hasBuddyDecision
+  );
   const needsOnboardingPrompt = Boolean(
-    user && hydratedClient && (needsCertName || needsGenderPrompt)
+    user &&
+      hydratedClient &&
+      !authLoading &&
+      cloudBundleLoaded &&
+      (needsCertName || needsGenderPrompt)
   );
 
   const handleSaveConfirmedName = async (e: React.FormEvent) => {
@@ -99,6 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const existingGender = getLearnerGender();
     const chosenGender: "male" | "female" | null =
       namePromptUserGender ??
+      serverGender ??
       (existingGender === "male" || existingGender === "female" ? existingGender : null);
 
     if (needsGenderPrompt && !chosenGender) {
@@ -106,60 +136,92 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const applyQuietPreferences = (gender: "male" | "female" | null, firstNameRaw?: string) => {
-      if (gender) {
-        setLearnerGender(gender);
-        if (!hasBuddyDecision) {
-          setCompanionChoice(genderToDefaultCompanionChoice(gender));
-          setCompanionAutoEnabled(true);
-          const firstName = firstNameRaw?.split(" ")[0];
-          const msg =
-            firstName && firstName.length >= 2 && !firstName.includes("@")
-              ? `Hey hi, ${firstName}!`
-              : "Hey hi! Ready to learn?";
-          setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 180);
-        }
+    let cleanName: string | undefined;
+    if (needsCertName) {
+      const candidate = namePromptValue.trim().replace(/\s+/g, " ");
+      if (isInvalidCertificateName(candidate, user.email)) {
+        setNamePromptError("Enter your real full name (not an email address or username).");
+        return;
       }
-    };
-
-    if (!needsCertName) {
-      applyQuietPreferences(chosenGender, user.displayName);
-      setNamePromptError(null);
-      return;
+      cleanName = candidate;
     }
 
-    const clean = namePromptValue.trim().replace(/\s+/g, " ");
-    if (isInvalidCertificateName(clean, user.email)) {
-      setNamePromptError("Enter your real full name (not an email address or username).");
-      return;
-    }
+    const defaultChoice =
+      !hasBuddyDecision && chosenGender
+        ? genderToDefaultCompanionChoice(chosenGender)
+        : undefined;
+
     setNamePromptSaving(true);
     setNamePromptError(null);
     try {
-      const res = await fetch("/api/auth/update-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName: clean }),
+      const res = await saveUserPreferencesToCloud({
+        ...(cleanName ? { displayName: cleanName } : {}),
+        ...(chosenGender ? { userGender: chosenGender } : {}),
+        ...(defaultChoice ? { companionChoice: defaultChoice } : {}),
       });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        user?: VeyskillUser;
-        error?: string;
-      };
-      if (!res.ok || !data.user) {
-        setNamePromptError(data.error || "Could not save your details right now.");
+      if (!res.ok || !res.user) {
+        setNamePromptError(res.error || "Could not save your details right now.");
         return;
       }
-      setLearnerName(data.user.displayName);
-      applyQuietPreferences(chosenGender, data.user.displayName);
-      setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
+
+      if (cleanName) {
+        setLearnerName(res.user.displayName);
+      }
+      if (chosenGender) {
+        setLearnerGender(chosenGender);
+      }
+      if (defaultChoice) {
+        setCompanionChoice(defaultChoice);
+        setCompanionAutoEnabled(true);
+      }
+      if (res.companionPrefs) {
+        setServerCompanionPrefs(res.companionPrefs);
+      } else if (chosenGender) {
+        setServerCompanionPrefs({
+          companionChoice: res.user.companionChoice ?? defaultChoice ?? "off",
+          userGender: chosenGender,
+          cadence: "charming",
+          soundEnabled: false,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      setUser(res.user);
       setNamePromptValue("");
+      if (defaultChoice) {
+        const firstName = res.user.displayName?.split(" ")[0];
+        const msg =
+          firstName && firstName.length >= 2 && !firstName.includes("@")
+            ? `Hey hi, ${firstName}!`
+            : "Hey hi! Ready to learn?";
+        setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 180);
+      }
     } catch {
       setNamePromptError("Network error while saving your details. Please try again.");
     } finally {
       setNamePromptSaving(false);
     }
   };
+
+  const saveAccountPreferences = useCallback(
+    async (patch: {
+      displayName?: string;
+      userGender?: "male" | "female";
+      companionChoice?: CompanionChoice;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      if (!user) return { ok: false, error: "Sign in to save preferences." };
+      const res = await saveUserPreferencesToCloud(patch);
+      if (!res.ok) return { ok: false, error: res.error };
+      if (res.user) setUser(res.user);
+      if (res.companionPrefs) {
+        setServerCompanionPrefs(res.companionPrefs);
+        applyCloudCompanionPrefs(res.companionPrefs);
+      }
+      if (patch.userGender) setLearnerGender(patch.userGender);
+      if (patch.companionChoice) setCompanionChoice(patch.companionChoice);
+      return { ok: true };
+    },
+    [user]
+  );
 
   const refreshAffiliations = useCallback(async () => {
     try {
@@ -199,34 +261,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ) {
         setNamePromptValue((prev) => prev || signedUser.displayName);
       }
-      const savedGender = getLearnerGender();
+      const savedGender =
+        signedUser.userGender === "male" || signedUser.userGender === "female"
+          ? signedUser.userGender
+          : getLearnerGender();
       if (savedGender === "male" || savedGender === "female") {
         setNamePromptUserGender(savedGender);
       }
 
       const bundle = await fetchUserBundleFromCloud();
-      applyCloudCompanionPrefs(bundle.companionPrefs);
+      if (!bundle.ok) {
+        setSyncError("Could not reach cloud sync right now. Your saved data is safe — retrying when back online.");
+        if (signedUser.genderConfirmed || signedUser.companionChoice) {
+          setCloudBundleLoaded(true);
+        }
+        return;
+      }
+
+      setSyncError(null);
+      if (bundle.companionPrefs) {
+        setServerCompanionPrefs(bundle.companionPrefs);
+        applyCloudCompanionPrefs(bundle.companionPrefs);
+        if (
+          bundle.companionPrefs.userGender === "male" ||
+          bundle.companionPrefs.userGender === "female"
+        ) {
+          setNamePromptUserGender(bundle.companionPrefs.userGender);
+        }
+      }
       const mergedProgress = mergeCloudProgressMap(bundle.progressMap);
       importCloudCourses(bundle.customCourses);
       setAnonymousRank(bundle.anonymousRank);
+      if (bundle.streakState) setStreakState(bundle.streakState);
+      if (bundle.standings) setStandings(bundle.standings);
+      setCloudBundleLoaded(true);
 
       const customCourses = getCustomCourses();
       const certCount = getEarnedCertificates().length;
       const syncRes = await syncUserBundleToCloud(mergedProgress, customCourses, certCount, {
         focusMinutesByDay: getLocalFocusMinutesByDay(),
         activityCountsByDay: getLocalActivityCountsByDay(),
-        companionPrefs: getCompanionPrefs(),
+        companionPrefs: bundle.companionPrefs ?? getCompanionPrefs(),
       });
-      if (syncRes.streakState) setStreakState(syncRes.streakState);
-      else if (bundle.streakState) setStreakState(bundle.streakState);
-
-      if (syncRes.standings) {
-        setStandings({
-          ...syncRes.standings,
-          myEntry: syncRes.ranking ?? bundle.standings?.myEntry ?? null,
-        });
-      } else if (bundle.standings) {
-        setStandings(bundle.standings);
+      if (syncRes.ok) {
+        if (syncRes.streakState) setStreakState(syncRes.streakState);
+        if (syncRes.companionPrefs) {
+          setServerCompanionPrefs(syncRes.companionPrefs);
+          applyCloudCompanionPrefs(syncRes.companionPrefs);
+        }
+        if (syncRes.standings) {
+          setStandings({
+            ...syncRes.standings,
+            myEntry: syncRes.ranking ?? bundle.standings?.myEntry ?? null,
+          });
+        }
       }
     } finally {
       setCloudSyncing(false);
@@ -298,8 +386,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const res = await fetch("/api/auth/session", { cache: "no-store" });
-        const data = (await res.json()) as { ok?: boolean; user?: VeyskillUser | null };
+        const data = (await res.json()) as {
+          ok?: boolean;
+          user?: VeyskillUser | null;
+          companionPrefs?: CompanionPrefs | null;
+        };
         if (active && data.user) {
+          if (data.companionPrefs) {
+            setServerCompanionPrefs(data.companionPrefs);
+            applyCloudCompanionPrefs(data.companionPrefs);
+          }
           setUser(data.user);
           await hydrateCloudForUser(data.user);
         }
@@ -413,6 +509,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStandings(null);
     setActiveAffiliations([]);
     setAnonymousRank(false);
+    setServerCompanionPrefs(null);
+    setCloudBundleLoaded(false);
+    setSyncError(null);
     if (typeof window !== "undefined") {
       const p = window.location.pathname || "/";
       if (
@@ -521,6 +620,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authLoading,
         cloudSyncing,
+        cloudBundleLoaded,
+        syncError,
+        serverCompanionPrefs,
         streakState,
         standings,
         activeAffiliations,
@@ -531,6 +633,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         closeAuthModal,
         signInWithGoogle,
         applyAuthenticatedUser,
+        saveAccountPreferences,
         refreshAccountSync,
         refreshAffiliations,
         toggleAnonymousRank,

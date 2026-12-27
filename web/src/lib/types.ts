@@ -351,6 +351,9 @@ export interface VeyskillUser {
   emailVerified?: boolean;
   needsNameConfirmation?: boolean;
   certNameConfirmed?: boolean;
+  userGender?: "male" | "female";
+  genderConfirmed?: boolean;
+  companionChoice?: CompanionChoice;
 }
 
 export type InstitutionType = "college" | "university" | "coaching";

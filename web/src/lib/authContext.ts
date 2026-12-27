@@ -3,6 +3,8 @@
 import { createContext, useContext } from "react";
 import type {
   ActiveAffiliationSummary,
+  CompanionChoice,
+  CompanionPrefs,
   StreakState,
   StudentRankingEntry,
   VeyskillUser,
@@ -20,6 +22,9 @@ export interface AuthContextValue {
   user: VeyskillUser | null;
   authLoading: boolean;
   cloudSyncing: boolean;
+  cloudBundleLoaded: boolean;
+  syncError: string | null;
+  serverCompanionPrefs: CompanionPrefs | null;
   streakState: StreakState | null;
   standings: StandingsSummary | null;
   activeAffiliations: ActiveAffiliationSummary[];
@@ -30,6 +35,11 @@ export interface AuthContextValue {
   closeAuthModal: () => void;
   signInWithGoogle: (returnTo?: string) => void;
   applyAuthenticatedUser: (user: VeyskillUser) => Promise<void>;
+  saveAccountPreferences: (patch: {
+    displayName?: string;
+    userGender?: "male" | "female";
+    companionChoice?: CompanionChoice;
+  }) => Promise<{ ok: boolean; error?: string }>;
   refreshAccountSync: () => Promise<void>;
   refreshAffiliations: () => Promise<void>;
   toggleAnonymousRank: (nextAnonymous: boolean) => Promise<void>;
@@ -45,6 +55,9 @@ export function useVeyskillAuth(): AuthContextValue {
       user: null,
       authLoading: false,
       cloudSyncing: false,
+      cloudBundleLoaded: false,
+      syncError: null,
+      serverCompanionPrefs: null,
       streakState: null,
       standings: null,
       activeAffiliations: [],
@@ -55,6 +68,7 @@ export function useVeyskillAuth(): AuthContextValue {
       closeAuthModal: () => {},
       signInWithGoogle: () => {},
       applyAuthenticatedUser: async () => {},
+      saveAccountPreferences: async () => ({ ok: false }),
       refreshAccountSync: async () => {},
       refreshAffiliations: async () => {},
       toggleAnonymousRank: async () => {},

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { OAUTH_STATE_COOKIE_NAME } from "@/lib/authSession";
+import { getSessionCookieOptions, OAUTH_STATE_COOKIE_NAME } from "@/lib/authSession";
 
 function safeReturnTo(raw?: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
@@ -84,13 +84,7 @@ export async function GET(request: NextRequest) {
   const stateCookiePayload = signStateCookiePayload({ state, redirectUri, returnTo });
   const res = NextResponse.redirect(authUrl.toString());
   res.headers.set("Cache-Control", "no-store");
-  res.cookies.set(OAUTH_STATE_COOKIE_NAME, stateCookiePayload, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 10 * 60,
-  });
+  res.cookies.set(OAUTH_STATE_COOKIE_NAME, stateCookiePayload, getSessionCookieOptions(request, 10 * 60));
 
   return res;
 }

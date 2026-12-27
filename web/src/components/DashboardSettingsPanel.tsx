@@ -38,6 +38,8 @@ export function DashboardSettingsPanel() {
     anonymousRank,
     activeAffiliations,
     applyAuthenticatedUser,
+    saveAccountPreferences,
+    serverCompanionPrefs,
     toggleAnonymousRank,
     signOut,
   } = useVeyskillAuth();
@@ -80,8 +82,13 @@ export function DashboardSettingsPanel() {
 
   const studyBuddyChoice: CompanionChoice = useMemo(() => {
     if (rev < 0) return "off";
-    return (getCompanionChoice() ?? "off") as CompanionChoice;
-  }, [rev]);
+    return (
+      serverCompanionPrefs?.companionChoice ??
+      user?.companionChoice ??
+      getCompanionChoice() ??
+      "off"
+    ) as CompanionChoice;
+  }, [rev, serverCompanionPrefs?.companionChoice, user?.companionChoice]);
 
   const handleSaveSecurity = async (e: FormEvent) => {
     e.preventDefault();
@@ -582,6 +589,9 @@ export function DashboardSettingsPanel() {
                 data-testid={`account-gender-${opt.legacyId}`}
                 onClick={() => {
                   setCompanionChoice(opt.id);
+                  if (user) {
+                    void saveAccountPreferences({ companionChoice: opt.id });
+                  }
                   if (opt.id === "off") {
                     setCompanionAutoEnabled(false);
                   } else {

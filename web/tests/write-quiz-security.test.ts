@@ -191,11 +191,28 @@ vi.mock("@/lib/serverFirestoreRest", async (importOriginal) => {
     hasAdminCredentials: () => mockState.hasAdmin,
     getCloudAccount: async () => null,
     getCloudUserState: async (uid: string) => mockState.userStates.get(uid) ?? null,
+    getCloudUserStateStatus: async (uid: string) => {
+      const hit = mockState.userStates.get(uid);
+      return hit
+        ? { ok: true as const, data: hit, notFound: false as const, status: 200 as const }
+        : { ok: false as const, data: null, notFound: true as const, status: 404 as const };
+    },
     saveCloudUserState: async (state: Record<string, unknown>) => {
       if (typeof state.uid === "string") {
         mockState.userStates.set(state.uid, state);
       }
       return true;
+    },
+    updateCloudUserStateTx: async (
+      uid: string,
+      updater: (prev: Record<string, unknown> | null) => Record<string, unknown> | null
+    ) => {
+      const prev = (mockState.userStates.get(uid) as Record<string, unknown> | undefined) ?? null;
+      const next = updater(prev);
+      if (next) {
+        mockState.userStates.set(uid, { ...(prev ?? {}), ...next });
+      }
+      return { ok: true, status: 200, data: next ?? prev };
     },
     getCloudRanking: async (uid: string) => mockState.rankings.get(uid) ?? null,
     saveCloudRanking: async (entry: StudentRankingEntry) => {

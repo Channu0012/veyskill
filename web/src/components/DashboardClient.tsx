@@ -66,8 +66,14 @@ export function DashboardClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rev = useStorageRevision();
-  const { user, streakState, standings, activeAffiliations, refreshAccountSync } =
-    useVeyskillAuth();
+  const {
+    user,
+    streakState,
+    standings,
+    activeAffiliations,
+    syncError,
+    refreshAccountSync,
+  } = useVeyskillAuth();
 
   const rawTab = searchParams.get("tab");
   const activeTab: DashboardTab =
@@ -407,6 +413,22 @@ export function DashboardClient() {
             </div>
 
             {/* Unified Segmented Navigation */}
+            {syncError && (
+              <div
+                role="status"
+                data-testid="dashboard-sync-warning"
+                className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-amber-900"
+              >
+                <span>{syncError}</span>
+                <button
+                  type="button"
+                  onClick={() => void refreshAccountSync()}
+                  className="font-bold text-amber-900 underline cursor-pointer shrink-0"
+                >
+                  Retry sync
+                </button>
+              </div>
+            )}
             <div
               role="tablist"
               aria-label="Dashboard sections"

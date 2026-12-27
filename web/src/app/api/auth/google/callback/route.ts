@@ -4,6 +4,7 @@ import {
   accountKeyForEmail,
   createSignedSessionToken,
   exchangeGoogleAuthCode,
+  getSessionCookieOptions,
   OAUTH_STATE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
   validateSameOrigin,
@@ -13,8 +14,6 @@ import { findAccountByEmail, persistAccount } from "@/lib/accountStore";
 import { checkRateLimit, getClientIp, kvDel } from "@/lib/capacityControl";
 import type { CloudAuthAccount } from "@/lib/serverFirestoreRest";
 import type { VeyskillUser } from "@/lib/types";
-
-const COOKIE_MAX_AGE = 14 * 24 * 60 * 60;
 
 interface StoredOAuthState {
   state: string;
@@ -104,6 +103,10 @@ async function unifyGoogleUserAccount(
     hasPassword: keepVerifiedPassword && Boolean(existing?.hasPassword),
     emailVerified: isVerified,
     certNameConfirmed: alreadyConfirmed,
+    ...(existing?.userGender === "male" || existing?.userGender === "female"
+      ? { userGender: existing.userGender, genderConfirmed: true }
+      : {}),
+    ...(existing?.companionChoice ? { companionChoice: existing.companionChoice } : {}),
     sessionVersion,
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso,
@@ -127,6 +130,10 @@ async function unifyGoogleUserAccount(
       emailVerified: isVerified,
       needsNameConfirmation: invalidName,
       certNameConfirmed: alreadyConfirmed,
+      ...(existing?.userGender === "male" || existing?.userGender === "female"
+        ? { userGender: existing.userGender, genderConfirmed: true }
+        : {}),
+      ...(existing?.companionChoice ? { companionChoice: existing.companionChoice } : {}),
     },
     sessionVersion,
   };
@@ -210,13 +217,7 @@ export async function GET(request: NextRequest) {
   const okRes = NextResponse.redirect(new URL(returnTo, targetOrigin));
   okRes.headers.set("Cache-Control", "no-store");
   okRes.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
-  okRes.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: COOKIE_MAX_AGE,
-  });
+  okRes.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(request));
   return okRes;
 }
 
@@ -292,13 +293,7 @@ export async function POST(request: NextRequest) {
       { headers: { "Cache-Control": "no-store" } }
     );
     res.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
-    res.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: COOKIE_MAX_AGE,
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(request));
     return res;
   } catch {
     return NextResponse.json(

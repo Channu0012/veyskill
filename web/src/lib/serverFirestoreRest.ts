@@ -8,6 +8,7 @@ import type {
 } from "firebase-admin/firestore";
 import { getAdminDb, getAdminRtdb, hasAdminCredentials } from "@/lib/firebaseAdmin";
 import type {
+  CompanionChoice,
   CompanionPrefs,
   Course,
   CourseProgress,
@@ -1144,15 +1145,54 @@ export interface CloudUserState {
   updatedAt: string;
 }
 
+export async function getCloudUserStateStatus(uid: string) {
+  return getFsDocStatus<CloudUserState>(`users/${encodeURIComponent(uid)}`);
+}
+
 export async function getCloudUserState(uid: string): Promise<CloudUserState | null> {
   return getFsDoc<CloudUserState>(`users/${encodeURIComponent(uid)}`);
 }
 
 export async function saveCloudUserState(state: CloudUserState): Promise<boolean> {
-  return setFsDoc(
+  const res = await patchFsDocFields(
     `users/${encodeURIComponent(state.uid)}`,
     state as unknown as Record<string, unknown>
   );
+  return res.ok;
+}
+
+/**
+ * Atomic transactional read-modify-write for `users/{uid}`.
+ * Guarantees concurrent tabs never overwrite each other's streaks, courses, or preferences,
+ * and transient read failures abort cleanly with `status: 503` instead of resetting state.
+ */
+export async function updateCloudUserStateTx(
+  uid: string,
+  updater: (prev: CloudUserState | null) => CloudUserState | null
+): Promise<{ ok: boolean; status: number; data: CloudUserState | null }> {
+  const db = await getAdminDb();
+  if (!db) {
+    return { ok: false, status: 503, data: null };
+  }
+  const cleanUid = decodeURIComponent(uid);
+  const ref = db.collection("users").doc(cleanUid);
+  try {
+    const nextState = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const prev = snap.exists ? (snap.data() as CloudUserState) : null;
+      const computed = updater(prev);
+      if (!computed) return prev;
+      const clean: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(computed)) {
+        if (v !== undefined) clean[k] = v;
+      }
+      tx.set(ref, clean, { merge: true });
+      return computed;
+    });
+    return { ok: true, status: 200, data: nextState };
+  } catch {
+    return { ok: false, status: 503, data: null };
+  }
 }
 
 export async function listCloudRankings(): Promise<StudentRankingEntry[]> {
@@ -1211,6 +1251,9 @@ export interface CloudAuthAccount {
   hasPassword: boolean;
   emailVerified?: boolean;
   certNameConfirmed?: boolean;
+  userGender?: "male" | "female";
+  genderConfirmed?: boolean;
+  companionChoice?: CompanionChoice;
   sessionVersion?: number;
   createdAt: string;
   updatedAt: string;

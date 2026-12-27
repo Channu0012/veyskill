@@ -16,6 +16,8 @@ function safeSlugKey(input: string): string {
 }
 
 export interface UserCloudBundle {
+  ok: boolean;
+  status: number;
   progressMap: Record<string, CourseProgress>;
   customCourses: Course[];
   streakState: StreakState | null;
@@ -106,17 +108,43 @@ export async function recordLessonProgressDelta(payload: {
   }
 }
 
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 10_000,
+  retries = 1
+): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      clearTimeout(timer);
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      clearTimeout(timer);
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        continue;
+      }
+    }
+  }
+  throw lastErr ?? new Error("Network request failed");
+}
+
 export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch("/api/user-sync", {
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    clearTimeout(timer);
+    const res = await fetchWithRetry("/api/user-sync", { cache: "no-store" }, 10_000, 1);
     if (!res.ok) {
       return {
+        ok: false,
+        status: res.status,
         progressMap: {},
         customCourses: [],
         streakState: null,
@@ -135,6 +163,8 @@ export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
       standings?: StandingsSummary | null;
     };
     return {
+      ok: Boolean(data.ok !== false),
+      status: res.status,
       progressMap: data.progressMap ?? {},
       customCourses: Array.isArray(data.customCourses) ? data.customCourses : [],
       streakState: data.streakState ?? null,
@@ -144,12 +174,64 @@ export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
     };
   } catch {
     return {
+      ok: false,
+      status: 0,
       progressMap: {},
       customCourses: [],
       streakState: null,
       companionPrefs: null,
       anonymousRank: false,
       standings: null,
+    };
+  }
+}
+
+export async function saveUserPreferencesToCloud(payload: {
+  displayName?: string;
+  userGender?: "male" | "female";
+  companionChoice?: "momo" | "mili" | "off";
+}): Promise<{
+  ok: boolean;
+  status: number;
+  user?: import("@/lib/types").VeyskillUser;
+  companionPrefs?: CompanionPrefs | null;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithRetry(
+      "/api/user-preferences",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      10_000,
+      1
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      user?: import("@/lib/types").VeyskillUser;
+      companionPrefs?: CompanionPrefs | null;
+      error?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: data.error || "Could not save your preferences right now.",
+      };
+    }
+    return {
+      ok: true,
+      status: res.status,
+      user: data.user,
+      companionPrefs: data.companionPrefs ?? null,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error: "Connection issue while saving your profile. Please try again.",
     };
   }
 }
@@ -171,25 +253,26 @@ export async function syncUserBundleToCloud(
   ranking?: StudentRankingEntry | null;
 }> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
     const tzOffsetMinutes =
       typeof Date !== "undefined" ? new Date().getTimezoneOffset() : 0;
-    const res = await fetch("/api/user-sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        progressMap,
-        customCourses,
-        certificatesCount,
-        tzOffsetMinutes,
-        ...(extra?.focusMinutesByDay ? { focusMinutesByDay: extra.focusMinutesByDay } : {}),
-        ...(extra?.activityCountsByDay ? { activityCountsByDay: extra.activityCountsByDay } : {}),
-        ...(extra?.companionPrefs ? { companionPrefs: extra.companionPrefs } : {}),
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
+    const res = await fetchWithRetry(
+      "/api/user-sync",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          progressMap,
+          customCourses,
+          certificatesCount,
+          tzOffsetMinutes,
+          ...(extra?.focusMinutesByDay ? { focusMinutesByDay: extra.focusMinutesByDay } : {}),
+          ...(extra?.activityCountsByDay ? { activityCountsByDay: extra.activityCountsByDay } : {}),
+          ...(extra?.companionPrefs ? { companionPrefs: extra.companionPrefs } : {}),
+        }),
+      },
+      10_000,
+      1
+    );
     if (!res.ok) return { ok: false };
     const data = (await res.json()) as {
       ok?: boolean;

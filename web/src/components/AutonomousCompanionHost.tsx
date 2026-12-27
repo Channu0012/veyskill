@@ -44,7 +44,7 @@ const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
 export function AutonomousCompanionHost() {
   const pathname = usePathname() || "/";
   const rev = useStorageRevision();
-  const { user } = useVeyskillAuth();
+  const { user, serverCompanionPrefs } = useVeyskillAuth();
 
   const [hydrated, setHydrated] = useState(false);
   const [cookieDecided, setCookieDecided] = useState(true);
@@ -59,12 +59,28 @@ export function AutonomousCompanionHost() {
   const isActiveRef = useRef<boolean>(false);
   const hiddenAtRef = useRef<number>(0);
 
-  const chosenBuddy = hydrated && rev >= 0 ? getCompanionChoice() : null;
-  const learnerGender = hydrated && rev >= 0 ? getLearnerGender() : "neutral";
+  const localChoice = hydrated && rev >= 0 ? getCompanionChoice() : null;
+  const chosenBuddy =
+    serverCompanionPrefs?.companionChoice ?? user?.companionChoice ?? localChoice;
+  const serverGender =
+    serverCompanionPrefs?.userGender === "male" || serverCompanionPrefs?.userGender === "female"
+      ? serverCompanionPrefs.userGender
+      : user?.userGender === "male" || user?.userGender === "female"
+      ? user.userGender
+      : null;
+  const learnerGender =
+    serverGender ?? (hydrated && rev >= 0 ? getLearnerGender() : "neutral");
   const resolvedCompanion = companionChoiceToAsset(chosenBuddy);
   const isTurnedOff = chosenBuddy === "off";
   const displayGender = overrideGender ?? resolvedCompanion;
-  const autoEnabled = hydrated && rev >= 0 ? getCompanionAutoEnabled() : false;
+  const autoEnabled = isTurnedOff
+    ? false
+    : serverCompanionPrefs?.companionChoice === "momo" ||
+      serverCompanionPrefs?.companionChoice === "mili"
+    ? true
+    : hydrated && rev >= 0
+    ? getCompanionAutoEnabled()
+    : false;
 
   const triggerExit = useCallback((isManualDismiss = false) => {
     if (isManualDismiss) {
@@ -95,7 +111,8 @@ export function AutonomousCompanionHost() {
       awayMs?: number;
       isAutonomous?: boolean;
     }) => {
-      const choice = getCompanionChoice();
+      const choice =
+        serverCompanionPrefs?.companionChoice ?? user?.companionChoice ?? getCompanionChoice();
       if (!opts.genderOverride && (choice === "off" || !choice)) return;
       if (!opts.genderOverride && !getConsentSnapshot().decided) return;
       const target = opts.genderOverride ?? companionChoiceToAsset(choice);
@@ -143,12 +160,12 @@ export function AutonomousCompanionHost() {
             decision.action,
             firstName,
             undefined,
-            getLearnerGender()
+            learnerGender
           )
       );
       setVisible(true);
     },
-    [user?.displayName]
+    [user?.displayName, user?.companionChoice, serverCompanionPrefs?.companionChoice, learnerGender]
   );
 
   useEffect(() => {

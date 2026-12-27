@@ -16,6 +16,7 @@ import {
   listCloudRankings,
   saveCloudRanking,
   saveCloudUserState,
+  updateCloudUserStateTx,
 } from "@/lib/serverFirestoreRest";
 import type { StudentRankingEntry } from "@/lib/types";
 
@@ -134,17 +135,38 @@ export async function PATCH(request: NextRequest) {
     const hostname = request.nextUrl.hostname;
     const nowIso = new Date().toISOString();
 
-    const [userState, currentRank] = await Promise.all([
-      getCloudUserState(sessionUser.uid),
+    const [currentRank] = await Promise.all([
       getCloudRanking(sessionUser.uid),
     ]);
 
-    if (userState) {
-      await saveCloudUserState({
-        ...userState,
-        anonymousRank,
-        updatedAt: nowIso,
+    if (typeof updateCloudUserStateTx === "function") {
+      const txRes = await updateCloudUserStateTx(sessionUser.uid, (fresh) => {
+        if (!fresh) return null;
+        return {
+          ...fresh,
+          anonymousRank,
+          updatedAt: nowIso,
+        };
       });
+      if (!txRes.ok && txRes.status === 503) {
+        const userState = await getCloudUserState(sessionUser.uid);
+        if (userState) {
+          await saveCloudUserState({
+            ...userState,
+            anonymousRank,
+            updatedAt: nowIso,
+          });
+        }
+      }
+    } else {
+      const userState = await getCloudUserState(sessionUser.uid);
+      if (userState) {
+        await saveCloudUserState({
+          ...userState,
+          anonymousRank,
+          updatedAt: nowIso,
+        });
+      }
     }
 
     if (currentRank) {

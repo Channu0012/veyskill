@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   accountKeyForEmail,
   createSignedSessionToken,
+  getSessionCookieOptions,
   hashPassword,
   SESSION_COOKIE_NAME,
   validateSameOrigin,
@@ -12,7 +13,6 @@ import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { saveCloudUserState, type CloudAuthAccount } from "@/lib/serverFirestoreRest";
 import type { VeyskillUser } from "@/lib/types";
 
-const COOKIE_MAX_AGE = 14 * 24 * 60 * 60;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest) {
@@ -136,14 +136,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    void saveCloudUserState({
+    await saveCloudUserState({
       uid,
       email,
       displayName,
       progressMap: {},
       customCourses: [],
       updatedAt: nowIso,
-    });
+    }).catch(() => false);
 
     const user: VeyskillUser = {
       uid,
@@ -159,13 +159,7 @@ export async function POST(request: NextRequest) {
       { ok: true, user },
       { headers: { "Cache-Control": "no-store" } }
     );
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: COOKIE_MAX_AGE,
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(request));
     return res;
   } catch {
     return NextResponse.json(

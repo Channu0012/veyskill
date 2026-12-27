@@ -3,6 +3,7 @@ import {
   accountKeyForEmail,
   createSignedSessionToken,
   getServerSessionPayload,
+  getSessionCookieOptions,
   hashPassword,
   SESSION_COOKIE_NAME,
   validateSameOrigin,
@@ -16,8 +17,6 @@ import {
 } from "@/lib/accountStore";
 import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import type { CloudAuthAccount } from "@/lib/serverFirestoreRest";
-
-const COOKIE_MAX_AGE = 14 * 24 * 60 * 60;
 
 export async function POST(request: NextRequest) {
   if (!validateSameOrigin(request)) {
@@ -123,6 +122,16 @@ export async function POST(request: NextRequest) {
       hasPassword: Boolean(newPasswordHash || existing?.hasPassword),
       emailVerified: existing?.emailVerified ?? sessionUser.emailVerified,
       certNameConfirmed: true,
+      ...(existing?.userGender === "male" || existing?.userGender === "female"
+        ? { userGender: existing.userGender, genderConfirmed: true }
+        : sessionUser.userGender
+        ? { userGender: sessionUser.userGender, genderConfirmed: true }
+        : {}),
+      ...(existing?.companionChoice
+        ? { companionChoice: existing.companionChoice }
+        : sessionUser.companionChoice
+        ? { companionChoice: sessionUser.companionChoice }
+        : {}),
       sessionVersion: baseVersion,
       createdAt: existing?.createdAt || nowIso,
       updatedAt: nowIso,
@@ -163,6 +172,8 @@ export async function POST(request: NextRequest) {
       displayName: newName,
       needsNameConfirmation: false,
       certNameConfirmed: true,
+      ...(updatedAccount.userGender ? { userGender: updatedAccount.userGender, genderConfirmed: true } : {}),
+      ...(updatedAccount.companionChoice ? { companionChoice: updatedAccount.companionChoice } : {}),
     };
     const token = createSignedSessionToken(nextUser, nextSessionVersion);
     const res = NextResponse.json(
@@ -173,13 +184,7 @@ export async function POST(request: NextRequest) {
       },
       { headers: { "Cache-Control": "no-store" } }
     );
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: COOKIE_MAX_AGE,
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(request));
     return res;
   } catch {
     return NextResponse.json(

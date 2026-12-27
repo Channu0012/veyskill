@@ -9,7 +9,46 @@ import type { VeyskillUser } from "@/lib/types";
 export const SESSION_COOKIE_NAME = "veyskill_session";
 export const OAUTH_STATE_COOKIE_NAME = "veyskill_oauth_state";
 export const OWNER_KEY_COOKIE_NAME = "veyskill_owner_key";
-const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
+const SESSION_RENEW_THRESHOLD_MS = 20 * 24 * 60 * 60 * 1000;
+
+export function isHttpsRequest(request: Request | NextRequest): boolean {
+  const fwdProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (fwdProto === "https") return true;
+  if (fwdProto === "http") return false;
+  try {
+    const u = new URL(request.url);
+    if (u.protocol === "https:") return true;
+    if (isLocalHostname(u.hostname)) return false;
+  } catch {
+    // Fall through to NODE_ENV default
+  }
+  return process.env.NODE_ENV === "production";
+}
+
+export function getSessionCookieOptions(
+  request: Request | NextRequest,
+  maxAge = SESSION_TTL_SECONDS
+): {
+  httpOnly: true;
+  sameSite: "lax";
+  secure: boolean;
+  path: "/";
+  maxAge: number;
+} {
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttpsRequest(request),
+    path: "/",
+    maxAge,
+  };
+}
+
+export function shouldRenewSession(expMs: number): boolean {
+  return expMs - Date.now() < SESSION_RENEW_THRESHOLD_MS;
+}
 
 export function isLocalHostname(hostname: string): boolean {
   const clean = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");

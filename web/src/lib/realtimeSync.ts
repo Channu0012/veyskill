@@ -18,9 +18,11 @@ import { progressRepo } from "@/lib/repositories/progressRepo";
 import {
   getCloudRanking,
   getCloudUserState,
+  getCloudUserStateStatus,
   listCloudRankings,
   saveCloudRanking,
   saveCloudUserState,
+  updateCloudUserStateTx,
   type CloudUserState,
 } from "@/lib/serverFirestoreRest";
 import type {
@@ -116,10 +118,21 @@ export async function recordServerActivityAndRanking(params: {
     const { user, hostname = "", activityDelta, tzOffsetMinutes } = params;
     const db = await getAdminDb();
 
-    const [prevState, prevRank, canonicalProgress, serverCertsSnap] = await Promise.all([
-      getCloudUserState(user.uid),
+    const [prevStateRes, prevRank, canonicalProgressRes, serverCertsSnap] = await Promise.all([
+      hasAdminCredentials() && typeof getCloudUserStateStatus === "function"
+        ? getCloudUserStateStatus(user.uid)
+        : getCloudUserState(user.uid).then((d) =>
+            d
+              ? { ok: true as const, data: d, notFound: false as const, status: 200 as const }
+              : { ok: false as const, data: null, notFound: true as const, status: 404 as const }
+          ),
       getCloudRanking(user.uid),
-      progressRepo.getAllCourseProgress(user.uid),
+      typeof progressRepo.getAllCourseProgressStatus === "function"
+        ? progressRepo.getAllCourseProgressStatus(user.uid)
+        : progressRepo.getAllCourseProgress(user.uid).then((data) => ({
+            ok: true as const,
+            data,
+          })),
       db
         ? db
             .collection("certificates")
@@ -130,43 +143,101 @@ export async function recordServerActivityAndRanking(params: {
         : Promise.resolve(null),
     ]);
 
+    // Never overwrite existing user history on a transient read outage
+    if (
+      hasAdminCredentials() &&
+      ((!prevStateRes.ok && !prevStateRes.notFound) || !canonicalProgressRes.ok)
+    ) {
+      return null;
+    }
+    const prevState = prevStateRes.ok ? prevStateRes.data : null;
+    const canonicalProgress = canonicalProgressRes.ok ? canonicalProgressRes.data : {};
+
     const serverCertCount = serverCertsSnap
       ? serverCertsSnap.size
       : prevRank?.certificatesCount ?? 0;
 
     const todayKey = computeDateKey(tzOffsetMinutes);
-    const nextStreak = evaluateStreakTransition(
-      prevState?.streakState,
-      activityDelta > 0,
-      todayKey,
-      {
-        activityDelta: Math.max(0, activityDelta),
-        focusMinutesByDay: params.focusMinutesByDay,
-        incomingActivityCountsByDay: params.incomingActivityCountsByDay,
-      }
-    );
-
-    const xpSnapshot = computeUserXpFromProgress(
-      canonicalProgress,
-      serverCertCount,
-      nextStreak.currentDays
-    );
-
-    const anonymousRank = Boolean(prevState?.anonymousRank ?? prevRank?.anonymousRank);
     const nowIso = new Date().toISOString();
 
-    const statePayload: CloudUserState = {
-      uid: user.uid,
-      email: user.email,
-      displayName: user.displayName,
-      progressMap: canonicalProgress,
-      customCourses: Array.isArray(prevState?.customCourses) ? prevState.customCourses : [],
-      streakState: nextStreak,
-      ...(prevState?.companionPrefs ? { companionPrefs: prevState.companionPrefs } : {}),
-      xpTotal: xpSnapshot.totalXp,
-      anonymousRank,
-      updatedAt: nowIso,
-    };
+    let nextStreak: StreakState;
+    let anonymousRank: boolean;
+    let xpSnapshot: ReturnType<typeof computeUserXpFromProgress>;
+    let persistedUser = false;
+
+    if (hasAdminCredentials() && typeof updateCloudUserStateTx === "function") {
+      const txRes = await updateCloudUserStateTx(user.uid, (freshPrev) => {
+        const computedStreak = evaluateStreakTransition(
+          freshPrev?.streakState ?? prevState?.streakState,
+          activityDelta > 0,
+          todayKey,
+          {
+            activityDelta: Math.max(0, activityDelta),
+            focusMinutesByDay: params.focusMinutesByDay,
+            incomingActivityCountsByDay: params.incomingActivityCountsByDay,
+          }
+        );
+        const computedXp = computeUserXpFromProgress(
+          canonicalProgress,
+          serverCertCount,
+          computedStreak.currentDays
+        );
+        const anon = Boolean(freshPrev?.anonymousRank ?? prevRank?.anonymousRank);
+        return {
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+          progressMap: canonicalProgress,
+          customCourses: Array.isArray(freshPrev?.customCourses) ? freshPrev.customCourses : [],
+          streakState: computedStreak,
+          ...(freshPrev?.companionPrefs ? { companionPrefs: freshPrev.companionPrefs } : {}),
+          xpTotal: computedXp.totalXp,
+          anonymousRank: anon,
+          updatedAt: nowIso,
+        };
+      });
+      if (!txRes.ok || !txRes.data || !txRes.data.streakState) {
+        return null;
+      }
+      persistedUser = true;
+      nextStreak = txRes.data.streakState;
+      anonymousRank = Boolean(txRes.data.anonymousRank);
+      xpSnapshot = computeUserXpFromProgress(
+        canonicalProgress,
+        serverCertCount,
+        nextStreak.currentDays
+      );
+    } else {
+      nextStreak = evaluateStreakTransition(
+        prevState?.streakState,
+        activityDelta > 0,
+        todayKey,
+        {
+          activityDelta: Math.max(0, activityDelta),
+          focusMinutesByDay: params.focusMinutesByDay,
+          incomingActivityCountsByDay: params.incomingActivityCountsByDay,
+        }
+      );
+      xpSnapshot = computeUserXpFromProgress(
+        canonicalProgress,
+        serverCertCount,
+        nextStreak.currentDays
+      );
+      anonymousRank = Boolean(prevState?.anonymousRank ?? prevRank?.anonymousRank);
+      const statePayload: CloudUserState = {
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        progressMap: canonicalProgress,
+        customCourses: Array.isArray(prevState?.customCourses) ? prevState.customCourses : [],
+        streakState: nextStreak,
+        ...(prevState?.companionPrefs ? { companionPrefs: prevState.companionPrefs } : {}),
+        xpTotal: xpSnapshot.totalXp,
+        anonymousRank,
+        updatedAt: nowIso,
+      };
+      persistedUser = await saveCloudUserState(statePayload);
+    }
 
     const rankingEntry: StudentRankingEntry = {
       uid: user.uid,
@@ -184,10 +255,7 @@ export async function recordServerActivityAndRanking(params: {
       updatedAt: nowIso,
     };
 
-    const [persistedUser, persistedRank] = await Promise.all([
-      saveCloudUserState(statePayload),
-      saveCloudRanking(rankingEntry),
-    ]);
+    const persistedRank = await saveCloudRanking(rankingEntry);
 
     if (!persistedRank && !hasAdminCredentials()) {
       writeLocalRanking(rankingEntry, hostname);
