@@ -705,20 +705,22 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
         </section>
       </main>
 
-      <AskVeyskillDrawer
-        key={`${course.slug}:overview`}
-        mode="drawer"
-        isOpen={tutorOpen}
-        onClose={() => setTutorOpen(false)}
-        courseTitle={course.title}
-        lessonTitle={firstLesson?.title ?? course.title}
-        lessonSummary={course.subtitle}
-        youtubeId={firstLesson?.youtubeId ?? course.primaryYoutubeId}
-        startSeconds={firstLesson?.startSeconds}
-        endSeconds={firstLesson?.endSeconds}
-        chapters={firstLesson?.chapters ?? []}
-        quiz={firstLesson?.quiz ?? []}
-      />
+      {user && tutorOpen && (
+        <AskVeyskillDrawer
+          key={`${course.slug}:overview`}
+          mode="drawer"
+          isOpen={tutorOpen}
+          onClose={() => setTutorOpen(false)}
+          courseTitle={course.title}
+          lessonTitle={firstLesson?.title ?? course.title}
+          lessonSummary={course.subtitle}
+          youtubeId={firstLesson?.youtubeId ?? course.primaryYoutubeId}
+          startSeconds={firstLesson?.startSeconds}
+          endSeconds={firstLesson?.endSeconds}
+          chapters={firstLesson?.chapters ?? []}
+          quiz={firstLesson?.quiz ?? []}
+        />
+      )}
 
       <Footer />
     </div>

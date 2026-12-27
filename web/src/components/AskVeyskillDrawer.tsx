@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Clock, RotateCcw, Sparkles, X } from "lucide-react";
+import { useVeyskillAuth } from "@/lib/authContext";
 import type {
   ChapterTimestamp,
   QuizQuestion,
@@ -94,6 +95,7 @@ export function AskVeyskillDrawer({
   onJumpToTimeLabel,
   darkSurface = false,
 }: AskVeyskillDrawerProps) {
+  const { user } = useVeyskillAuth();
   const [hydratedTranscript, setHydratedTranscript] = useState<TranscriptSegment[]>(
     transcriptSegments ?? []
   );
@@ -104,6 +106,8 @@ export function AskVeyskillDrawer({
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!user) return;
+    if (mode === "drawer" && !isOpen) return;
     if ((transcriptSegments?.length ?? 0) > 0 || !youtubeId) return;
     let active = true;
     const params = new URLSearchParams({ videoId: youtubeId });
@@ -124,7 +128,7 @@ export function AskVeyskillDrawer({
     return () => {
       active = false;
     };
-  }, [youtubeId, startSeconds, endSeconds, transcriptSegments]);
+  }, [user, mode, isOpen, youtubeId, startSeconds, endSeconds, transcriptSegments]);
 
   useEffect(() => {
     if (mode !== "drawer" || !isOpen || !onClose) return;

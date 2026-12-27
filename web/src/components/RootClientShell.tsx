@@ -22,5 +22,3 @@ export function RootClientShell({ children }: { children: React.ReactNode }) {
     </AuthProvider>
   );
 }
-
-export default RootClientShell;

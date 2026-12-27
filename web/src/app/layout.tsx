@@ -3,7 +3,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/source-sans-3";
 import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/jetbrains-mono";
-import RootClientShell from "@/components/RootClientShell";
+import { RootClientShell } from "@/components/RootClientShell";
 import {
   FOUNDER_NAME,
   SITE_DESCRIPTION,
