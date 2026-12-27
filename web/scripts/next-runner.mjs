@@ -39,7 +39,7 @@ if (nativeBlocked && existsSync(wasmDir)) {
 }
 
 if (
-  (subcommand === "build" || subcommand === "dev") &&
+  (subcommand === "build" || (subcommand === "dev" && nativeBlocked)) &&
   !args.includes("--webpack") &&
   !args.includes("--turbopack")
 ) {
