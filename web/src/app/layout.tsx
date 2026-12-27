@@ -1,9 +1,15 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/source-sans-3";
 import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/jetbrains-mono";
-import { RootClientShell } from "@/components/RootClientShell";
+import { AuthProvider } from "@/components/AuthProvider";
+import { AutonomousCompanionHost } from "@/components/AutonomousCompanionHost";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { FocusGenieDock } from "@/components/FocusGenieDock";
+import { NavigationProgressBar } from "@/components/NavigationProgressBar";
+import { PwaRegistrar } from "@/components/PwaRegistrar";
 import {
   FOUNDER_NAME,
   SITE_DESCRIPTION,
@@ -124,7 +130,16 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full antialiased bg-white">
       <body className="min-h-full flex flex-col bg-white text-[#0B1220] selection:bg-indigo-100 selection:text-indigo-950">
-        <RootClientShell>{children}</RootClientShell>
+        <AuthProvider>
+          <Suspense fallback={null}>
+            <NavigationProgressBar />
+          </Suspense>
+          {children}
+          <AutonomousCompanionHost />
+          <FocusGenieDock />
+          <CookieConsentBanner />
+          <PwaRegistrar />
+        </AuthProvider>
       </body>
     </html>
   );
