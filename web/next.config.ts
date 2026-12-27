@@ -9,7 +9,7 @@ const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "media-src 'self' blob: data: https:",
-  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://accounts.google.com",
+  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://accounts.google.com https://*.firebasedatabase.app https://*.firebaseio.com",
   "connect-src 'self' https: wss:",
   "worker-src 'self' blob:",
   "object-src 'none'",
