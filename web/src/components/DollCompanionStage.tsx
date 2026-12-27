@@ -94,6 +94,14 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
         clipName = "coffee";
         durationMs = 4050;
         break;
+      case "angry":
+        clipName = "angry";
+        durationMs = 4050;
+        break;
+      case "missyou":
+        clipName = "missyou";
+        durationMs = 4050;
+        break;
     }
   } else {
     switch (action) {
@@ -152,6 +160,14 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
       case "reading":
       case "coffee":
         clipName = "reading";
+        durationMs = 4050;
+        break;
+      case "angry":
+        clipName = "angry";
+        durationMs = 4050;
+        break;
+      case "missyou":
+        clipName = "missyou";
         durationMs = 4050;
         break;
     }
@@ -354,7 +370,8 @@ export function DollCompanionStage({
   const handleHeartTap = () => {
     const nextText = pickReactionComeback(
       gender,
-      heartOverride?.key === mediaInstanceKey ? heartOverride.text : undefined
+      heartOverride?.key === mediaInstanceKey ? heartOverride.text : undefined,
+      action ?? undefined
     );
     setHeartOverride({ key: mediaInstanceKey, text: nextText });
     setHeartPop(true);
@@ -366,6 +383,22 @@ export function DollCompanionStage({
     action === "heart" ||
     action === "heart-hands" ||
     action === "celebrate";
+  const isAngryMood = action === "angry";
+  const isMissYouMood = action === "missyou";
+  const badgeDotClass = isAngryMood
+    ? "bg-orange-500"
+    : isMissYouMood
+    ? "bg-sky-500"
+    : gender === "girl" || isHeartBeat
+    ? "bg-rose-400"
+    : "bg-indigo-500";
+  const badgeTextClass = isAngryMood
+    ? "text-orange-600"
+    : isMissYouMood
+    ? "text-sky-600"
+    : gender === "girl" || isHeartBeat
+    ? "text-rose-500"
+    : "text-indigo-600";
 
   const alignCol = align === "right" ? "items-end" : "items-start";
   const stageJustify = align === "right" ? "justify-end" : "justify-start";
@@ -392,16 +425,12 @@ export function DollCompanionStage({
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-1.5">
             <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                gender === "girl" || isHeartBeat ? "bg-rose-400" : "bg-indigo-500"
-              }`}
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${badgeDotClass}`}
               aria-hidden="true"
             />
             <span
               data-testid="companion-name-badge"
-              className={`text-[10px] font-extrabold uppercase tracking-[0.12em] ${
-                gender === "girl" || isHeartBeat ? "text-rose-500" : "text-indigo-600"
-              }`}
+              className={`text-[10px] font-extrabold uppercase tracking-[0.12em] ${badgeTextClass}`}
             >
               {buddyName}
             </span>

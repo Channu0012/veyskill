@@ -6,7 +6,7 @@ import type { CompanionPreference } from "@/lib/types";
  * Bump whenever companion video files are replaced so browsers & CDN edge
  * immediately fetch the fresh compressed clips instead of old cached entries.
  */
-export const COMPANION_ASSET_VERSION = "v15";
+export const COMPANION_ASSET_VERSION = "v16";
 
 export function withCompanionVersion(path: string): string {
   return path.includes("?") ? path : `${path}?v=${COMPANION_ASSET_VERSION}`;
@@ -129,6 +129,8 @@ export function preloadCompanionPack(
           "cheer",
           "certificate",
           "checkin",
+          "angry",
+          "missyou",
         ]
       : [
           "welcome",
@@ -143,6 +145,8 @@ export function preloadCompanionPack(
           "thumbsup",
           "coffee",
           "certificate",
+          "angry",
+          "missyou",
         ];
 
   const runQueue = async () => {

@@ -25,6 +25,42 @@ const REACTION_COMEBACKS_MOMO = [
   "Best study partner ever.",
 ];
 
+const ANGRY_COMEBACKS_MILI = [
+  "Okay fine… you win!",
+  "Mad? Gone instantly.",
+  "Hmph… maybe I smiled.",
+  "Apology accepted, cutie!",
+  "Caught blushing mid-pout.",
+  "Alright, you're forgiven!",
+];
+
+const ANGRY_COMEBACKS_MOMO = [
+  "Fine, can't stay mad!",
+  "One heart broke my pout.",
+  "Okay okay, I'm smiling!",
+  "Forgiven—don't do it again!",
+  "You always disarm me.",
+  "Mad? Forgot why already.",
+];
+
+const MISSYOU_COMEBACKS_MILI = [
+  "Okay, way better now!",
+  "Missed that heart so much.",
+  "Biggest hug right back.",
+  "Smile officially restored!",
+  "Stay right here with me.",
+  "That fixed everything fast.",
+];
+
+const MISSYOU_COMEBACKS_MOMO = [
+  "Feeling way better now!",
+  "Instant mood upgrade!",
+  "Sending the warmest hug.",
+  "Okay, I'm grinning again.",
+  "Never leave too long!",
+  "Heart officially recharged.",
+];
+
 const MILI_LINES: Record<CompanionAction, string[]> = {
   welcome: [
     "Hey cutie, missed you!",
@@ -133,6 +169,34 @@ const MILI_LINES: Record<CompanionAction, string[]> = {
     "Studying beside you hits different.",
     "Smart looks adorable today.",
     "Quietly rooting for you.",
+  ],
+  angry: [
+    "Hey! Stop ignoring me, cutie!",
+    "Hmph! Look at me first!",
+    "Excuse me—where's my attention?",
+    "Getting jealous of that tab!",
+    "Pout mode officially activated.",
+    "One smile or I stay mad!",
+    "Too busy to flirt back?",
+    "Fine, I'll cross my arms.",
+    "Hey genius, don't forget me!",
+    "I demand a cute break!",
+    "Stealing glances? Say hi already!",
+    "Cute when mad? Don't test me.",
+  ],
+  missyou: [
+    "I miss you already, cutie.",
+    "Come back—it's quiet here.",
+    "Missed that cute smile today.",
+    "Studying feels lonely solo.",
+    "Just wanted to see you.",
+    "My heart missed a beat.",
+    "Stay a little longer, okay?",
+    "Missing my favorite person!",
+    "Don't leave me hanging here.",
+    "Promise you'll come right back?",
+    "Low battery—need your smile.",
+    "Kinda obsessed with missing you.",
   ],
 };
 
@@ -245,6 +309,34 @@ const MOMO_LINES: Record<CompanionAction, string[]> = {
     "Smart looks great today.",
     "Quietly rooting for you.",
   ],
+  angry: [
+    "Hey! Quit ignoring me already!",
+    "Hmph—am I invisible now?",
+    "Jealous of your screen right now.",
+    "Excuse me, where's my hello?",
+    "Arms crossed till you smile.",
+    "Too focused to flirt back?",
+    "One wink and I forgive you.",
+    "I'm pouting—yes, officially.",
+    "Stop ghosting your favorite guy!",
+    "Don't make me stay grumpy.",
+    "Hey superstar, look over here!",
+    "Cute when angry? Guilty.",
+  ],
+  missyou: [
+    "I miss you already, cutie.",
+    "It's too quiet without you.",
+    "Missed my favorite smile today.",
+    "Hey—don't vanish on me.",
+    "My screen feels empty solo.",
+    "Just popped in—missed you.",
+    "Stay a little longer, okay?",
+    "Missing your energy right now.",
+    "Come back and cheer me up?",
+    "Low mood—cured by your smile.",
+    "Hate when you're away long.",
+    "Can't wait to see you next.",
+  ],
 };
 
 function readUsedSet(): Set<string> {
@@ -262,7 +354,7 @@ function readUsedSet(): Set<string> {
 function writeUsedSet(set: Set<string>): void {
   if (typeof window === "undefined") return;
   try {
-    const arr = Array.from(set).slice(-40);
+    const arr = Array.from(set).slice(-80);
     window.sessionStorage.setItem(USED_KEY, JSON.stringify(arr));
   } catch {
     // Ignore storage quota errors
@@ -328,9 +420,17 @@ export function pickFreshCompanionLine(
 
 export function pickReactionComeback(
   gender: "boy" | "girl",
-  exclude?: string
+  exclude?: string,
+  action?: CompanionAction
 ): string {
-  const pool = gender === "girl" ? REACTION_COMEBACKS_MILI : REACTION_COMEBACKS_MOMO;
+  let pool: string[];
+  if (action === "angry") {
+    pool = gender === "girl" ? ANGRY_COMEBACKS_MILI : ANGRY_COMEBACKS_MOMO;
+  } else if (action === "missyou") {
+    pool = gender === "girl" ? MISSYOU_COMEBACKS_MILI : MISSYOU_COMEBACKS_MOMO;
+  } else {
+    pool = gender === "girl" ? REACTION_COMEBACKS_MILI : REACTION_COMEBACKS_MOMO;
+  }
   const candidates = exclude ? pool.filter((l) => l !== exclude) : pool;
   return candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
 }

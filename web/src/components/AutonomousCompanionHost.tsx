@@ -29,8 +29,10 @@ const SESSION_WELCOME_KEY = "veyskill_buddy_welcomed_session";
 
 const MILI_ACTIONS: CompanionAction[] = [
   "kiss",
+  "angry",
   "focus",
   "coffee",
+  "missyou",
   "search",
   "reading",
   "thinking",
@@ -44,8 +46,10 @@ const MILI_ACTIONS: CompanionAction[] = [
 
 const MOMO_ACTIONS: CompanionAction[] = [
   "heart-hands",
+  "angry",
   "focus",
   "cheer",
+  "missyou",
   "search",
   "reading",
   "thinking",
@@ -86,6 +90,8 @@ export function AutonomousCompanionHost() {
   const lastEventAtRef = useRef<number>(0);
   const lastActionRef = useRef<CompanionAction | null>(null);
   const bagIndexRef = useRef<number>(0);
+  const hiddenAtRef = useRef<number>(0);
+  const lastReturnGreetingAtRef = useRef<number>(0);
 
   const profileGender = hydrated && rev >= 0 ? getUserGenderProfile() : null;
   const resolvedCompanion = resolveSameGenderCompanion(profileGender);
@@ -305,6 +311,16 @@ export function AutonomousCompanionHost() {
         }, randomRangeMs(6, 9))
       );
 
+      // Mid-session cute angry / miss-you check-in: random 10-13 min
+      track(
+        setTimeout(() => {
+          if (cancelled || document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
+          if (insideLearningVideo || isActiveRef.current) return;
+          const mood: CompanionAction = Math.random() < 0.55 ? "angry" : "missyou";
+          showCompanion(mood);
+        }, randomRangeMs(10, 13))
+      );
+
       // Recurring varied flirting rotation: fresh random 8-13 min each cycle
       const scheduleNextCycle = () => {
         if (cancelled) return;
@@ -371,6 +387,52 @@ export function AutonomousCompanionHost() {
       cancelled = true;
       for (const id of activeTimers) clearTimeout(id);
     };
+  }, [
+    hydrated,
+    hiddenByRoute,
+    insideLearningVideo,
+    cookieDecided,
+    resolvedCompanion,
+    autoEnabled,
+    cadence,
+    showCompanion,
+  ]);
+
+  // Welcome-back "I miss you" / cute angry pout when returning after being away >= 60s
+  useEffect(() => {
+    if (!hydrated || hiddenByRoute || !cookieDecided) return;
+    if (resolvedCompanion === "hidden" || !autoEnabled) return;
+    if (cadence === "milestones") return;
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      const hiddenAt = hiddenAtRef.current;
+      hiddenAtRef.current = 0;
+      if (!hiddenAt) return;
+      const awayMs = Date.now() - hiddenAt;
+      if (awayMs < 60_000) return;
+      if (getCompanionSnoozeUntilMs() > 0 || isActiveRef.current || insideLearningVideo) return;
+      if (Date.now() - lastReturnGreetingAtRef.current < 120_000) return;
+
+      lastReturnGreetingAtRef.current = Date.now();
+      const mood: CompanionAction =
+        awayMs >= 180_000
+          ? Math.random() < 0.65
+            ? "missyou"
+            : "angry"
+          : "missyou";
+      setTimeout(() => {
+        if (document.visibilityState === "visible" && !isActiveRef.current) {
+          showCompanion(mood);
+        }
+      }, 650);
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [
     hydrated,
     hiddenByRoute,

@@ -67,7 +67,9 @@ export type CompanionAction =
   | "certificate"
   | "thumbsup"
   | "coffee"
-  | "reading";
+  | "reading"
+  | "angry"
+  | "missyou";
 
 export type CompanionTriggerAction = CompanionAction;
 

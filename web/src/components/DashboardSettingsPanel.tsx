@@ -56,6 +56,8 @@ const BOY_CLIPS: { id: CompanionAction; label: string }[] = [
   { id: "water", label: "Water Reminder" },
   { id: "certificate", label: "Gold Diploma" },
   { id: "checkin", label: "Smartwatch" },
+  { id: "angry", label: "Cute Angry" },
+  { id: "missyou", label: "Miss You" },
 ];
 
 const GIRL_CLIPS: { id: CompanionAction; label: string }[] = [
@@ -71,6 +73,8 @@ const GIRL_CLIPS: { id: CompanionAction; label: string }[] = [
   { id: "celebrate", label: "Heart Cheer" },
   { id: "kiss", label: "Flying Kiss" },
   { id: "water", label: "Water Reminder" },
+  { id: "angry", label: "Cute Angry" },
+  { id: "missyou", label: "Miss You" },
 ];
 
 export function DashboardSettingsPanel() {
