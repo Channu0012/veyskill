@@ -474,7 +474,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
     triggerCompanionEvent(
       "kiss",
       "Blowing you a sweet little kiss—creating your course syllabus!",
-      { force: true }
+      { kind: "course_create" }
     );
 
     const runId = pipelineRunIdRef.current;
@@ -1498,7 +1498,7 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
       triggerCompanionEvent(
         "kiss",
         "Blowing you a sweet little kiss—opening your course syllabus!",
-        { force: true }
+        { kind: "course_create" }
       );
       navTimerRef.current = setTimeout(() => {
         router.push(`/courses/${data.course!.slug}`);

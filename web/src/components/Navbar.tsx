@@ -395,7 +395,7 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
     action: "celebrate" | "create" | "thumbsup" | "search",
     msg: string
   ) => {
-    triggerCompanionEvent(action, msg, { onceKey: key });
+    triggerCompanionEvent(action, msg, { onceKey: key, kind: "nav" });
   };
 
   const handleSearchSubmit = (e: FormEvent) => {
@@ -532,7 +532,6 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 href="/create"
                 onClick={() => {
                   setExploreOpen(false);
-                  triggerCompanionEvent("kiss", undefined, { force: true });
                 }}
                 className={`relative py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   pathname === "/create"
@@ -1537,7 +1536,6 @@ export function Navbar({ initialQuery = "" }: NavbarProps) {
                 href="/create"
                 onClick={() => {
                   setMobileOpen(false);
-                  triggerCompanionEvent("kiss", undefined, { force: true });
                 }}
                 className="px-3.5 py-2.5 rounded-lg text-[#4F46E5] hover:bg-indigo-50"
               >

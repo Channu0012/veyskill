@@ -346,7 +346,9 @@ export function LearningStudioClient({ slug, initialCourse }: LearningStudioClie
         return;
       }
       saveAuthoritativeCertificate(cloudRes.cert);
-      triggerCompanionEvent("celebrate", "Certificate earned! So proud!");
+      triggerCompanionEvent("celebrate", "Certificate earned! So proud!", {
+        kind: "achievement",
+      });
       router.push(cloudRes.cert.verifyPath);
     } catch (err) {
       setClaimError(

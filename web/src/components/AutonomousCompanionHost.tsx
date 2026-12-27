@@ -10,12 +10,19 @@ import {
   COMPANION_EVENT_NAME,
   companionChoiceToAsset,
   getCompanionAutoEnabled,
-  getCompanionCadence,
   getCompanionChoice,
   getCompanionSnoozeUntilMs,
-  getCompanionSoundEnabled,
   getLearnerGender,
 } from "@/lib/activity";
+import {
+  evaluateCompanionMoment,
+  readCompanionBrain,
+  recordCompanionDismissState,
+  recordCompanionShownState,
+  touchCompanionLastSeen,
+  writeCompanionBrain,
+  type CompanionTriggerKind,
+} from "@/lib/companionBrain";
 import {
   pickFreshCompanionLine,
   randomRangeMs,
@@ -26,51 +33,13 @@ import { getConsentSnapshot, subscribeConsent } from "@/lib/consent";
 import { useStorageRevision } from "@/lib/useStorage";
 
 const HIDDEN_ROUTE_PREFIXES = ["/login", "/signup", "/c/", "/verify/"];
-const SESSION_WELCOME_KEY = "veyskill_buddy_welcomed_session";
-
-const MILI_ACTIONS: CompanionAction[] = [
-  "kiss",
-  "angry",
-  "focus",
-  "coffee",
-  "missyou",
-  "search",
-  "reading",
-  "thinking",
-  "thumbsup",
-  "celebrate",
-  "create",
-  "certificate",
-  "water",
-  "welcome",
-];
-
-const MOMO_ACTIONS: CompanionAction[] = [
-  "heart-hands",
-  "angry",
-  "focus",
-  "cheer",
-  "missyou",
-  "search",
-  "reading",
-  "thinking",
-  "quiz",
-  "celebrate",
-  "create",
-  "certificate",
-  "checkin",
-  "water",
-  "welcome",
-];
-
-const MILI_WORK_ACTIONS: CompanionAction[] = ["coffee", "reading", "create", "focus"];
-const MOMO_WORK_ACTIONS: CompanionAction[] = ["reading", "create", "focus", "heart-hands"];
 
 /**
- * Clean 720p Retina Momo & Mili companion host (bottom-LEFT).
- * - Strictly ONE doll, ONE time.
- * - Organic varied timing (never robotic clockwork) & non-repeating short flirting lines.
- * - Sound toggle & snooze live cleanly inside Dashboard -> Settings -> Momo & Mili.
+ * Silent, mood-aware Momo & Mili companion host (bottom-LEFT).
+ * - Never replays on refresh / new tabs and never flashes sad/angry on opens.
+ * - Ties happy, kiss, heart, focus, water, and rare miss-you/angry reactions to
+ *   genuine moments and sustained study blocks via companionBrain.
+ * - Always silent on entrance and exit.
  */
 export function AutonomousCompanionHost() {
   const pathname = usePathname() || "/";
@@ -88,11 +57,7 @@ export function AutonomousCompanionHost() {
 
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isActiveRef = useRef<boolean>(false);
-  const lastEventAtRef = useRef<number>(0);
-  const lastActionRef = useRef<CompanionAction | null>(null);
-  const bagIndexRef = useRef<number>(0);
   const hiddenAtRef = useRef<number>(0);
-  const lastReturnGreetingAtRef = useRef<number>(0);
 
   const chosenBuddy = hydrated && rev >= 0 ? getCompanionChoice() : null;
   const learnerGender = hydrated && rev >= 0 ? getLearnerGender() : "neutral";
@@ -100,10 +65,12 @@ export function AutonomousCompanionHost() {
   const isTurnedOff = chosenBuddy === "off";
   const displayGender = overrideGender ?? resolvedCompanion;
   const autoEnabled = hydrated && rev >= 0 ? getCompanionAutoEnabled() : false;
-  const cadence = hydrated && rev >= 0 ? getCompanionCadence() : "charming";
-  const soundEnabled = hydrated && rev >= 0 ? getCompanionSoundEnabled() : true;
 
-  const triggerExit = useCallback(() => {
+  const triggerExit = useCallback((isManualDismiss = false) => {
+    if (isManualDismiss) {
+      const next = recordCompanionDismissState(readCompanionBrain());
+      writeCompanionBrain(next);
+    }
     if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
     setExiting(true);
     exitTimerRef.current = setTimeout(() => {
@@ -114,26 +81,42 @@ export function AutonomousCompanionHost() {
     }, 340);
   }, []);
 
-  const showCompanion = useCallback(
-    (
-      nextAction: CompanionAction,
-      customMessage?: string,
-      genderOverride?: "boy" | "girl",
-      allowReplace = false,
-      onceKey?: string
-    ) => {
+  const handleComplete = useCallback(() => triggerExit(false), [triggerExit]);
+  const handleDismiss = useCallback(() => triggerExit(true), [triggerExit]);
+
+  const showMoment = useCallback(
+    (opts: {
+      kind: CompanionTriggerKind;
+      requestedAction?: CompanionAction;
+      customMessage?: string;
+      genderOverride?: "boy" | "girl";
+      allowReplace?: boolean;
+      onceKey?: string;
+      awayMs?: number;
+      isAutonomous?: boolean;
+    }) => {
       const choice = getCompanionChoice();
-      if (!genderOverride && (choice === "off" || !choice)) return;
-      if (!genderOverride && !getConsentSnapshot().decided) return;
-      const target = genderOverride ?? companionChoiceToAsset(choice);
+      if (!opts.genderOverride && (choice === "off" || !choice)) return;
+      if (!opts.genderOverride && !getConsentSnapshot().decided) return;
+      const target = opts.genderOverride ?? companionChoiceToAsset(choice);
       if (target === "hidden") return;
       if (document.visibilityState === "hidden") return;
 
-      // STRICT one-doll-one-time guard
-      if (isActiveRef.current && !allowReplace) return;
+      // STRICT one-doll-one-time guard unless manually replacing
+      if (isActiveRef.current && !opts.allowReplace) return;
 
-      if (onceKey) {
-        const storageKey = `veyskill_buddy_once_${onceKey}`;
+      const brain = readCompanionBrain();
+      const decision = evaluateCompanionMoment({
+        state: brain,
+        assetGender: target,
+        kind: opts.kind,
+        requestedAction: opts.requestedAction,
+        awayMs: opts.awayMs,
+      });
+      if (!decision.allow || !decision.action) return;
+
+      if (opts.onceKey) {
+        const storageKey = `veyskill_buddy_once_${opts.onceKey}`;
         try {
           if (window.sessionStorage.getItem(storageKey) === "1") return;
           window.sessionStorage.setItem(storageKey, "1");
@@ -144,18 +127,20 @@ export function AutonomousCompanionHost() {
 
       if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
       isActiveRef.current = true;
-      lastEventAtRef.current = Date.now();
-      lastActionRef.current = nextAction;
+      writeCompanionBrain(
+        recordCompanionShownState(brain, decision.action, Boolean(opts.isAutonomous))
+      );
+
       setExiting(false);
-      setOverrideGender(genderOverride ?? null);
-      setAction(nextAction);
+      setOverrideGender(opts.genderOverride ?? null);
+      setAction(decision.action);
       setReactionKey((k) => k + 1);
       const firstName = user?.displayName?.split(" ")[0];
       setMessage(
-        customMessage ||
+        opts.customMessage ||
           pickFreshCompanionLine(
             target,
-            nextAction,
+            decision.action,
             firstName,
             undefined,
             getLearnerGender()
@@ -193,6 +178,22 @@ export function AutonomousCompanionHost() {
     };
   }, []);
 
+  // Keep lastSeenAt current while actively using Veyskill (never touches lastShownAt)
+  useEffect(() => {
+    if (!hydrated || !cookieDecided) return;
+    const onHide = () => {
+      if (document.visibilityState === "hidden") {
+        touchCompanionLastSeen();
+      }
+    };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [hydrated, cookieDecided]);
+
   useEffect(() => {
     const handler = (ev: Event) => {
       const detail = (
@@ -201,27 +202,40 @@ export function AutonomousCompanionHost() {
           message?: string;
           genderOverride?: "boy" | "girl";
           onceKey?: string;
+          kind?: CompanionTriggerKind;
         }>
       ).detail;
       if (!detail?.action) return;
-      showCompanion(
-        detail.action,
-        detail.message,
-        detail.genderOverride,
-        Boolean(detail.genderOverride),
-        detail.onceKey
-      );
+      const inferredKind: CompanionTriggerKind =
+        detail.kind ??
+        (detail.onceKey?.startsWith("nav-")
+          ? "nav"
+          : detail.action === "certificate" || detail.action === "celebrate"
+          ? "achievement"
+          : detail.action === "kiss"
+          ? "course_create"
+          : detail.action === "focus"
+          ? "focus_start"
+          : "achievement");
+      showMoment({
+        kind: inferredKind,
+        requestedAction: detail.action,
+        customMessage: detail.message,
+        genderOverride: detail.genderOverride,
+        allowReplace: inferredKind === "manual" || Boolean(detail.genderOverride),
+        onceKey: detail.onceKey,
+        isAutonomous: false,
+      });
     };
     window.addEventListener(COMPANION_EVENT_NAME, handler);
     return () => window.removeEventListener(COMPANION_EVENT_NAME, handler);
-  }, [showCompanion]);
+  }, [showMoment]);
 
   const hiddenByRoute = HIDDEN_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   const insideLearningVideo = pathname.startsWith("/learn/");
 
   useEffect(() => {
     if (!hydrated || hiddenByRoute || resolvedCompanion === "hidden") return;
-    // Never eagerly fetch companion video bytes on public SEO/landing pages or mobile/save-data connections.
     const isWorkspaceRoute =
       pathname.startsWith("/dashboard") ||
       pathname.startsWith("/learn/") ||
@@ -236,38 +250,22 @@ export function AutonomousCompanionHost() {
     preloadCompanionPack(resolvedCompanion, !isSafariOnly);
   }, [hydrated, hiddenByRoute, pathname, resolvedCompanion]);
 
-  // Welcome once per session with organic 0.9s - 1.8s delay & time-of-day flirting line
+  // Mood-aware initial arrival: NEVER replays on refresh, NEVER flashes sad on normal opens
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
     if (resolvedCompanion === "hidden" || !autoEnabled) return;
-    if (cadence === "milestones") return;
     if (getCompanionSnoozeUntilMs() > 0) return;
 
-    try {
-      if (window.sessionStorage.getItem(SESSION_WELCOME_KEY) === "1") return;
-    } catch {
-      return;
-    }
-
-    const delayMs = 900 + Math.floor(Math.random() * 900);
+    const initialBrain = readCompanionBrain();
+    const awayMs = initialBrain.lastSeenAt > 0 ? Date.now() - initialBrain.lastSeenAt : 0;
+    const delayMs = 1400 + Math.floor(Math.random() * 1200);
     const t = setTimeout(() => {
-      try {
-        if (window.sessionStorage.getItem(SESSION_WELCOME_KEY) === "1") return;
-        window.sessionStorage.setItem(SESSION_WELCOME_KEY, "1");
-      } catch {
-        return;
-      }
-      const firstName = user?.displayName?.split(" ")[0];
-      showCompanion(
-        "welcome",
-        pickFreshCompanionLine(
-          resolvedCompanion,
-          "welcome",
-          firstName,
-          undefined,
-          getLearnerGender()
-        )
-      );
+      showMoment({
+        kind: "load",
+        awayMs,
+        isAutonomous: true,
+      });
+      touchCompanionLastSeen();
     }, delayMs);
     return () => clearTimeout(t);
   }, [
@@ -276,16 +274,13 @@ export function AutonomousCompanionHost() {
     cookieDecided,
     resolvedCompanion,
     autoEnabled,
-    cadence,
-    user?.displayName,
-    showCompanion,
+    showMoment,
   ]);
 
-  // Organic varied timing scheduler (recursive randomized setTimeout — never robotic!)
+  // Organic sustained-study pacing: positive work/happy/kiss/water moments earned over time
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
     if (resolvedCompanion === "hidden" || !autoEnabled) return;
-    if (cadence === "milestones") return;
 
     let cancelled = false;
     const activeTimers: ReturnType<typeof setTimeout>[] = [];
@@ -294,109 +289,50 @@ export function AutonomousCompanionHost() {
       return id;
     };
 
-    const pickNextAction = (): CompanionAction => {
-      const pool = resolvedCompanion === "girl" ? MILI_ACTIONS : MOMO_ACTIONS;
-      const offset = bagIndexRef.current % pool.length;
-      bagIndexRef.current = (offset + 1) % pool.length;
-      let candidate = pool[offset];
-      if (candidate === lastActionRef.current) {
-        candidate = pool[(offset + 1) % pool.length];
-      }
-      return candidate;
+    const canFireQuietly = () =>
+      !cancelled &&
+      document.visibilityState === "visible" &&
+      getCompanionSnoozeUntilMs() === 0 &&
+      !insideLearningVideo &&
+      !isActiveRef.current;
+
+    // Cozy work check-in after settling in (4–6 min)
+    track(
+      setTimeout(() => {
+        if (canFireQuietly()) showMoment({ kind: "study_early", isAutonomous: true });
+      }, randomRangeMs(4, 6))
+    );
+
+    // Mid-session warm/happy mood boost (10–14 min)
+    track(
+      setTimeout(() => {
+        if (canFireQuietly()) showMoment({ kind: "study_mid", isAutonomous: true });
+      }, randomRangeMs(10, 14))
+    );
+
+    // Gentle hydration check (17–22 min)
+    track(
+      setTimeout(() => {
+        if (!cancelled && document.visibilityState === "visible" && getCompanionSnoozeUntilMs() === 0 && !isActiveRef.current) {
+          showMoment({ kind: "study_water", isAutonomous: true });
+        }
+      }, randomRangeMs(17, 22))
+    );
+
+    // Sustained deep-focus reward: kiss / heart-hands / celebrate (26–34 min)
+    const scheduleLongCycle = (delayMin: number, delayMax: number) => {
+      track(
+        setTimeout(() => {
+          if (canFireQuietly()) {
+            showMoment({ kind: "study_long", isAutonomous: true });
+          }
+          if (!cancelled) {
+            scheduleLongCycle(18, 25);
+          }
+        }, randomRangeMs(delayMin, delayMax))
+      );
     };
-
-    if (cadence === "charming") {
-      // 1st playful working flirt: random 3-5 min
-      track(
-        setTimeout(() => {
-          if (cancelled || document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
-          if (insideLearningVideo || isActiveRef.current) return;
-          const workPool = resolvedCompanion === "girl" ? MILI_WORK_ACTIONS : MOMO_WORK_ACTIONS;
-          const pick = workPool[Math.floor(Math.random() * workPool.length)];
-          showCompanion(pick);
-        }, randomRangeMs(3, 5))
-      );
-
-      // Hydration nudge: random 6-9 min
-      track(
-        setTimeout(() => {
-          if (cancelled || document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
-          if (isActiveRef.current) return;
-          showCompanion("water");
-        }, randomRangeMs(6, 9))
-      );
-
-      // Mid-session cute angry / miss-you check-in: random 10-13 min
-      track(
-        setTimeout(() => {
-          if (cancelled || document.visibilityState === "hidden" || getCompanionSnoozeUntilMs() > 0) return;
-          if (insideLearningVideo || isActiveRef.current) return;
-          const mood: CompanionAction = Math.random() < 0.55 ? "angry" : "missyou";
-          showCompanion(mood);
-        }, randomRangeMs(10, 13))
-      );
-
-      // Recurring varied flirting rotation: fresh random 8-13 min each cycle
-      const scheduleNextCycle = () => {
-        if (cancelled) return;
-        track(
-          setTimeout(() => {
-            if (cancelled) return;
-            if (
-              document.visibilityState !== "hidden" &&
-              getCompanionSnoozeUntilMs() === 0 &&
-              !insideLearningVideo &&
-              !isActiveRef.current &&
-              Date.now() - lastEventAtRef.current >= 90_000
-            ) {
-              showCompanion(pickNextAction());
-            }
-            scheduleNextCycle();
-          }, randomRangeMs(8, 13))
-        );
-      };
-      scheduleNextCycle();
-    } else {
-      const [minS, maxS] = cadence === "active" ? [8, 12] : [16, 24];
-      const [minW, maxW] = cadence === "active" ? [20, 28] : [38, 50];
-
-      const scheduleSmile = () => {
-        if (cancelled) return;
-        track(
-          setTimeout(() => {
-            if (cancelled) return;
-            if (
-              document.visibilityState !== "hidden" &&
-              getCompanionSnoozeUntilMs() === 0 &&
-              !insideLearningVideo &&
-              !isActiveRef.current &&
-              Date.now() - lastEventAtRef.current >= 6 * 60 * 1000
-            ) {
-              showCompanion(pickNextAction());
-            }
-            scheduleSmile();
-          }, randomRangeMs(minS, maxS))
-        );
-      };
-      const scheduleWater = () => {
-        if (cancelled) return;
-        track(
-          setTimeout(() => {
-            if (cancelled) return;
-            if (
-              document.visibilityState !== "hidden" &&
-              getCompanionSnoozeUntilMs() === 0 &&
-              !isActiveRef.current
-            ) {
-              showCompanion("water");
-            }
-            scheduleWater();
-          }, randomRangeMs(minW, maxW))
-        );
-      };
-      scheduleSmile();
-      scheduleWater();
-    }
+    scheduleLongCycle(26, 34);
 
     return () => {
       cancelled = true;
@@ -409,15 +345,13 @@ export function AutonomousCompanionHost() {
     cookieDecided,
     resolvedCompanion,
     autoEnabled,
-    cadence,
-    showCompanion,
+    showMoment,
   ]);
 
-  // Welcome-back "I miss you" / cute angry pout when returning after being away >= 60s
+  // Genuine tab-return awareness — ignores short switches (< 20 min); missyou only after 6h+
   useEffect(() => {
     if (!hydrated || hiddenByRoute || !cookieDecided) return;
     if (resolvedCompanion === "hidden" || !autoEnabled) return;
-    if (cadence === "milestones") return;
 
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
@@ -428,22 +362,18 @@ export function AutonomousCompanionHost() {
       hiddenAtRef.current = 0;
       if (!hiddenAt) return;
       const awayMs = Date.now() - hiddenAt;
-      if (awayMs < 60_000) return;
+      if (awayMs < 20 * 60_000) return;
       if (getCompanionSnoozeUntilMs() > 0 || isActiveRef.current || insideLearningVideo) return;
-      if (Date.now() - lastReturnGreetingAtRef.current < 120_000) return;
 
-      lastReturnGreetingAtRef.current = Date.now();
-      const mood: CompanionAction =
-        awayMs >= 180_000
-          ? Math.random() < 0.65
-            ? "missyou"
-            : "angry"
-          : "missyou";
       setTimeout(() => {
         if (document.visibilityState === "visible" && !isActiveRef.current) {
-          showCompanion(mood);
+          showMoment({
+            kind: "tab_return",
+            awayMs,
+            isAutonomous: true,
+          });
         }
-      }, 650);
+      }, 900);
     };
 
     document.addEventListener("visibilitychange", onVisibility);
@@ -455,8 +385,7 @@ export function AutonomousCompanionHost() {
     cookieDecided,
     resolvedCompanion,
     autoEnabled,
-    cadence,
-    showCompanion,
+    showMoment,
   ]);
 
   if (!hydrated || hiddenByRoute || displayGender === "hidden") {
@@ -465,11 +394,10 @@ export function AutonomousCompanionHost() {
 
   return (
     <aside
-      aria-label="Momo and Mili study companion"
+      aria-label="Study companion"
       data-testid="companion-host"
       data-companion-side="left"
-      data-companion-cadence={cadence}
-      data-companion-sound={soundEnabled ? "on" : "off"}
+      data-companion-sound="off"
       className="no-print fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-30 pointer-events-none flex flex-col items-start"
     >
       <DollCompanionStage
@@ -481,9 +409,8 @@ export function AutonomousCompanionHost() {
         visible={visible}
         exiting={exiting}
         align="left"
-        soundEnabled={soundEnabled}
-        onPlaybackComplete={triggerExit}
-        onDismiss={triggerExit}
+        onPlaybackComplete={handleComplete}
+        onDismiss={handleDismiss}
       />
     </aside>
   );

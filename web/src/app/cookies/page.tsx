@@ -104,7 +104,7 @@ const LOCAL_STORAGE_KEYS = [
   {
     name: "veyskill_companion_pref_v1, veyskill_user_gender_v1 & veyskill_companion_*",
     category: "Personalization",
-    purpose: "Study buddy selection (Momo, Mili, or Off), cadence, sound toggle, and snooze state.",
+    purpose: "Study companion preference (Momo, Mili, or Off).",
   },
   {
     name: "veyskill_study_prefs_v1",

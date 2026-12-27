@@ -27,6 +27,9 @@ const LEARNING_PROGRESS_STORAGE_KEYS = [
 
 const PERSONALIZATION_STORAGE_KEYS = [
   "veyskill_companion_pref_v1",
+  "veyskill_companion_choice_v2",
+  "veyskill_learner_gender_v2",
+  "veyskill_companion_mood_v2",
   "veyskill_user_gender_v1",
   "veyskill_companion_auto_v1",
   "veyskill_companion_snooze_until_v1",

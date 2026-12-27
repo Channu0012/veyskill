@@ -301,7 +301,9 @@ export function FocusGenieDock() {
         setClockPopKey((k) => k + 1);
         if (timer.mode === "focus") {
           recordCompletedFocusMinutes(timer.focusMinutes);
-          triggerCompanionEvent("celebrate", "Focus block complete!");
+          triggerCompanionEvent("celebrate", "Focus block complete!", {
+            kind: "achievement",
+          });
           setTimer((prev) => ({
             ...prev,
             mode: "break",

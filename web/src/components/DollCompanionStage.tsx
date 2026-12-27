@@ -7,7 +7,6 @@ import {
   warmCompanionUrl,
   withCompanionVersion,
 } from "@/lib/companionPreload";
-import { playWaterEnterSound, playWaterExitSound } from "@/lib/ambientAudio";
 import {
   pickFreshCompanionLine,
   pickReactionComeback,
@@ -212,15 +211,17 @@ export function DollCompanionStage({
   exiting = false,
   align = "right",
   compact = false,
-  soundEnabled = true,
+  soundEnabled = false,
   onPlaybackComplete,
   onDismiss,
 }: DollCompanionStageProps) {
+  void soundEnabled;
   const [preferWebm, setPreferWebm] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [videoReadyKey, setVideoReadyKey] = useState<string | null>(null);
   const [webpReadyKey, setWebpReadyKey] = useState<string | null>(null);
+  const [realDurationMs, setRealDurationMs] = useState<{ key: string; ms: number } | null>(null);
   const [heartOverride, setHeartOverride] = useState<{ key: string; text: string } | null>(null);
   const [heartPop, setHeartPop] = useState(false);
   const completeFiredRef = useRef<string | null>(null);
@@ -256,30 +257,15 @@ export function DollCompanionStage({
       ? heartOverride.text
       : defaultLine;
 
-  const soundPlayedKeyRef = useRef<string | null>(null);
-  const exitSoundKeyRef = useRef<string | null>(null);
   const videoFailed = Boolean(mediaInstanceKey && failedKey === mediaInstanceKey);
   const resolvedWebmSrc = media ? getCachedCompanionUrl(media.webm) : "";
   const resolvedWebpSrc = media ? getCachedCompanionUrl(media.awebp) : "";
   const isVideoReady = Boolean(mediaInstanceKey && videoReadyKey === mediaInstanceKey);
   const isWebpReady = Boolean(mediaInstanceKey && webpReadyKey === mediaInstanceKey);
-
-  // Soft sound effect (controlled exclusively from Dashboard -> Settings -> Momo & Mili)
-  useEffect(() => {
-    if (!visible || !mediaInstanceKey || !soundEnabled || reducedMotion) return;
-    if (soundPlayedKeyRef.current !== mediaInstanceKey) {
-      soundPlayedKeyRef.current = mediaInstanceKey;
-      playWaterEnterSound();
-    }
-  }, [visible, mediaInstanceKey, soundEnabled, reducedMotion]);
-
-  useEffect(() => {
-    if (!exiting || !mediaInstanceKey || !soundEnabled || reducedMotion) return;
-    if (exitSoundKeyRef.current !== mediaInstanceKey) {
-      exitSoundKeyRef.current = mediaInstanceKey;
-      playWaterExitSound();
-    }
-  }, [exiting, mediaInstanceKey, soundEnabled, reducedMotion]);
+  const effectiveDurationMs =
+    realDurationMs && realDurationMs.key === mediaInstanceKey && realDurationMs.ms > 1000
+      ? realDurationMs.ms
+      : media?.durationMs ?? 6050;
 
   useEffect(() => {
     if (!media || reducedMotion) return;
@@ -305,8 +291,8 @@ export function DollCompanionStage({
 
     const useTimerFinish = reducedMotion || !preferWebm || videoFailed;
     const waitMs = useTimerFinish
-      ? media.durationMs + 250
-      : Math.max(media.durationMs + 3200, 10500);
+      ? effectiveDurationMs + 350
+      : Math.max(effectiveDurationMs + 4200, 12000);
 
     const guard = setTimeout(() => {
       if (completeFiredRef.current === mediaInstanceKey) return;
@@ -323,6 +309,7 @@ export function DollCompanionStage({
     preferWebm,
     videoFailed,
     isWebpReady,
+    effectiveDurationMs,
     onPlaybackComplete,
   ]);
 
@@ -351,7 +338,7 @@ export function DollCompanionStage({
       if (document.visibilityState !== "visible") return;
       if (completeFiredRef.current === mediaInstanceKey) return;
       const elapsed = Date.now() - startedAtRef.current;
-      if (el.ended || elapsed > media.durationMs + 1600) {
+      if (el.ended || elapsed > effectiveDurationMs + 1600) {
         completeFiredRef.current = mediaInstanceKey;
         onPlaybackComplete();
         return;
@@ -361,7 +348,16 @@ export function DollCompanionStage({
 
     document.addEventListener("visibilitychange", onVisChange);
     return () => document.removeEventListener("visibilitychange", onVisChange);
-  }, [visible, media, mediaInstanceKey, preferWebm, videoFailed, reducedMotion, onPlaybackComplete]);
+  }, [
+    visible,
+    media,
+    mediaInstanceKey,
+    preferWebm,
+    videoFailed,
+    reducedMotion,
+    effectiveDurationMs,
+    onPlaybackComplete,
+  ]);
 
   if (!visible || !action || !media) return null;
 
@@ -408,7 +404,7 @@ export function DollCompanionStage({
 
   const alignCol = align === "right" ? "items-end" : "items-start";
   const stageJustify = align === "right" ? "justify-end" : "justify-start";
-  const stageHeight = compact ? "h-28 sm:h-36" : "h-36 sm:h-48";
+  const stageHeight = compact ? "h-32 sm:h-40" : "h-40 sm:h-52";
   const buddyName = getCompanionDisplayName(gender);
   const reacted = heartOverride?.key === mediaInstanceKey;
 
@@ -529,6 +525,15 @@ export function DollCompanionStage({
                 playsInline
                 disablePictureInPicture
                 preload="auto"
+                onLoadedMetadata={(e) => {
+                  const dur = e.currentTarget.duration;
+                  if (Number.isFinite(dur) && dur > 0.5 && dur < 30) {
+                    setRealDurationMs({
+                      key: mediaInstanceKey,
+                      ms: Math.round(dur * 1000),
+                    });
+                  }
+                }}
                 onLoadedData={markReady}
                 onCanPlay={markReady}
                 onPlaying={markReady}

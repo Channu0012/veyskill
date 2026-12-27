@@ -16,67 +16,19 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 import {
   clearCompanionSnooze,
-  companionChoiceToAsset,
-  getCompanionAutoEnabled,
-  getCompanionCadence,
   getCompanionChoice,
-  getCompanionSnoozeUntilMs,
-  getCompanionSoundEnabled,
-  getLearnerGender,
   setCompanionAutoEnabled,
-  setCompanionCadence,
   setCompanionChoice,
-  setCompanionSoundEnabled,
-  setLearnerGender,
   triggerCompanionEvent,
-  type CompanionAction,
-  type CompanionCadenceMode,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { eraseAllLocalVeyskillData, openCookieSettingsModal } from "@/lib/consent";
 import { setLearnerName } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
-import type { CompanionChoice, LearnerGender, VeyskillUser } from "@/lib/types";
-
-const BOY_CLIPS: { id: CompanionAction; label: string }[] = [
-  { id: "welcome", label: "Wave & Cheer" },
-  { id: "focus", label: "Laptop & Thumbs-up" },
-  { id: "create", label: "Typing & Cubes" },
-  { id: "search", label: "Magnifying Glass" },
-  { id: "thinking", label: "Idea Lightbulb" },
-  { id: "quiz", label: "Checkmark Jump" },
-  { id: "reading", label: "Headphones Notes" },
-  { id: "celebrate", label: "Red Heart Wink" },
-  { id: "heart-hands", label: "Heart Hands" },
-  { id: "cheer", label: "Clap Wave" },
-  { id: "water", label: "Water Reminder" },
-  { id: "certificate", label: "Gold Diploma" },
-  { id: "checkin", label: "Smartwatch" },
-  { id: "angry", label: "Cute Angry" },
-  { id: "missyou", label: "Miss You" },
-];
-
-const GIRL_CLIPS: { id: CompanionAction; label: string }[] = [
-  { id: "welcome", label: "Wave" },
-  { id: "focus", label: "Laptop & Wave" },
-  { id: "create", label: "Laptop Thinking" },
-  { id: "search", label: "Magnifying Glass" },
-  { id: "reading", label: "Headphones Notes" },
-  { id: "thinking", label: "Idea Lightbulb" },
-  { id: "thumbsup", label: "Thumbs-up Wink" },
-  { id: "certificate", label: "Gold Diploma" },
-  { id: "coffee", label: "Coffee Sip" },
-  { id: "celebrate", label: "Heart Cheer" },
-  { id: "kiss", label: "Flying Kiss" },
-  { id: "water", label: "Water Reminder" },
-  { id: "angry", label: "Cute Angry" },
-  { id: "missyou", label: "Miss You" },
-];
+import type { CompanionChoice, VeyskillUser } from "@/lib/types";
 
 export function DashboardSettingsPanel() {
   const router = useRouter();
@@ -108,7 +60,6 @@ export function DashboardSettingsPanel() {
     ok: boolean;
     text: string;
   } | null>(null);
-  const [previewGenderTab, setPreviewGenderTab] = useState<"boy" | "girl">("boy");
 
   useEffect(() => {
     if (!user) return;
@@ -127,25 +78,9 @@ export function DashboardSettingsPanel() {
     };
   }, [user]);
 
-  const studyBuddyState = useMemo(() => {
-    if (rev < 0) {
-      return {
-        choice: "off" as CompanionChoice,
-        learnerGender: "neutral" as LearnerGender,
-        autoEnabled: true,
-        snoozed: false,
-        cadence: "charming" as CompanionCadenceMode,
-        soundEnabled: true,
-      };
-    }
-    return {
-      choice: (getCompanionChoice() ?? "off") as CompanionChoice,
-      learnerGender: getLearnerGender(),
-      autoEnabled: getCompanionAutoEnabled(),
-      snoozed: getCompanionSnoozeUntilMs() > 0,
-      cadence: getCompanionCadence(),
-      soundEnabled: getCompanionSoundEnabled(),
-    };
+  const studyBuddyChoice: CompanionChoice = useMemo(() => {
+    if (rev < 0) return "off";
+    return (getCompanionChoice() ?? "off") as CompanionChoice;
   }, [rev]);
 
   const handleSaveSecurity = async (e: FormEvent) => {
@@ -621,20 +556,16 @@ export function DashboardSettingsPanel() {
         </section>
       </div>
 
-      {/* RIGHT: Momo & Mili Companion Controls + Real 3D Preview Studio */}
-      <div className="lg:col-span-6">
-        <section className="vey-card rounded-3xl p-6 space-y-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
-                Momo &amp; Mili
-              </h2>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Pick <strong className="text-[#0B1220]">Momo</strong> or{" "}
-                <strong className="text-[#0B1220]">Mili</strong> — anyone of any gender can pick
-                either study companion, or turn it Off anytime.
-              </p>
-            </div>
+      {/* RIGHT: Clean Study Companion Toggle (Momo / Mili / Off only — internals stay private) */}
+      <div className="lg:col-span-6 space-y-6">
+        <section className="vey-card rounded-3xl p-6 space-y-4">
+          <div className="space-y-1">
+            <h2 className="font-display font-bold text-base sm:text-lg text-[#0B1220]">
+              Momo &amp; Mili
+            </h2>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Choose Momo, Mili, or turn it Off anytime.
+            </p>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
@@ -657,7 +588,6 @@ export function DashboardSettingsPanel() {
                     setCompanionAutoEnabled(true);
                     clearCompanionSnooze();
                     const assetGender = opt.id === "momo" ? "boy" : "girl";
-                    setPreviewGenderTab(assetGender);
                     triggerCompanionEvent("welcome", undefined, {
                       force: true,
                       genderOverride: assetGender,
@@ -665,175 +595,14 @@ export function DashboardSettingsPanel() {
                   }
                 }}
                 className={`btn-press h-10 rounded-xl border cursor-pointer transition-colors ${
-                  studyBuddyState.choice === opt.id
+                  studyBuddyChoice === opt.id
                     ? "bg-[#0B1220] border-[#0B1220] text-white"
-                    : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
+                    : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-slate-400"
                 }`}
               >
                 {opt.label}
               </button>
             ))}
-          </div>
-
-          {companionChoiceToAsset(studyBuddyState.choice) !== "hidden" && (
-            <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/80 p-3.5 space-y-2.5 text-xs">
-              <div className="space-y-1.5">
-                <p className="font-semibold text-[#0B1220]">How should they address you?</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: "neutral" as const, label: "Neutral" },
-                      { id: "female" as const, label: "She / Her" },
-                      { id: "male" as const, label: "He / Him" },
-                    ] as const
-                  ).map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      data-testid={`buddy-address-${g.id}`}
-                      onClick={() => {
-                        setLearnerGender(g.id);
-                        const asset = companionChoiceToAsset(studyBuddyState.choice);
-                        if (asset !== "hidden") {
-                          triggerCompanionEvent("welcome", undefined, {
-                            force: true,
-                            genderOverride: asset,
-                          });
-                        }
-                      }}
-                      className={`btn-press h-8 rounded-xl border font-semibold cursor-pointer transition-colors ${
-                        studyBuddyState.learnerGender === g.id
-                          ? "bg-[#0B1220] border-[#0B1220] text-white"
-                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                      }`}
-                    >
-                      {g.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                <p className="font-semibold text-[#0B1220]">Appearance timing</p>
-                {studyBuddyState.snoozed && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearCompanionSnooze();
-                      setCompanionAutoEnabled(true);
-                    }}
-                    className="text-[11px] font-bold text-orange-600 hover:underline cursor-pointer"
-                  >
-                    Resume from snooze
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {(
-                  [
-                    { id: "charming" as const, label: "Lovely", sub: "3–13m varied" },
-                    { id: "active" as const, label: "Active", sub: "10m / 25m" },
-                    { id: "calm" as const, label: "Calm", sub: "20m / 45m" },
-                    { id: "milestones" as const, label: "Milestones", sub: "No auto" },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    data-testid={`buddy-cadence-${m.id}`}
-                    onClick={() => {
-                      clearCompanionSnooze();
-                      setCompanionAutoEnabled(true);
-                      setCompanionCadence(m.id);
-                    }}
-                    className={`btn-press px-2 py-2 rounded-xl border text-center cursor-pointer transition-colors ${
-                      studyBuddyState.cadence === m.id
-                        ? "bg-white border-[#4F46E5] text-[#0B1220] shadow-xs"
-                        : "bg-transparent border-slate-200 text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    <span className="block font-bold text-[11px]">{m.label}</span>
-                    <span className="block text-[10px] text-slate-500 mt-0.5">{m.sub}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-[#0B1220]">Entrance sound</p>
-                  <p className="text-[11px] text-slate-500">Soft chime when Momo or Mili appears</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={studyBuddyState.soundEnabled}
-                  data-testid="buddy-sound-toggle"
-                  onClick={() => setCompanionSoundEnabled(!studyBuddyState.soundEnabled)}
-                  className={`btn-press h-8 px-3 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
-                    studyBuddyState.soundEnabled
-                      ? "bg-[#0B1220] border-[#0B1220] text-white"
-                      : "bg-white border-slate-200 text-slate-500 hover:border-slate-300"
-                  }`}
-                >
-                  {studyBuddyState.soundEnabled ? (
-                    <>
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>On</span>
-                    </>
-                  ) : (
-                    <>
-                      <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Off</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Real 3D Videos Preview Studio */}
-          <div className="pt-4 border-t border-slate-100 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Preview all 3D clips
-              </span>
-              <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold">
-                {(["boy", "girl"] as const).map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    data-testid={`studio-tab-${g}`}
-                    onClick={() => setPreviewGenderTab(g)}
-                    className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
-                      previewGenderTab === g
-                        ? "bg-white text-[#0B1220] shadow-xs"
-                        : "text-slate-500 hover:text-[#0B1220]"
-                    }`}
-                  >
-                    {g === "boy" ? "Momo" : "Mili"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {(previewGenderTab === "boy" ? BOY_CLIPS : GIRL_CLIPS).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`preview-action-${item.id}`}
-                  onClick={() =>
-                    triggerCompanionEvent(item.id, undefined, {
-                      force: true,
-                      genderOverride: previewGenderTab,
-                    })
-                  }
-                  className="btn-press px-3 py-1.5 rounded-full bg-[#F8FAFD] hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-[11px] font-semibold text-slate-700 hover:text-orange-700 cursor-pointer"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
           </div>
         </section>
 

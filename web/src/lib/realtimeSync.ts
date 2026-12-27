@@ -51,7 +51,7 @@ export function sanitizeCompanionPrefs(raw: unknown): CompanionPrefs | null {
     obj.userGender && VALID_GENDERS.has(obj.userGender) ? obj.userGender : "neutral";
   const cadence =
     obj.cadence && VALID_CADENCES.has(obj.cadence) ? obj.cadence : "charming";
-  const soundEnabled = typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true;
+  const soundEnabled = typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : false;
   const updatedAt =
     typeof obj.updatedAt === "string" && obj.updatedAt.length <= 40
       ? obj.updatedAt

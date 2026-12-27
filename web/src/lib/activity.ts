@@ -162,15 +162,31 @@ export function setCompanionCadence(mode: CompanionCadenceMode): void {
   emitStorageChange();
 }
 
+/**
+ * Default secret companion pairing based on confirmed learner gender:
+ * Male -> Mili, Female -> Momo. Learners may override in Settings anytime.
+ */
+export function genderToDefaultCompanionChoice(
+  gender: "male" | "female"
+): CompanionChoice {
+  return gender === "male" ? "mili" : "momo";
+}
+
+export function hasConfirmedLearnerGender(): boolean {
+  if (!safeWin()) return false;
+  const val = readConsentStorage(LEARNER_GENDER_KEY, "personalization");
+  return val === "male" || val === "female";
+}
+
 export function getCompanionSoundEnabled(): boolean {
-  if (!safeWin()) return true;
-  const raw = readConsentStorage(COMPANION_SOUND_KEY, "personalization");
-  return raw !== "0";
+  // Dolls always appear silently (no entrance/exit sound effects).
+  return false;
 }
 
 export function setCompanionSoundEnabled(enabled: boolean): void {
+  void enabled;
   if (!safeWin()) return;
-  writeConsentStorage(COMPANION_SOUND_KEY, enabled ? "1" : "0", "personalization");
+  writeConsentStorage(COMPANION_SOUND_KEY, "0", "personalization");
   emitStorageChange();
 }
 
@@ -227,26 +243,28 @@ export function triggerCompanionEvent(
     genderOverride?: "boy" | "girl";
     onceKey?: string;
     cooldownMs?: number;
+    kind?: "nav" | "achievement" | "course_create" | "focus_start" | "manual";
   }
 ): void {
   if (typeof window === "undefined") return;
   const now = Date.now();
 
   if (!options?.force) {
-    // When onceKey is set, AutonomousCompanionHost checks & commits it only if
-    // the clip is actually accepted (not blocked by an active clip or off toggle).
-    if (!options?.onceKey) {
-      // Strict global calm cooldown so back-to-back events never spam the learner
-      const minGap = options?.cooldownMs ?? 30_000;
-      if (now - lastCompanionEventAt < minGap) return;
-      if (lastCompanionEventAction === action && now - lastCompanionEventAt < 60_000) return;
-    } else {
-      // Fast pre-check avoids unnecessary event dispatch if already shown this session
-      const storageKey = `veyskill_buddy_once_${options.onceKey}`;
-      try {
-        if (window.sessionStorage.getItem(storageKey) === "1") return;
-      } catch {
-        // Ignore sessionStorage restrictions
+    // Achievements and course creation delegate smartly to companionBrain instead of global debounce.
+    const bypassDebounce =
+      options?.kind === "course_create" || options?.kind === "achievement";
+    if (!bypassDebounce) {
+      if (!options?.onceKey) {
+        const minGap = options?.cooldownMs ?? (options?.kind === "nav" ? 120_000 : 30_000);
+        if (now - lastCompanionEventAt < minGap) return;
+        if (lastCompanionEventAction === action && now - lastCompanionEventAt < 60_000) return;
+      } else {
+        const storageKey = `veyskill_buddy_once_${options.onceKey}`;
+        try {
+          if (window.sessionStorage.getItem(storageKey) === "1") return;
+        } catch {
+          // Ignore sessionStorage restrictions
+        }
       }
     }
   }
@@ -260,6 +278,7 @@ export function triggerCompanionEvent(
         message: messageOverride,
         genderOverride: options?.genderOverride,
         onceKey: options?.onceKey,
+        kind: options?.force ? "manual" : options?.kind,
       },
     })
   );

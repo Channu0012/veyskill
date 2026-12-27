@@ -320,7 +320,8 @@ export function ModuleAssessmentStage({
         data.passed ? "celebrate" : "heart",
         data.passed
           ? `Passed ${data.scorePercent}%! Well earned!`
-          : `${data.scorePercent}% — check your concept hints & retry!`
+          : `${data.scorePercent}% — check your concept hints & retry!`,
+        { kind: "achievement" }
       );
     } catch {
       setErrorMsg("Network error while grading. Your answers are still here — please retry.");

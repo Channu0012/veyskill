@@ -16,17 +16,18 @@ import {
 } from "@/lib/cloudClient";
 import {
   applyCloudCompanionPrefs,
+  genderToDefaultCompanionChoice,
   getCompanionChoice,
   getCompanionPrefs,
   getLearnerGender,
   getLocalActivityCountsByDay,
   getLocalFocusMinutesByDay,
+  hasConfirmedLearnerGender,
   setCompanionAutoEnabled,
   setCompanionChoice,
   setLearnerGender,
   triggerCompanionEvent,
 } from "@/lib/activity";
-import { withCompanionVersion } from "@/lib/companionPreload";
 import { useStorageRevision } from "@/lib/useStorage";
 import {
   getAllProgressMap,
@@ -41,8 +42,6 @@ import {
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import type {
   ActiveAffiliationSummary,
-  CompanionChoice,
-  LearnerGender,
   StreakState,
   VeyskillUser,
 } from "@/lib/types";
@@ -61,9 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const rev = useStorageRevision();
   const [namePromptValue, setNamePromptValue] = useState("");
-  const [namePromptChoice, setNamePromptChoice] = useState<CompanionChoice | null>(null);
-  const [namePromptLearnerGender, setNamePromptLearnerGender] =
-    useState<LearnerGender>("neutral");
+  const [namePromptUserGender, setNamePromptUserGender] = useState<"male" | "female" | null>(null);
   const [namePromptSaving, setNamePromptSaving] = useState(false);
   const [namePromptError, setNamePromptError] = useState<string | null>(null);
   const [hydratedClient, setHydratedClient] = useState(false);
@@ -78,48 +75,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, []);
 
-  // Signed-in users pick certificate name (if missing) + Momo / Mili / Off once (anyone can pick either buddy)
+  // Ask signed-in learners once for certificate name (if missing) + Gender (Male / Female only).
+  // Companion pairing happens quietly behind the scenes (users can switch Momo/Mili/Off in Settings).
   const storedChoice = hydratedClient && rev >= 0 ? getCompanionChoice() : null;
   const hasBuddyDecision =
     storedChoice === "momo" || storedChoice === "mili" || storedChoice === "off";
+  const hasGenderConfirmed = hydratedClient && rev >= 0 ? hasConfirmedLearnerGender() : false;
   const needsCertName = Boolean(
     user &&
       (!user.certNameConfirmed ||
         user.needsNameConfirmation ||
         isInvalidCertificateName(user.displayName, user.email))
   );
+  const needsGenderPrompt = Boolean(user && hydratedClient && !hasGenderConfirmed && !hasBuddyDecision);
   const needsOnboardingPrompt = Boolean(
-    user && hydratedClient && (needsCertName || !hasBuddyDecision)
+    user && hydratedClient && (needsCertName || needsGenderPrompt)
   );
 
   const handleSaveConfirmedName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || namePromptSaving) return;
 
-    const chosenBuddy: CompanionChoice | null =
-      namePromptChoice ??
-      (storedChoice === "momo" || storedChoice === "mili" || storedChoice === "off"
-        ? storedChoice
-        : null);
-    if (!chosenBuddy) {
-      setNamePromptError("Please select Momo, Mili, or Off to continue.");
+    const existingGender = getLearnerGender();
+    const chosenGender: "male" | "female" | null =
+      namePromptUserGender ??
+      (existingGender === "male" || existingGender === "female" ? existingGender : null);
+
+    if (needsGenderPrompt && !chosenGender) {
+      setNamePromptError("Please select Male or Female to continue.");
       return;
     }
 
-    if (!needsCertName) {
-      setCompanionChoice(chosenBuddy);
-      setLearnerGender(namePromptLearnerGender);
-      if (chosenBuddy === "off") {
-        setCompanionAutoEnabled(false);
-      } else {
-        setCompanionAutoEnabled(true);
-        const firstName = user.displayName?.split(" ")[0];
-        const msg =
-          firstName && firstName.length >= 2 && !firstName.includes("@")
-            ? `Hey hi, ${firstName}!`
-            : "Hey hi! Let's learn";
-        setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 140);
+    const applyQuietPreferences = (gender: "male" | "female" | null, firstNameRaw?: string) => {
+      if (gender) {
+        setLearnerGender(gender);
+        if (!hasBuddyDecision) {
+          setCompanionChoice(genderToDefaultCompanionChoice(gender));
+          setCompanionAutoEnabled(true);
+          const firstName = firstNameRaw?.split(" ")[0];
+          const msg =
+            firstName && firstName.length >= 2 && !firstName.includes("@")
+              ? `Hey hi, ${firstName}!`
+              : "Hey hi! Ready to learn?";
+          setTimeout(() => triggerCompanionEvent("welcome", msg, { force: true }), 180);
+        }
       }
+    };
+
+    if (!needsCertName) {
+      applyQuietPreferences(chosenGender, user.displayName);
       setNamePromptError(null);
       return;
     }
@@ -143,31 +147,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error?: string;
       };
       if (!res.ok || !data.user) {
-        setNamePromptError(data.error || "Could not save your name right now.");
+        setNamePromptError(data.error || "Could not save your details right now.");
         return;
       }
       setLearnerName(data.user.displayName);
-      setCompanionChoice(chosenBuddy);
-      setLearnerGender(namePromptLearnerGender);
-      if (chosenBuddy === "off") {
-        setCompanionAutoEnabled(false);
-      } else {
-        setCompanionAutoEnabled(true);
-      }
+      applyQuietPreferences(chosenGender, data.user.displayName);
       setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
       setNamePromptValue("");
-      if (chosenBuddy !== "off") {
-        const firstName = data.user.displayName.split(" ")[0];
-        setTimeout(
-          () =>
-            triggerCompanionEvent(
-              "welcome",
-              firstName && firstName.length >= 2 ? `Hey hi, ${firstName}!` : "Hey hi! Let's learn",
-              { force: true }
-            ),
-          160
-        );
-      }
     } catch {
       setNamePromptError("Network error while saving your details. Please try again.");
     } finally {
@@ -213,11 +199,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ) {
         setNamePromptValue((prev) => prev || signedUser.displayName);
       }
-      const existingChoice = getCompanionChoice();
-      if (existingChoice === "momo" || existingChoice === "mili") {
-        setNamePromptChoice(existingChoice);
+      const savedGender = getLearnerGender();
+      if (savedGender === "male" || savedGender === "female") {
+        setNamePromptUserGender(savedGender);
       }
-      setNamePromptLearnerGender(getLearnerGender());
 
       const bundle = await fetchUserBundleFromCloud();
       applyCloudCompanionPrefs(bundle.companionPrefs);
@@ -648,19 +633,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           <form
             ref={onboardingModalRef}
             onSubmit={handleSaveConfirmedName}
-            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] space-y-4 animate-companion-pop"
+            className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_32px_90px_-24px_rgba(11,18,32,0.28)] space-y-5 animate-companion-pop"
           >
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <h2
                 id="veyskill-name-prompt-title"
                 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1220]"
               >
-                {needsCertName ? "Set up your account" : "Choose your study buddy"}
+                {needsCertName ? "Complete your profile" : "Quick profile check"}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {needsCertName
-                  ? "Confirm your certificate name and choose Momo or Mili — anyone can pick either friendly study buddy."
-                  : "Pick Momo or Mili as your friendly 3D study buddy. Anyone can pick either character."}
+                  ? "Confirm your certificate name and gender so we can personalize your Veyskill workspace."
+                  : "Confirm your gender so we can personalize your Veyskill workspace and study experience."}
               </p>
             </div>
 
@@ -687,136 +672,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            <div className="space-y-2 pt-0.5">
-              <span className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                <span>Select Your Buddy</span>
-                <span className="text-[10.5px] font-semibold text-slate-500">
-                  Or choose Off anytime
+            {needsGenderPrompt && (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Gender
                 </span>
-              </span>
-              <div className="grid grid-cols-2 gap-3">
-                {(
-                  [
-                    {
-                      id: "momo" as const,
-                      legacyTestId: "boy",
-                      label: "Momo",
-                      sub: "Playful charm · 13 clips",
-                      img: withCompanionVersion("/companions/boy/poster.webp"),
-                    },
-                    {
-                      id: "mili" as const,
-                      legacyTestId: "girl",
-                      label: "Mili",
-                      sub: "Sweet energy · 12 clips",
-                      img: withCompanionVersion("/companions/girl/poster.webp"),
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const selected =
-                    (namePromptChoice ??
-                      (storedChoice === "momo" ||
-                      storedChoice === "mili" ||
-                      storedChoice === "off"
-                        ? storedChoice
-                        : null)) === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setNamePromptChoice(opt.id);
-                        setNamePromptError(null);
-                      }}
-                      data-testid={`login-gender-${opt.legacyTestId}`}
-                      aria-pressed={selected}
-                      className={`btn-press relative rounded-2xl border-2 p-3 flex flex-col items-center gap-1.5 cursor-pointer transition-colors ${
-                        selected
-                          ? "bg-orange-50/70 border-orange-500 ring-2 ring-orange-200"
-                          : "bg-[#F9FAFB] border-slate-200 hover:border-orange-300"
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={opt.img}
-                        alt={`${opt.label} study buddy preview`}
-                        className="h-24 w-auto object-contain"
-                      />
-                      <span className="text-sm font-extrabold text-[#0B1220]">
-                        {opt.label}
-                      </span>
-                      <span className="text-[10.5px] font-semibold text-slate-500">
-                        {opt.sub}
-                      </span>
-                      {selected && (
-                        <CheckCircle2
-                          className="w-4 h-4 text-orange-500 absolute top-2.5 right-2.5"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-1.5 pt-1">
-                <span className="block text-[11px] font-semibold text-slate-500">
-                  How should they cheer &amp; flirt with you? (optional)
-                </span>
-                <div className="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
+                <div className="grid grid-cols-2 gap-3">
                   {(
                     [
-                      { id: "neutral" as const, label: "Neutral" },
-                      { id: "female" as const, label: "She / Her" },
-                      { id: "male" as const, label: "He / Him" },
+                      { id: "male" as const, label: "Male" },
+                      { id: "female" as const, label: "Female" },
                     ] as const
-                  ).map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      data-testid={`onboarding-address-${g.id}`}
-                      onClick={() => setNamePromptLearnerGender(g.id)}
-                      className={`btn-press h-8 rounded-xl border cursor-pointer transition-colors ${
-                        namePromptLearnerGender === g.id
-                          ? "bg-[#0B1220] border-[#0B1220] text-white"
-                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                      }`}
-                    >
-                      {g.label}
-                    </button>
-                  ))}
+                  ).map((opt) => {
+                    const selected = namePromptUserGender === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setNamePromptUserGender(opt.id);
+                          setNamePromptError(null);
+                        }}
+                        data-testid={`onboarding-gender-${opt.id}`}
+                        aria-pressed={selected}
+                        className={`btn-press relative h-12 rounded-2xl border text-sm font-bold cursor-pointer transition-colors ${
+                          selected
+                            ? "bg-[#0B1220] border-[#0B1220] text-white shadow-sm"
+                            : "bg-[#F9FAFB] border-slate-200 text-[#0B1220] hover:border-slate-400"
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {selected && (
+                          <CheckCircle2
+                            className="w-4 h-4 text-emerald-400 absolute top-1/2 -translate-y-1/2 right-3"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  Used strictly to personalize your experience. You can adjust preferences anytime in Settings.
+                </p>
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setNamePromptChoice("off");
-                  setNamePromptError(null);
-                }}
-                data-testid="login-gender-unspecified"
-                aria-pressed={
-                  (namePromptChoice ??
-                    (storedChoice === "momo" ||
-                    storedChoice === "mili" ||
-                    storedChoice === "off"
-                      ? storedChoice
-                      : null)) === "off"
-                }
-                className={`btn-press w-full h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                  (namePromptChoice ??
-                    (storedChoice === "momo" ||
-                    storedChoice === "mili" ||
-                    storedChoice === "off"
-                      ? storedChoice
-                      : null)) === "off"
-                    ? "bg-slate-900 border-slate-900 text-white"
-                    : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-slate-300"
-                }`}
-              >
-                Off — Study without a companion
-              </button>
-            </div>
+            )}
 
             {namePromptError && (
               <p role="alert" className="text-xs font-semibold text-rose-600 text-center">
@@ -828,9 +728,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               type="submit"
               disabled={namePromptSaving}
               data-testid="save-confirmed-name-btn"
-              className="btn-press w-full h-11 rounded-full bg-[#0B1220] hover:bg-orange-500 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+              className="btn-press w-full h-11 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer transition-colors"
             >
-              {namePromptSaving ? "Saving..." : "Start With My Buddy"}
+              {namePromptSaving ? "Saving..." : "Continue"}
             </button>
           </form>
         </div>
