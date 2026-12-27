@@ -17,6 +17,10 @@ import {
   writeLocalRanking,
 } from "@/lib/ranking";
 import {
+  publishLeaderboardPing,
+  sanitizeCompanionPrefs,
+} from "@/lib/realtimeSync";
+import {
   mergeCourseProgressMonotonic,
   progressRepo,
 } from "@/lib/repositories/progressRepo";
@@ -30,7 +34,7 @@ import {
   saveCloudUserState,
   type CloudUserState,
 } from "@/lib/serverFirestoreRest";
-import type { Course, CourseProgress, StudentRankingEntry } from "@/lib/types";
+import type { CompanionPrefs, Course, CourseProgress, StudentRankingEntry } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   const payload = await getServerSessionPayload();
@@ -75,6 +79,7 @@ export async function GET(request: NextRequest) {
       progressMap: canonicalProgress,
       customCourses: safeCustomCourses,
       streakState: state?.streakState ?? null,
+      companionPrefs: state?.companionPrefs ?? null,
       anonymousRank: Boolean(state?.anonymousRank ?? ranking?.anonymousRank),
       standings: {
         myRank: standings.myRank,
@@ -111,6 +116,7 @@ export async function POST(request: NextRequest) {
       customCourses?: Course[];
       tzOffsetMinutes?: number;
       anonymousRank?: boolean;
+      companionPrefs?: CompanionPrefs;
       focusMinutesByDay?: Record<string, number>;
       activityCountsByDay?: Record<string, number>;
     };
@@ -281,6 +287,9 @@ export async function POST(request: NextRequest) {
         ? body.anonymousRank
         : Boolean(prevState?.anonymousRank ?? prevRank?.anonymousRank);
 
+    const incomingCompanionPrefs = sanitizeCompanionPrefs(body.companionPrefs);
+    const nextCompanionPrefs = incomingCompanionPrefs ?? prevState?.companionPrefs;
+
     const nowIso = new Date().toISOString();
 
     const statePayload: CloudUserState = {
@@ -290,6 +299,7 @@ export async function POST(request: NextRequest) {
       progressMap: nextProgressMap,
       customCourses: nextCourses,
       streakState: nextStreak,
+      ...(nextCompanionPrefs ? { companionPrefs: nextCompanionPrefs } : {}),
       xpTotal: finalXpSnapshot.totalXp,
       anonymousRank,
       updatedAt: nowIso,
@@ -328,6 +338,14 @@ export async function POST(request: NextRequest) {
     }
 
     await invalidateRankingsSnapshot();
+    const rankChanged =
+      hasNewActivity ||
+      prevRank?.totalXp !== rankingEntry.totalXp ||
+      prevRank?.displayName !== rankingEntry.displayName ||
+      prevRank?.anonymousRank !== rankingEntry.anonymousRank;
+    if (rankChanged) {
+      await publishLeaderboardPing();
+    }
 
     const cloudRankings = await listCloudRankings();
     const pool = cloudRankings.length > 0 ? cloudRankings : readLocalRankings(hostname);
@@ -341,6 +359,7 @@ export async function POST(request: NextRequest) {
         ok: true,
         persisted: persistedUser && persistedRank,
         streakState: nextStreak,
+        companionPrefs: nextCompanionPrefs ?? null,
         anonymousRank,
         ranking: standings.myEntry ?? rankingEntry,
         standings: {

@@ -8,12 +8,13 @@ import {
 } from "@/components/DollCompanionStage";
 import {
   COMPANION_EVENT_NAME,
+  companionChoiceToAsset,
   getCompanionAutoEnabled,
   getCompanionCadence,
+  getCompanionChoice,
   getCompanionSnoozeUntilMs,
   getCompanionSoundEnabled,
-  getUserGenderProfile,
-  resolveSameGenderCompanion,
+  getLearnerGender,
 } from "@/lib/activity";
 import {
   pickFreshCompanionLine,
@@ -93,9 +94,10 @@ export function AutonomousCompanionHost() {
   const hiddenAtRef = useRef<number>(0);
   const lastReturnGreetingAtRef = useRef<number>(0);
 
-  const profileGender = hydrated && rev >= 0 ? getUserGenderProfile() : null;
-  const resolvedCompanion = resolveSameGenderCompanion(profileGender);
-  const isTurnedOff = profileGender === "unspecified";
+  const chosenBuddy = hydrated && rev >= 0 ? getCompanionChoice() : null;
+  const learnerGender = hydrated && rev >= 0 ? getLearnerGender() : "neutral";
+  const resolvedCompanion = companionChoiceToAsset(chosenBuddy);
+  const isTurnedOff = chosenBuddy === "off";
   const displayGender = overrideGender ?? resolvedCompanion;
   const autoEnabled = hydrated && rev >= 0 ? getCompanionAutoEnabled() : false;
   const cadence = hydrated && rev >= 0 ? getCompanionCadence() : "charming";
@@ -120,10 +122,10 @@ export function AutonomousCompanionHost() {
       allowReplace = false,
       onceKey?: string
     ) => {
-      const gender = getUserGenderProfile();
-      if (!genderOverride && (gender === "unspecified" || !gender)) return;
+      const choice = getCompanionChoice();
+      if (!genderOverride && (choice === "off" || !choice)) return;
       if (!genderOverride && !getConsentSnapshot().decided) return;
-      const target = genderOverride ?? resolveSameGenderCompanion(gender);
+      const target = genderOverride ?? companionChoiceToAsset(choice);
       if (target === "hidden") return;
       if (document.visibilityState === "hidden") return;
 
@@ -150,7 +152,14 @@ export function AutonomousCompanionHost() {
       setReactionKey((k) => k + 1);
       const firstName = user?.displayName?.split(" ")[0];
       setMessage(
-        customMessage || pickFreshCompanionLine(target, nextAction, firstName)
+        customMessage ||
+          pickFreshCompanionLine(
+            target,
+            nextAction,
+            firstName,
+            undefined,
+            getLearnerGender()
+          )
       );
       setVisible(true);
     },
@@ -251,7 +260,13 @@ export function AutonomousCompanionHost() {
       const firstName = user?.displayName?.split(" ")[0];
       showCompanion(
         "welcome",
-        pickFreshCompanionLine(resolvedCompanion, "welcome", firstName)
+        pickFreshCompanionLine(
+          resolvedCompanion,
+          "welcome",
+          firstName,
+          undefined,
+          getLearnerGender()
+        )
       );
     }, delayMs);
     return () => clearTimeout(t);
@@ -459,6 +474,7 @@ export function AutonomousCompanionHost() {
     >
       <DollCompanionStage
         gender={displayGender}
+        userGender={learnerGender}
         action={action}
         reactionKey={reactionKey}
         message={message}

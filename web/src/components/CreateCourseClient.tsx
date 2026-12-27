@@ -36,7 +36,6 @@ import {
   X,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
 import {
   AutonomousBuildPipeline,
   type PipelinePreviewCard,
@@ -2329,8 +2328,6 @@ function CreateCourseInner({ initialUrl }: { initialUrl: string }) {
           )}
         </div>
       </main>
-
-      <Footer />
 
       {editingCourse && (
         <EditCourseModal

@@ -1,13 +1,15 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
-import { checkRateLimit } from "@/lib/capacityControl";
+import { checkRateLimit, kvGetJson, kvSetJson } from "@/lib/capacityControl";
 import {
   invalidateRankingsSnapshot,
+  RANKINGS_SNAPSHOT_CACHE_KEY,
   readLocalRankings,
   sortAndComputeStandings,
   writeLocalRanking,
 } from "@/lib/ranking";
+import { publishLeaderboardPing } from "@/lib/realtimeSync";
 import {
   getCloudRanking,
   getCloudUserState,
@@ -15,6 +17,7 @@ import {
   saveCloudRanking,
   saveCloudUserState,
 } from "@/lib/serverFirestoreRest";
+import type { StudentRankingEntry } from "@/lib/types";
 
 function maskPublicUid(uid: string): string {
   const digest = crypto.createHash("sha256").update(uid, "utf8").digest("hex").slice(0, 10);
@@ -28,10 +31,18 @@ export async function GET(request: NextRequest) {
   const limitParam = Number(request.nextUrl.searchParams.get("limit") || "10");
   const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(10, limitParam)) : 10;
 
-  const cloudRankings = await listCloudRankings();
+  let cloudRankings = await kvGetJson<StudentRankingEntry[]>(RANKINGS_SNAPSHOT_CACHE_KEY);
+  let snapshotCached = Boolean(cloudRankings);
+  if (!cloudRankings) {
+    cloudRankings = await listCloudRankings();
+    snapshotCached = false;
+    if (cloudRankings.length > 0) {
+      await kvSetJson(RANKINGS_SNAPSHOT_CACHE_KEY, cloudRankings, 30);
+    }
+  }
   const localRankings = readLocalRankings(hostname);
 
-  const combinedMap = new Map<string, (typeof cloudRankings)[number]>();
+  const combinedMap = new Map<string, StudentRankingEntry>();
   for (const item of [...localRankings, ...cloudRankings]) {
     const prev = combinedMap.get(item.uid);
     if (!prev || (item.updatedAt || "") > (prev.updatedAt || "")) {
@@ -44,20 +55,37 @@ export async function GET(request: NextRequest) {
     sessionUser?.uid
   );
 
+  let latestUpdatedAt = "";
+  for (const entry of combinedMap.values()) {
+    if ((entry.updatedAt || "") > latestUpdatedAt) {
+      latestUpdatedAt = entry.updatedAt || "";
+    }
+  }
+
   const maskedLeaderboard = standings.leaderboard.slice(0, limit).map((entry) => ({
     ...entry,
     uid: maskPublicUid(entry.uid),
     isCurrentUser: Boolean(sessionUser?.uid && entry.uid === sessionUser.uid),
   }));
 
+  const maskedMyEntry = standings.myEntry
+    ? {
+        ...standings.myEntry,
+        uid: maskPublicUid(standings.myEntry.uid),
+        isCurrentUser: true,
+      }
+    : null;
+
   return NextResponse.json(
     {
       ok: true,
       totalLearners: standings.totalLearners,
       myRank: standings.myRank,
-      myEntry: standings.myEntry,
+      myEntry: maskedMyEntry,
       percentile: standings.percentile,
       xpToNextRank: standings.xpToNextRank,
+      updatedAt: latestUpdatedAt || new Date().toISOString(),
+      cached: snapshotCached,
       leaderboard: maskedLeaderboard,
     },
     { headers: { "Cache-Control": "no-store" } }
@@ -130,6 +158,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     await invalidateRankingsSnapshot();
+    await publishLeaderboardPing(true);
 
     return NextResponse.json(
       { ok: true, anonymousRank },

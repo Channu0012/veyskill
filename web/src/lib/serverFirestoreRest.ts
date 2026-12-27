@@ -8,6 +8,7 @@ import type {
 } from "firebase-admin/firestore";
 import { getAdminDb, getAdminRtdb, hasAdminCredentials } from "@/lib/firebaseAdmin";
 import type {
+  CompanionPrefs,
   Course,
   CourseProgress,
   CourseReview,
@@ -908,6 +909,7 @@ export interface CloudUserState {
   progressMap: Record<string, CourseProgress>;
   customCourses: Course[];
   streakState?: StreakState;
+  companionPrefs?: CompanionPrefs;
   xpTotal?: number;
   anonymousRank?: boolean;
   updatedAt: string;

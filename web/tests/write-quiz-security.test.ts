@@ -58,6 +58,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("@/lib/firebaseAdmin", () => ({
   hasAdminCredentials: () => mockState.hasAdmin,
+  getAdminRtdb: async () => null,
   getAdminDb: async () => {
     if (!mockState.hasAdmin) return null;
 
@@ -368,7 +369,10 @@ vi.mock("@/lib/youtubeTranscript", () => ({
 }));
 
 import { createSignedSessionToken, SESSION_COOKIE_NAME } from "@/lib/authSession";
-import { computeUserXpFromProgress } from "@/lib/ranking";
+import {
+  computeUserXpFromProgress,
+  invalidateRankingsSnapshot,
+} from "@/lib/ranking";
 import { POST as userSyncPost } from "@/app/api/user-sync/route";
 import { POST as quizStartPost } from "@/app/api/quiz/start/route";
 import { POST as quizSubmitPost } from "@/app/api/quiz/submit/route";
@@ -835,6 +839,7 @@ describe("Write, Quiz, Certificate & Anti-Spoofing Security", () => {
   });
 
   it("GET /api/rankings masks raw uids, sets isCurrentUser, and sets Cache-Control: no-store", async () => {
+    await invalidateRankingsSnapshot();
     const uid = "google_sensitive_uid_123";
     setAuthSession(uid, "ranked@example.com", "Meera Krishnan");
 

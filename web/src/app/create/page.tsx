@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowRight, CheckCircle2, Layers, ShieldCheck } from "lucide-react";
 import { CreateCourseClient } from "@/components/CreateCourseClient";
+import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
 import { getServerSessionPayload } from "@/lib/authSession";
 import { absoluteUrl, buildBreadcrumbJsonLd, DEFAULT_OG_IMAGE } from "@/lib/seo";
@@ -162,6 +163,7 @@ export default async function CreateCoursePage({ searchParams }: CreateCoursePag
           </div>
         </section>
       </div>
+      <Footer />
     </>
   );
 }

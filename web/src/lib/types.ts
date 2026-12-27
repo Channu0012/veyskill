@@ -139,6 +139,13 @@ export interface QuizSubmitResponse {
   outcomes: QuizQuestionOutcome[];
   attemptHistory: QuizAttemptSummary[];
   progress?: CourseProgress;
+  streakState?: StreakState;
+  standings?: {
+    myRank: number | null;
+    totalLearners: number;
+    percentile: number | null;
+    xpToNextRank: number | null;
+  };
 }
 
 export interface ChapterTimestamp {
@@ -523,6 +530,18 @@ export interface ActiveAffiliationSummary {
 }
 
 export type CompanionPreference = "girl" | "boy" | "hidden";
+
+export type CompanionChoice = "momo" | "mili" | "off";
+
+export type LearnerGender = "male" | "female" | "neutral";
+
+export interface CompanionPrefs {
+  companionChoice: CompanionChoice;
+  userGender: LearnerGender;
+  cadence?: "milestones" | "charming" | "calm" | "active";
+  soundEnabled?: boolean;
+  updatedAt?: string;
+}
 
 export interface StreakState {
   currentDays: number;

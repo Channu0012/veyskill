@@ -1,15 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Flame } from "lucide-react";
+import { computeStudyGapStats } from "@/lib/studyGapStats";
 
 const ORANGE_SCALE = [
-  { bg: "bg-[#F1F5F9]", ring: "ring-slate-200/70", label: "No activity" },
+  { bg: "bg-[#F1F5F9]", ring: "ring-slate-200/75", label: "Study gap (0)" },
   { bg: "bg-[#FFEDD5]", ring: "ring-orange-200/80", label: "Light (1)" },
   { bg: "bg-[#FDBA74]", ring: "ring-orange-300/80", label: "Steady (2–3)" },
   { bg: "bg-[#F97316]", ring: "ring-orange-500/70", label: "Focused (4–5)" },
   { bg: "bg-[#C2410C]", ring: "ring-orange-700/70", label: "Deep (6+)" },
 ] as const;
+
+type RangePreset = 13 | 26 | 53;
+
+const RANGE_OPTIONS: { weeks: RangePreset; label: string; days: number }[] = [
+  { weeks: 13, label: "90d", days: 91 },
+  { weeks: 26, label: "6m", days: 182 },
+  { weeks: 53, label: "1y", days: 365 },
+];
 
 function getLevel(count: number): 0 | 1 | 2 | 3 | 4 {
   if (count <= 0) return 0;
@@ -58,76 +67,105 @@ export function ActivityHeatmap({
   compact = false,
   title = "Study Activity",
 }: ActivityHeatmapProps) {
-  const { weeks, monthLabels, totalEvents, activeDaysCount, totalFocusMinutes, todayYmd } =
-    useMemo(() => {
-      const now = new Date();
-      const todayUtc = new Date(
-        Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-      );
-      const todayKey = toYmdUTC(todayUtc);
-      const todayDow = todayUtc.getUTCDay(); // 0=Sun..6=Sat
+  const defaultPreset: RangePreset =
+    weeksCount <= 13 ? 13 : weeksCount <= 26 ? 26 : 53;
+  const [selectedWeeks, setSelectedWeeks] = useState<RangePreset>(defaultPreset);
 
-      const endUtc = new Date(todayUtc);
-      endUtc.setUTCDate(endUtc.getUTCDate() + (6 - todayDow));
+  // Auto-focus compact 90-day range on narrow mobile viewports (never causes hydration mismatch)
+  useEffect(() => {
+    if (compact || weeksCount <= 26 || typeof window === "undefined") return;
+    if (window.matchMedia("(max-width: 639px)").matches) {
+      const t = setTimeout(() => setSelectedWeeks(13), 0);
+      return () => clearTimeout(t);
+    }
+  }, [compact, weeksCount]);
 
-      const startUtc = new Date(endUtc);
-      startUtc.setUTCDate(startUtc.getUTCDate() - (weeksCount * 7 - 1));
+  const activeRangeDays =
+    RANGE_OPTIONS.find((opt) => opt.weeks === selectedWeeks)?.days ?? 365;
 
-      const weeksArr: DayCell[][] = [];
-      const labels: { weekIdx: number; label: string }[] = [];
-      const monthFmt = new Intl.DateTimeFormat("en-US", {
-        month: "short",
-        timeZone: "UTC",
-      });
-      let lastMonth = -1;
-      let eventsSum = 0;
-      let daysActive = 0;
-      let focusSum = 0;
+  const {
+    weeks,
+    monthLabels,
+    totalEvents,
+    activeDaysCount,
+    totalFocusMinutes,
+    todayYmd,
+    gapStats,
+  } = useMemo(() => {
+    const now = new Date();
+    const todayUtc = new Date(
+      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+    );
+    const todayKey = toYmdUTC(todayUtc);
+    const todayDow = todayUtc.getUTCDay(); // 0=Sun..6=Sat
 
-      const cursor = new Date(startUtc);
-      for (let w = 0; w < weeksCount; w += 1) {
-        const col: DayCell[] = [];
-        for (let d = 0; d < 7; d += 1) {
-          const ymd = toYmdUTC(cursor);
-          const isFuture = cursor > todayUtc;
-          const count = isFuture ? 0 : Math.max(0, Math.round(countsByDay[ymd] ?? 0));
-          const focusMinutes = isFuture
-            ? 0
-            : Math.max(0, Math.round(focusMinutesByDay[ymd] ?? 0));
-          if (!isFuture) {
-            eventsSum += count;
-            if (count > 0) daysActive += 1;
-            focusSum += focusMinutes;
-          }
-          if (d === 0) {
-            const m = cursor.getUTCMonth();
-            if (m !== lastMonth) {
-              labels.push({ weekIdx: w, label: monthFmt.format(cursor) });
-              lastMonth = m;
-            }
-          }
-          col.push({
-            ymd,
-            count,
-            focusMinutes,
-            level: isFuture ? 0 : getLevel(count),
-            isFuture,
-            month: cursor.getUTCMonth(),
-          });
-          cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const endUtc = new Date(todayUtc);
+    endUtc.setUTCDate(endUtc.getUTCDate() + (6 - todayDow));
+
+    const startUtc = new Date(endUtc);
+    startUtc.setUTCDate(startUtc.getUTCDate() - (selectedWeeks * 7 - 1));
+
+    const weeksArr: DayCell[][] = [];
+    const labels: { weekIdx: number; label: string }[] = [];
+    const monthFmt = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      timeZone: "UTC",
+    });
+    let lastMonth = -1;
+    let eventsSum = 0;
+    let daysActive = 0;
+    let focusSum = 0;
+
+    const cursor = new Date(startUtc);
+    for (let w = 0; w < selectedWeeks; w += 1) {
+      const col: DayCell[] = [];
+      for (let d = 0; d < 7; d += 1) {
+        const ymd = toYmdUTC(cursor);
+        const isFuture = cursor > todayUtc;
+        const count = isFuture ? 0 : Math.max(0, Math.round(countsByDay[ymd] ?? 0));
+        const focusMinutes = isFuture
+          ? 0
+          : Math.max(0, Math.round(focusMinutesByDay[ymd] ?? 0));
+        if (!isFuture) {
+          eventsSum += count;
+          if (count > 0 || focusMinutes > 0) daysActive += 1;
+          focusSum += focusMinutes;
         }
-        weeksArr.push(col);
+        if (d === 0) {
+          const m = cursor.getUTCMonth();
+          if (m !== lastMonth) {
+            labels.push({ weekIdx: w, label: monthFmt.format(cursor) });
+            lastMonth = m;
+          }
+        }
+        col.push({
+          ymd,
+          count,
+          focusMinutes,
+          level: isFuture ? 0 : getLevel(count > 0 ? count : focusMinutes > 0 ? 1 : 0),
+          isFuture,
+          month: cursor.getUTCMonth(),
+        });
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
       }
+      weeksArr.push(col);
+    }
 
-      return {
-        weeks: weeksArr,
-        monthLabels: labels,
-        totalEvents: eventsSum,
-        activeDaysCount: daysActive,
-        totalFocusMinutes: focusSum,
-        todayYmd: todayKey,
-      };
-    }, [countsByDay, focusMinutesByDay, weeksCount]);
+    return {
+      weeks: weeksArr,
+      monthLabels: labels,
+      totalEvents: eventsSum,
+      activeDaysCount: daysActive,
+      totalFocusMinutes: focusSum,
+      todayYmd: todayKey,
+      gapStats: computeStudyGapStats(
+        countsByDay,
+        focusMinutesByDay,
+        activeRangeDays,
+        todayKey
+      ),
+    };
+  }, [countsByDay, focusMinutesByDay, selectedWeeks, activeRangeDays]);
 
   const [selectedDay, setSelectedDay] = useState<DayCell | null>(null);
 
@@ -143,12 +181,21 @@ export function ActivityHeatmap({
   const cellSizeClass = compact ? "w-[11px] h-[11px]" : "w-[12.5px] h-[12.5px]";
   const colWidthPx = compact ? 15 : 16.5;
 
+  const lastStudyLabel =
+    gapStats.currentGapDays === null
+      ? "No logs"
+      : gapStats.currentGapDays === 0
+      ? "Today"
+      : gapStats.currentGapDays === 1
+      ? "Yesterday"
+      : `${gapStats.currentGapDays}d gap`;
+
   return (
     <div className="space-y-4 min-w-0">
-      {/* Header Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="h-7 w-7 rounded-lg bg-orange-50 border border-orange-200/80 text-orange-600 inline-flex items-center justify-center shrink-0">
+      {/* Header Summary + Timeframe Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="h-8 w-8 rounded-xl bg-orange-50 border border-orange-200/80 text-orange-600 inline-flex items-center justify-center shrink-0">
             <Flame className="w-4 h-4 fill-orange-500 text-orange-500" aria-hidden="true" />
           </span>
           <div className="min-w-0">
@@ -170,20 +217,100 @@ export function ActivityHeatmap({
           </div>
         </div>
 
-        {/* Orange intensity legend */}
-        <div
-          className="flex items-center gap-1.5 text-[10.5px] font-medium text-slate-500"
-          aria-label="Orange activity intensity legend"
-        >
-          <span>Less</span>
-          {ORANGE_SCALE.map((tier) => (
-            <span
-              key={tier.label}
-              title={tier.label}
-              className={`w-3 h-3 rounded-[3px] ring-1 ring-inset ${tier.bg} ${tier.ring}`}
-            />
-          ))}
-          <span>More</span>
+        <div className="flex flex-wrap items-center gap-3">
+          {!compact && (
+            <div
+              role="group"
+              aria-label="Heatmap date range"
+              className="inline-flex items-center rounded-full bg-slate-100/90 border border-slate-200/75 p-0.5 text-[11px] font-semibold"
+            >
+              {RANGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.weeks}
+                  type="button"
+                  data-testid={`heatmap-range-${opt.label}`}
+                  onClick={() => {
+                    setSelectedWeeks(opt.weeks);
+                    setSelectedDay(null);
+                  }}
+                  aria-pressed={selectedWeeks === opt.weeks}
+                  className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
+                    selectedWeeks === opt.weeks
+                      ? "bg-white text-[#0B1220] shadow-xs"
+                      : "text-slate-500 hover:text-[#0B1220]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Orange intensity legend */}
+          <div
+            className="flex items-center gap-1.5 text-[10.5px] font-medium text-slate-500"
+            aria-label="Activity intensity legend"
+          >
+            <span>Less</span>
+            {ORANGE_SCALE.map((tier) => (
+              <span
+                key={tier.label}
+                title={tier.label}
+                className={`w-3 h-3 rounded-[3px] ring-1 ring-inset ${tier.bg} ${tier.ring}`}
+              />
+            ))}
+            <span>More</span>
+          </div>
+        </div>
+      </div>
+
+      {/* GitHub-Style Study-Gap Intelligence Strip */}
+      <div
+        data-testid="study-gap-metrics"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+      >
+        <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/75 px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+            Consistency
+          </p>
+          <p className="font-display font-extrabold text-base text-[#0B1220] tabular-nums mt-0.5">
+            {gapStats.consistencyPercent}%
+            <span className="text-[11px] font-medium text-slate-400 ml-1">
+              ({gapStats.activeDays}/{gapStats.rangeDays}d)
+            </span>
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/75 px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+            Longest Streak
+          </p>
+          <p className="font-display font-extrabold text-base text-orange-600 tabular-nums mt-0.5">
+            {gapStats.longestStreak}d
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/75 px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+            Longest Gap
+          </p>
+          <p className="font-display font-extrabold text-base text-[#0B1220] tabular-nums mt-0.5">
+            {gapStats.longestGap}d
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/75 px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+            Last Study
+          </p>
+          <p
+            className={`font-display font-extrabold text-base tabular-nums mt-0.5 ${
+              gapStats.currentGapDays === 0
+                ? "text-[#0D9488]"
+                : gapStats.currentGapDays !== null && gapStats.currentGapDays >= 3
+                ? "text-amber-600"
+                : "text-[#0B1220]"
+            }`}
+          >
+            {lastStudyLabel}
+          </p>
         </div>
       </div>
 
@@ -192,7 +319,7 @@ export function ActivityHeatmap({
         <div
           className="inline-flex flex-col gap-1.5 min-w-max"
           role="grid"
-          aria-label={`${weeksCount}-week orange activity heatmap`}
+          aria-label={`${selectedWeeks}-week orange activity heatmap`}
         >
           {/* Month labels row */}
           <div className="relative h-4 ml-8">
@@ -222,7 +349,7 @@ export function ActivityHeatmap({
               <span className="leading-[12.5px]">&nbsp;</span>
             </div>
 
-            {/* 53 Weeks */}
+            {/* Weeks Grid */}
             <div className="flex gap-[4px]">
               {weeks.map((week, wIdx) => (
                 <div key={wIdx} className="grid grid-rows-7 gap-[4px]" role="row">
@@ -230,6 +357,12 @@ export function ActivityHeatmap({
                     const tier = ORANGE_SCALE[day.level];
                     const isSelected = inspected?.ymd === day.ymd;
                     const isToday = day.ymd === todayYmd;
+                    const statusLabel =
+                      day.count === 0 && day.focusMinutes === 0
+                        ? "Study gap — 0 activities"
+                        : `${day.count} learning ${day.count === 1 ? "action" : "actions"}${
+                            day.focusMinutes > 0 ? `, ${day.focusMinutes} focus min` : ""
+                          }`;
                     return (
                       <button
                         key={day.ymd}
@@ -239,12 +372,8 @@ export function ActivityHeatmap({
                         onMouseEnter={() => !day.isFuture && setSelectedDay(day)}
                         onFocus={() => !day.isFuture && setSelectedDay(day)}
                         onClick={() => !day.isFuture && setSelectedDay(day)}
-                        aria-label={`${formatReadableDate(day.ymd)}: ${day.count} learning ${
-                          day.count === 1 ? "action" : "actions"
-                        }${day.focusMinutes > 0 ? `, ${day.focusMinutes} focus minutes` : ""}`}
-                        title={`${formatReadableDate(day.ymd)} · ${day.count} ${
-                          day.count === 1 ? "action" : "actions"
-                        }${day.focusMinutes > 0 ? ` · ${day.focusMinutes} min` : ""}`}
+                        aria-label={`${formatReadableDate(day.ymd)}: ${statusLabel}`}
+                        title={`${formatReadableDate(day.ymd)} · ${statusLabel}`}
                         className={`${cellSizeClass} rounded-[3px] transition-transform duration-100 ${
                           day.isFuture
                             ? "opacity-20 bg-slate-100 cursor-default"
@@ -270,7 +399,11 @@ export function ActivityHeatmap({
       {inspected && (
         <div
           data-testid="heatmap-inspector"
-          className="rounded-2xl bg-[#FFF7ED]/70 border border-orange-200/75 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+          className={`rounded-2xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+            inspected.count === 0 && inspected.focusMinutes === 0
+              ? "bg-slate-50/90 border-slate-200/80"
+              : "bg-[#FFF7ED]/70 border-orange-200/75"
+          }`}
         >
           <div className="flex items-center gap-2 text-[#0B1220]">
             <span
@@ -286,8 +419,8 @@ export function ActivityHeatmap({
             )}
           </div>
           <div className="text-slate-600 font-medium tabular-nums">
-            {inspected.count === 0 ? (
-              "No recorded study sessions yet"
+            {inspected.count === 0 && inspected.focusMinutes === 0 ? (
+              "Study gap — no sessions recorded"
             ) : (
               <>
                 <strong className="text-orange-700">{inspected.count}</strong>{" "}

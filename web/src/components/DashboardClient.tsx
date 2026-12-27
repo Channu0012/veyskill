@@ -29,11 +29,9 @@ import { getCertificateDisplayTitle, getCertificateShortCode } from "@/lib/certi
 import {
   subscribeCatalogLive,
   subscribeLeaderboardLive,
+  subscribeLocalLiveEvents,
 } from "@/lib/cloudClient";
-import {
-  computeDeduplicatedStandings,
-  type PublicRankedLearner,
-} from "@/lib/rankingShared";
+import type { PublicRankedLearner } from "@/lib/rankingShared";
 import {
   computeLocalStreakStats,
   getLocalActivityCountsByDay,
@@ -67,7 +65,8 @@ export function DashboardClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rev = useStorageRevision();
-  const { user, streakState, standings, activeAffiliations } = useVeyskillAuth();
+  const { user, streakState, standings, activeAffiliations, refreshAccountSync } =
+    useVeyskillAuth();
 
   const rawTab = searchParams.get("tab");
   const activeTab: DashboardTab =
@@ -75,6 +74,10 @@ export function DashboardClient() {
 
   const [leaderboard, setLeaderboard] = useState<RankedRow[]>([]);
   const [totalLearners, setTotalLearners] = useState<number>(0);
+  const [serverMyRank, setServerMyRank] = useState<number | null>(null);
+  const [serverMyEntry, setServerMyEntry] = useState<RankedRow | null>(null);
+  const [serverXpToNext, setServerXpToNext] = useState<number | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
   const [brokenRankPhotos, setBrokenRankPhotos] = useState<Record<string, true>>({});
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
@@ -129,10 +132,26 @@ export function DashboardClient() {
     fetch("/api/rankings?limit=10", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then(
-        (data: { ok?: boolean; leaderboard?: RankedRow[]; totalLearners?: number } | null) => {
+        (
+          data: {
+            ok?: boolean;
+            leaderboard?: RankedRow[];
+            totalLearners?: number;
+            myRank?: number | null;
+            myEntry?: RankedRow | null;
+            xpToNextRank?: number | null;
+            updatedAt?: string;
+          } | null
+        ) => {
           if (active && data?.ok) {
             setLeaderboard((data.leaderboard ?? []).slice(0, 10));
             setTotalLearners(data.totalLearners ?? 0);
+            setServerMyRank(typeof data.myRank === "number" ? data.myRank : null);
+            setServerMyEntry(data.myEntry ?? null);
+            setServerXpToNext(
+              typeof data.xpToNextRank === "number" ? data.xpToNextRank : null
+            );
+            setLastSyncedAt(data.updatedAt || new Date().toISOString());
           }
         }
       )
@@ -141,18 +160,29 @@ export function DashboardClient() {
         if (active) setLoadingBoard(false);
       });
 
-    const unsubscribe = subscribeLeaderboardLive((liveEntries) => {
+    const unsubscribe = subscribeLeaderboardLive((payload) => {
       if (!active) return;
-      const computed = computeDeduplicatedStandings(liveEntries, user?.uid);
-      setLeaderboard(computed.leaderboard.slice(0, 10));
-      setTotalLearners(computed.totalLearners);
+      setLeaderboard(payload.leaderboard.slice(0, 10));
+      setTotalLearners(payload.totalLearners);
+      setServerMyRank(payload.myRank);
+      setServerMyEntry(payload.myEntry);
+      setServerXpToNext(payload.xpToNextRank);
+      setLastSyncedAt(payload.updatedAt);
+    });
+
+    const unsubLocal = subscribeLocalLiveEvents((ev) => {
+      if (!active) return;
+      if (ev.kind === "progress" || ev.kind === "focus") {
+        void refreshAccountSync();
+      }
     });
 
     return () => {
       active = false;
       unsubscribe();
+      unsubLocal();
     };
-  }, [user, standings?.myRank, standings?.myEntry?.totalXp]);
+  }, [user, standings?.myRank, standings?.myEntry?.totalXp, refreshAccountSync]);
 
   // Live real-time sync for created courses (Firestore + RTDB catalog_live)
   useEffect(() => {
@@ -293,17 +323,21 @@ export function DashboardClient() {
   const myLiveRow = useMemo(() => {
     if (!user) return null;
     return (
+      serverMyEntry ??
       leaderboard.find((r) => r.isCurrentUser || r.uid === user.uid) ??
       standings?.myEntry ??
       null
     );
-  }, [user, leaderboard, standings?.myEntry]);
+  }, [user, serverMyEntry, leaderboard, standings?.myEntry]);
 
   const myRank =
+    serverMyRank ??
     (myLiveRow && "rank" in myLiveRow && typeof myLiveRow.rank === "number"
       ? myLiveRow.rank
-      : standings?.myRank) ?? null;
+      : standings?.myRank) ??
+    null;
   const effectiveTotalLearners = Math.max(totalLearners, standings?.totalLearners ?? 0);
+  const effectiveXpToNext = serverXpToNext ?? standings?.xpToNextRank ?? null;
 
   const visibleTeams = user ? myTeams : [];
 
@@ -349,10 +383,20 @@ export function DashboardClient() {
                       ? `${user.displayName.split(" ")[0]}'s Dashboard`
                       : "Your Dashboard"}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#526071] truncate">
-                    {user
-                      ? `${snapshot.currentStreak}-day streak · ${snapshot.certs.length} earned certificate${snapshot.certs.length === 1 ? "" : "s"}`
-                      : "Track daily study momentum, focus minutes, rankings, and settings"}
+                  <p className="text-xs sm:text-sm text-[#526071] truncate inline-flex items-center gap-2">
+                    <span
+                      data-testid="dashboard-live-indicator"
+                      title={lastSyncedAt ? `Synced ${new Date(lastSyncedAt).toLocaleTimeString()}` : "Live sync active"}
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 shrink-0"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+                      <span>Live</span>
+                    </span>
+                    <span className="truncate">
+                      {user
+                        ? `${snapshot.currentStreak}-day streak · ${snapshot.certs.length} earned certificate${snapshot.certs.length === 1 ? "" : "s"}`
+                        : "Track daily study momentum, focus minutes, rankings, and settings"}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -480,7 +524,9 @@ export function DashboardClient() {
                     {user && myRank ? `#${myRank}` : "—"}
                   </p>
                   <p className="text-[11.5px] text-slate-500 tabular-nums">
-                    {user && effectiveTotalLearners
+                    {user && effectiveXpToNext && myRank && myRank > 1
+                      ? `${effectiveXpToNext} XP to #${myRank - 1}`
+                      : user && effectiveTotalLearners
                       ? `Of ${effectiveTotalLearners} learners`
                       : "Open leaderboard →"}
                   </p>

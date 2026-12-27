@@ -4,11 +4,19 @@ import {
   writeConsentStorage,
 } from "@/lib/consent";
 import { emitStorageChange } from "@/lib/storage";
-import type { CompanionPreference, StreakState } from "@/lib/types";
+import type {
+  CompanionChoice,
+  CompanionPreference,
+  CompanionPrefs,
+  LearnerGender,
+  StreakState,
+} from "@/lib/types";
 
 const FOCUS_MINUTES_KEY = "veyskill_focus_minutes_v1";
 const ACTIVITY_COUNTS_KEY = "veyskill_activity_counts_v1";
 const COMPANION_PREF_KEY = "veyskill_companion_pref_v1";
+const COMPANION_CHOICE_KEY = "veyskill_companion_choice_v2";
+const LEARNER_GENDER_KEY = "veyskill_learner_gender_v2";
 const USER_GENDER_KEY = "veyskill_user_gender_v1";
 const COMPANION_AUTO_KEY = "veyskill_companion_auto_v1";
 const COMPANION_SNOOZE_KEY = "veyskill_companion_snooze_until_v1";
@@ -102,10 +110,19 @@ export function setUserStudyPreferences(prefs: Omit<UserStudyPreferences, "updat
 }
 
 /**
- * Same-gender companion pairing:
- * - Male / Boy profile -> Momo (Boy)
- * - Female / Girl profile -> Mili (Girl)
- * - Unset / Off -> hidden
+ * Maps a decoupled companion choice (`momo` | `mili` | `off`) to its 3D asset pack.
+ * Anyone of any gender can freely pick Momo or Mili.
+ */
+export function companionChoiceToAsset(
+  choice: CompanionChoice | null | undefined
+): CompanionPreference {
+  if (choice === "momo") return "boy";
+  if (choice === "mili") return "girl";
+  return "hidden";
+}
+
+/**
+ * Legacy helper alias — resolves strictly from chosen companion (never assumes learner gender).
  */
 export function resolveSameGenderCompanion(
   gender: UserGenderProfile | null | undefined
@@ -116,8 +133,8 @@ export function resolveSameGenderCompanion(
 }
 
 export function hasSelectedUserGender(): boolean {
-  const g = getUserGenderProfile();
-  return g === "boy" || g === "girl";
+  const c = getCompanionChoice();
+  return c === "momo" || c === "mili";
 }
 
 let lastCompanionEventAt = 0;
@@ -352,6 +369,11 @@ export function recordLocalActivityEvent(delta = 1, dateKey = getLocalDateKey())
     counts[dateKey] = Math.min(240, (counts[dateKey] ?? 0) + Math.max(1, Math.round(delta)));
     writeConsentStorage(ACTIVITY_COUNTS_KEY, JSON.stringify(counts), "learningProgress");
     emitStorageChange();
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel("veyskill-live-sync");
+      ch.postMessage({ kind: "progress", at: Date.now() });
+      ch.close();
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -371,6 +393,11 @@ export function recordCompletedFocusMinutes(
       writeConsentStorage(FOCUS_MINUTES_KEY, JSON.stringify(focus), "learningProgress");
       writeConsentStorage(ACTIVITY_COUNTS_KEY, JSON.stringify(counts), "learningProgress");
       emitStorageChange();
+      if (typeof BroadcastChannel !== "undefined") {
+        const ch = new BroadcastChannel("veyskill-live-sync");
+        ch.postMessage({ kind: "focus", at: Date.now() });
+        ch.close();
+      }
     } catch {
       // Ignore storage quota errors
     }
@@ -459,29 +486,118 @@ export function computeLocalStreakStats(countsByDay: Record<string, number>): {
   return { currentDays: current, longestDays: longest, totalActiveDays: days.length };
 }
 
+export function getCompanionChoice(): CompanionChoice | null {
+  if (!safeWin()) return null;
+  const v2 = readConsentStorage(COMPANION_CHOICE_KEY, "personalization");
+  if (v2 === "momo" || v2 === "mili" || v2 === "off") return v2;
+  // One-time migration from legacy key
+  const legacy = readConsentStorage(USER_GENDER_KEY, "personalization");
+  if (legacy === "boy") return "momo";
+  if (legacy === "girl") return "mili";
+  if (legacy === "unspecified") return "off";
+  return null;
+}
+
+export function setCompanionChoice(choice: CompanionChoice): void {
+  if (!safeWin()) return;
+  writeConsentStorage(COMPANION_CHOICE_KEY, choice, "personalization");
+  const legacyMap: Record<CompanionChoice, UserGenderProfile> = {
+    momo: "boy",
+    mili: "girl",
+    off: "unspecified",
+  };
+  writeConsentStorage(USER_GENDER_KEY, legacyMap[choice], "personalization");
+  writeConsentStorage(COMPANION_PREF_KEY, companionChoiceToAsset(choice), "personalization");
+  if (choice !== "off") {
+    writeConsentStorage(COMPANION_AUTO_KEY, "1", "personalization");
+    removeConsentStorage(COMPANION_SNOOZE_KEY, "personalization");
+  } else {
+    writeConsentStorage(COMPANION_AUTO_KEY, "0", "personalization");
+  }
+  emitStorageChange();
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel("veyskill-live-sync");
+      ch.postMessage({ kind: "companion", at: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+export function getLearnerGender(): LearnerGender {
+  if (!safeWin()) return "neutral";
+  const val = readConsentStorage(LEARNER_GENDER_KEY, "personalization");
+  if (val === "male" || val === "female" || val === "neutral") return val;
+  return "neutral";
+}
+
+export function setLearnerGender(gender: LearnerGender): void {
+  if (!safeWin()) return;
+  writeConsentStorage(LEARNER_GENDER_KEY, gender, "personalization");
+  emitStorageChange();
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel("veyskill-live-sync");
+      ch.postMessage({ kind: "companion", at: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+export function getCompanionPrefs(): CompanionPrefs | undefined {
+  if (!safeWin()) return undefined;
+  const choice = getCompanionChoice();
+  if (!choice) return undefined;
+  return {
+    companionChoice: choice,
+    userGender: getLearnerGender(),
+    cadence: getCompanionCadence(),
+    soundEnabled: getCompanionSoundEnabled(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function applyCloudCompanionPrefs(prefs: CompanionPrefs | null | undefined): void {
+  if (!safeWin() || !prefs) return;
+  const existing = getCompanionChoice();
+  if (!existing && (prefs.companionChoice === "momo" || prefs.companionChoice === "mili" || prefs.companionChoice === "off")) {
+    setCompanionChoice(prefs.companionChoice);
+    if (prefs.userGender === "male" || prefs.userGender === "female" || prefs.userGender === "neutral") {
+      setLearnerGender(prefs.userGender);
+    }
+    if (prefs.cadence === "milestones" || prefs.cadence === "charming" || prefs.cadence === "calm" || prefs.cadence === "active") {
+      setCompanionCadence(prefs.cadence);
+    }
+    if (typeof prefs.soundEnabled === "boolean") {
+      setCompanionSoundEnabled(prefs.soundEnabled);
+    }
+  }
+}
+
 export function getUserGenderProfile(): UserGenderProfile | null {
   if (!safeWin()) return null;
-  const val = readConsentStorage(USER_GENDER_KEY, "personalization");
-  if (val === "boy" || val === "girl" || val === "unspecified") return val;
+  const choice = getCompanionChoice();
+  if (choice === "momo") return "boy";
+  if (choice === "mili") return "girl";
+  if (choice === "off") return "unspecified";
   return null;
 }
 
 export function setUserGenderProfile(gender: UserGenderProfile): void {
   if (!safeWin()) return;
-  writeConsentStorage(USER_GENDER_KEY, gender, "personalization");
-  const buddy = resolveSameGenderCompanion(gender);
-  writeConsentStorage(COMPANION_PREF_KEY, buddy, "personalization");
-  if (gender !== "unspecified") {
-    writeConsentStorage(COMPANION_AUTO_KEY, "1", "personalization");
-    removeConsentStorage(COMPANION_SNOOZE_KEY, "personalization");
-  }
-  emitStorageChange();
+  const mapped: CompanionChoice =
+    gender === "boy" ? "momo" : gender === "girl" ? "mili" : "off";
+  setCompanionChoice(mapped);
 }
 
 export function getCompanionPreference(): CompanionPreference | null {
   if (!safeWin()) return null;
-  const gender = getUserGenderProfile();
-  if (gender) return resolveSameGenderCompanion(gender);
+  const choice = getCompanionChoice();
+  if (choice) return companionChoiceToAsset(choice);
   const val = readConsentStorage(COMPANION_PREF_KEY, "personalization");
   if (val === "girl" || val === "boy" || val === "hidden") return val;
   return null;

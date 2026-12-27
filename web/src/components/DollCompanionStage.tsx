@@ -16,7 +16,7 @@ import {
   getCompanionDisplayName,
   type CompanionAction,
 } from "@/lib/activity";
-import type { CompanionPreference } from "@/lib/types";
+import type { CompanionPreference, LearnerGender } from "@/lib/types";
 
 export type { CompanionAction };
 
@@ -184,6 +184,7 @@ function resolveVideo(gender: "girl" | "boy", action: CompanionAction): Resolved
 
 interface DollCompanionStageProps {
   gender: Exclude<CompanionPreference, "hidden">;
+  userGender?: LearnerGender;
   action: CompanionAction | null;
   reactionKey?: number;
   message?: string;
@@ -203,6 +204,7 @@ interface DollCompanionStageProps {
  */
 export function DollCompanionStage({
   gender,
+  userGender = "neutral",
   action,
   reactionKey = 0,
   message,
@@ -242,9 +244,12 @@ export function DollCompanionStage({
   );
   const mediaInstanceKey = action ? `${gender}-${action}-${reactionKey}` : "";
   const defaultLine = useMemo(
-    () => (action ? message || pickFreshCompanionLine(gender, action) : ""),
+    () =>
+      action
+        ? message || pickFreshCompanionLine(gender, action, undefined, undefined, userGender)
+        : "",
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gender, action, message, reactionKey]
+    [gender, userGender, action, message, reactionKey]
   );
   const displayLine =
     heartOverride && heartOverride.key === mediaInstanceKey
@@ -371,7 +376,8 @@ export function DollCompanionStage({
     const nextText = pickReactionComeback(
       gender,
       heartOverride?.key === mediaInstanceKey ? heartOverride.text : undefined,
-      action ?? undefined
+      action ?? undefined,
+      userGender
     );
     setHeartOverride({ key: mediaInstanceKey, text: nextText });
     setHeartPop(true);

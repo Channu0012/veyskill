@@ -29,7 +29,7 @@
       }
     },
     "leaderboard_live": {
-      ".read": false,
+      ".read": true,
       ".write": false
     },
     "live_presence": {

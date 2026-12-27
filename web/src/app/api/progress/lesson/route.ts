@@ -3,6 +3,7 @@ import { getServerSessionPayload, validateSameOrigin } from "@/lib/authSession";
 import { checkRateLimit } from "@/lib/capacityControl";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { propagateCourseProgressToInstitutions } from "@/lib/institutionServer";
+import { recordServerActivityAndRanking } from "@/lib/realtimeSync";
 import {
   mergeCourseProgressMonotonic,
   progressRepo,
@@ -22,6 +23,7 @@ interface LessonProgressPayload {
   note?: string;
   lastLessonId?: string;
   idempotencyKey?: string;
+  tzOffsetMinutes?: number;
 }
 
 export async function POST(request: NextRequest) {
@@ -159,6 +161,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    let activitySnapshot: Awaited<ReturnType<typeof recordServerActivityAndRanking>> = null;
     if (!wasDuplicate) {
       await propagateCourseProgressToInstitutions({
         uid: user.uid,
@@ -166,6 +169,18 @@ export async function POST(request: NextRequest) {
         prevProgress,
         nextProgress,
       });
+
+      const prevCount = prevProgress?.completedLessonIds?.length ?? 0;
+      const nextCount = nextProgress.completedLessonIds.length;
+      const lessonDelta = Math.max(0, nextCount - prevCount);
+      if (lessonDelta > 0) {
+        activitySnapshot = await recordServerActivityAndRanking({
+          user,
+          hostname: request.nextUrl.hostname,
+          activityDelta: lessonDelta,
+          tzOffsetMinutes: body.tzOffsetMinutes,
+        });
+      }
     }
 
     return NextResponse.json(
@@ -173,6 +188,12 @@ export async function POST(request: NextRequest) {
         ok: true,
         duplicate: wasDuplicate,
         progress: nextProgress,
+        ...(activitySnapshot
+          ? {
+              streakState: activitySnapshot.streakState,
+              standings: activitySnapshot.standings,
+            }
+          : {}),
       },
       { headers: { "Cache-Control": "no-store" } }
     );

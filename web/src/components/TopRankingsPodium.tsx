@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { ArrowRight, Crown, Flame, Pause, Play, Plus, Sparkles, Trophy } from "lucide-react";
 import { ScrollReveal } from "@/components/MotionPrimitives";
+import { subscribeLeaderboardLive } from "@/lib/cloudClient";
 import type { PublicRankedLearner } from "@/lib/rankingShared";
 
 interface RankingsPayload {
@@ -116,7 +117,7 @@ export function TopRankingsPodium() {
   const dragMovedRef = useRef<boolean>(false);
   const dragCapturedRef = useRef<boolean>(false);
 
-  // Fetch real live top 10 standings
+  // Fetch real live top 10 standings & react to live rank updates
   useEffect(() => {
     let active = true;
     fetch("/api/rankings?limit=10", { cache: "no-store" })
@@ -131,8 +132,17 @@ export function TopRankingsPodium() {
       .finally(() => {
         if (active) setLoading(false);
       });
+
+    const unsub = subscribeLeaderboardLive((payload) => {
+      if (!active) return;
+      const list = payload.leaderboard.slice(0, SLOT_COUNT);
+      setRows(list);
+      setTotalLearners(payload.totalLearners || list.length);
+    });
+
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

@@ -33,6 +33,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("@/lib/firebaseAdmin", () => ({
   hasAdminCredentials: () => mockState.hasAdmin,
+  getAdminRtdb: async () => null,
   getAdminDb: async () => {
     if (!mockState.hasAdmin) return null;
 

@@ -21,26 +21,27 @@ import {
 } from "lucide-react";
 import {
   clearCompanionSnooze,
+  companionChoiceToAsset,
   getCompanionAutoEnabled,
   getCompanionCadence,
+  getCompanionChoice,
   getCompanionSnoozeUntilMs,
   getCompanionSoundEnabled,
-  getUserGenderProfile,
-  resolveSameGenderCompanion,
+  getLearnerGender,
   setCompanionAutoEnabled,
   setCompanionCadence,
+  setCompanionChoice,
   setCompanionSoundEnabled,
-  setUserGenderProfile,
+  setLearnerGender,
   triggerCompanionEvent,
   type CompanionAction,
   type CompanionCadenceMode,
-  type UserGenderProfile,
 } from "@/lib/activity";
 import { useVeyskillAuth } from "@/lib/authContext";
 import { eraseAllLocalVeyskillData, openCookieSettingsModal } from "@/lib/consent";
 import { setLearnerName } from "@/lib/storage";
 import { useStorageRevision } from "@/lib/useStorage";
-import type { VeyskillUser } from "@/lib/types";
+import type { CompanionChoice, LearnerGender, VeyskillUser } from "@/lib/types";
 
 const BOY_CLIPS: { id: CompanionAction; label: string }[] = [
   { id: "welcome", label: "Wave & Cheer" },
@@ -129,7 +130,8 @@ export function DashboardSettingsPanel() {
   const studyBuddyState = useMemo(() => {
     if (rev < 0) {
       return {
-        gender: "unspecified" as UserGenderProfile,
+        choice: "off" as CompanionChoice,
+        learnerGender: "neutral" as LearnerGender,
         autoEnabled: true,
         snoozed: false,
         cadence: "charming" as CompanionCadenceMode,
@@ -137,7 +139,8 @@ export function DashboardSettingsPanel() {
       };
     }
     return {
-      gender: (getUserGenderProfile() ?? "unspecified") as UserGenderProfile,
+      choice: (getCompanionChoice() ?? "off") as CompanionChoice,
+      learnerGender: getLearnerGender(),
       autoEnabled: getCompanionAutoEnabled(),
       snoozed: getCompanionSnoozeUntilMs() > 0,
       cadence: getCompanionCadence(),
@@ -627,9 +630,9 @@ export function DashboardSettingsPanel() {
                 Momo &amp; Mili
               </h2>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Pick <strong className="text-[#0B1220]">Momo</strong> (boy) or{" "}
-                <strong className="text-[#0B1220]">Mili</strong> (girl) for clean 3D video
-                encouragement on the bottom-left, or turn it Off anytime.
+                Pick <strong className="text-[#0B1220]">Momo</strong> or{" "}
+                <strong className="text-[#0B1220]">Mili</strong> — anyone of any gender can pick
+                either friendly study companion, or turn it Off anytime.
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200/70 text-[10.5px] font-bold text-rose-600 shrink-0">
@@ -640,31 +643,32 @@ export function DashboardSettingsPanel() {
           <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
             {(
               [
-                { id: "boy" as const, label: "Momo (Boy)" },
-                { id: "girl" as const, label: "Mili (Girl)" },
-                { id: "unspecified" as const, label: "Off" },
+                { id: "momo" as const, legacyId: "boy" as const, label: "Momo" },
+                { id: "mili" as const, legacyId: "girl" as const, label: "Mili" },
+                { id: "off" as const, legacyId: "unspecified" as const, label: "Off" },
               ] as const
             ).map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                data-testid={`account-gender-${opt.id}`}
+                data-testid={`account-gender-${opt.legacyId}`}
                 onClick={() => {
-                  setUserGenderProfile(opt.id);
-                  if (opt.id === "unspecified") {
+                  setCompanionChoice(opt.id);
+                  if (opt.id === "off") {
                     setCompanionAutoEnabled(false);
                   } else {
                     setCompanionAutoEnabled(true);
                     clearCompanionSnooze();
-                    setPreviewGenderTab(opt.id);
+                    const assetGender = opt.id === "momo" ? "boy" : "girl";
+                    setPreviewGenderTab(assetGender);
                     triggerCompanionEvent("welcome", undefined, {
                       force: true,
-                      genderOverride: opt.id,
+                      genderOverride: assetGender,
                     });
                   }
                 }}
                 className={`btn-press h-10 rounded-xl border cursor-pointer transition-colors ${
-                  studyBuddyState.gender === opt.id
+                  studyBuddyState.choice === opt.id
                     ? "bg-[#0B1220] border-[#0B1220] text-white"
                     : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-orange-300"
                 }`}
@@ -674,9 +678,45 @@ export function DashboardSettingsPanel() {
             ))}
           </div>
 
-          {resolveSameGenderCompanion(studyBuddyState.gender) !== "hidden" && (
+          {companionChoiceToAsset(studyBuddyState.choice) !== "hidden" && (
             <div className="rounded-2xl bg-[#F8FAFD] border border-slate-200/80 p-3.5 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
+              <div className="space-y-1.5">
+                <p className="font-semibold text-[#0B1220]">How should they address you?</p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "neutral" as const, label: "Neutral" },
+                      { id: "female" as const, label: "She / Her" },
+                      { id: "male" as const, label: "He / Him" },
+                    ] as const
+                  ).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      data-testid={`buddy-address-${g.id}`}
+                      onClick={() => {
+                        setLearnerGender(g.id);
+                        const asset = companionChoiceToAsset(studyBuddyState.choice);
+                        if (asset !== "hidden") {
+                          triggerCompanionEvent("welcome", undefined, {
+                            force: true,
+                            genderOverride: asset,
+                          });
+                        }
+                      }}
+                      className={`btn-press h-8 rounded-xl border font-semibold cursor-pointer transition-colors ${
+                        studyBuddyState.learnerGender === g.id
+                          ? "bg-[#0B1220] border-[#0B1220] text-white"
+                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
                 <p className="font-semibold text-[#0B1220]">Appearance timing</p>
                 {studyBuddyState.snoozed && (
                   <button

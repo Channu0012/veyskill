@@ -15,11 +15,15 @@ import {
   syncUserBundleToCloud,
 } from "@/lib/cloudClient";
 import {
+  applyCloudCompanionPrefs,
+  getCompanionChoice,
+  getCompanionPrefs,
+  getLearnerGender,
   getLocalActivityCountsByDay,
   getLocalFocusMinutesByDay,
-  getUserGenderProfile,
   setCompanionAutoEnabled,
-  setUserGenderProfile,
+  setCompanionChoice,
+  setLearnerGender,
   triggerCompanionEvent,
 } from "@/lib/activity";
 import { withCompanionVersion } from "@/lib/companionPreload";
@@ -35,7 +39,13 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import { isInvalidCertificateName } from "@/lib/certificateFormat";
-import type { ActiveAffiliationSummary, StreakState, VeyskillUser } from "@/lib/types";
+import type {
+  ActiveAffiliationSummary,
+  CompanionChoice,
+  LearnerGender,
+  StreakState,
+  VeyskillUser,
+} from "@/lib/types";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -51,9 +61,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const rev = useStorageRevision();
   const [namePromptValue, setNamePromptValue] = useState("");
-  const [namePromptGender, setNamePromptGender] = useState<
-    "boy" | "girl" | "unspecified" | null
-  >(null);
+  const [namePromptChoice, setNamePromptChoice] = useState<CompanionChoice | null>(null);
+  const [namePromptLearnerGender, setNamePromptLearnerGender] =
+    useState<LearnerGender>("neutral");
   const [namePromptSaving, setNamePromptSaving] = useState(false);
   const [namePromptError, setNamePromptError] = useState<string | null>(null);
   const [hydratedClient, setHydratedClient] = useState(false);
@@ -68,9 +78,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, []);
 
-  // Signed-in users pick certificate name (if missing) + compulsory Boy/Girl buddy once (respecting "Off" if later set in Account)
-  const storedGender = hydratedClient && rev >= 0 ? getUserGenderProfile() : null;
-  const hasGenderDecision = storedGender === "boy" || storedGender === "girl" || storedGender === "unspecified";
+  // Signed-in users pick certificate name (if missing) + Momo / Mili / Off once (anyone can pick either buddy)
+  const storedChoice = hydratedClient && rev >= 0 ? getCompanionChoice() : null;
+  const hasBuddyDecision =
+    storedChoice === "momo" || storedChoice === "mili" || storedChoice === "off";
   const needsCertName = Boolean(
     user &&
       (!user.certNameConfirmed ||
@@ -78,26 +89,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isInvalidCertificateName(user.displayName, user.email))
   );
   const needsOnboardingPrompt = Boolean(
-    user && hydratedClient && (needsCertName || !hasGenderDecision)
+    user && hydratedClient && (needsCertName || !hasBuddyDecision)
   );
 
   const handleSaveConfirmedName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || namePromptSaving) return;
 
-    const chosenGender =
-      namePromptGender ??
-      (storedGender === "boy" || storedGender === "girl" || storedGender === "unspecified"
-        ? storedGender
+    const chosenBuddy: CompanionChoice | null =
+      namePromptChoice ??
+      (storedChoice === "momo" || storedChoice === "mili" || storedChoice === "off"
+        ? storedChoice
         : null);
-    if (!chosenGender) {
+    if (!chosenBuddy) {
       setNamePromptError("Please select Momo, Mili, or Off to continue.");
       return;
     }
 
     if (!needsCertName) {
-      setUserGenderProfile(chosenGender);
-      if (chosenGender === "unspecified") {
+      setCompanionChoice(chosenBuddy);
+      setLearnerGender(namePromptLearnerGender);
+      if (chosenBuddy === "off") {
         setCompanionAutoEnabled(false);
       } else {
         setCompanionAutoEnabled(true);
@@ -135,15 +147,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setLearnerName(data.user.displayName);
-      setUserGenderProfile(chosenGender);
-      if (chosenGender === "unspecified") {
+      setCompanionChoice(chosenBuddy);
+      setLearnerGender(namePromptLearnerGender);
+      if (chosenBuddy === "off") {
         setCompanionAutoEnabled(false);
       } else {
         setCompanionAutoEnabled(true);
       }
       setUser({ ...data.user, needsNameConfirmation: false, certNameConfirmed: true });
       setNamePromptValue("");
-      if (chosenGender !== "unspecified") {
+      if (chosenBuddy !== "off") {
         const firstName = data.user.displayName.split(" ")[0];
         setTimeout(
           () =>
@@ -200,12 +213,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ) {
         setNamePromptValue((prev) => prev || signedUser.displayName);
       }
-      const existingGender = getUserGenderProfile();
-      if (existingGender === "boy" || existingGender === "girl") {
-        setNamePromptGender(existingGender);
+      const existingChoice = getCompanionChoice();
+      if (existingChoice === "momo" || existingChoice === "mili") {
+        setNamePromptChoice(existingChoice);
       }
+      setNamePromptLearnerGender(getLearnerGender());
 
       const bundle = await fetchUserBundleFromCloud();
+      applyCloudCompanionPrefs(bundle.companionPrefs);
       const mergedProgress = mergeCloudProgressMap(bundle.progressMap);
       importCloudCourses(bundle.customCourses);
       setAnonymousRank(bundle.anonymousRank);
@@ -215,6 +230,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const syncRes = await syncUserBundleToCloud(mergedProgress, customCourses, certCount, {
         focusMinutesByDay: getLocalFocusMinutesByDay(),
         activityCountsByDay: getLocalActivityCountsByDay(),
+        companionPrefs: getCompanionPrefs(),
       });
       if (syncRes.streakState) setStreakState(syncRes.streakState);
       else if (bundle.streakState) setStreakState(bundle.streakState);
@@ -328,6 +344,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         {
           focusMinutesByDay: getLocalFocusMinutesByDay(),
           activityCountsByDay: getLocalActivityCountsByDay(),
+          companionPrefs: getCompanionPrefs(),
         }
       );
       if (res.streakState) setStreakState(res.streakState);
@@ -668,8 +685,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {needsCertName
-                  ? "Confirm your certificate name and pick Momo (boy) or Mili (girl) to launch your 3D study companion."
-                  : "Pick Momo (boy) or Mili (girl) to launch your matching 3D study companion."}
+                  ? "Confirm your certificate name and choose Momo or Mili — anyone can pick either friendly study buddy."
+                  : "Pick Momo or Mili as your friendly 3D study buddy. Anyone can pick either character."}
               </p>
             </div>
 
@@ -707,35 +724,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 {(
                   [
                     {
-                      id: "boy" as const,
+                      id: "momo" as const,
+                      legacyTestId: "boy",
                       label: "Momo",
-                      sub: "Boy · 13 3D videos",
+                      sub: "Playful charm · 13 clips",
                       img: withCompanionVersion("/companions/boy/poster.webp"),
                     },
                     {
-                      id: "girl" as const,
+                      id: "mili" as const,
+                      legacyTestId: "girl",
                       label: "Mili",
-                      sub: "Girl · 12 3D videos",
+                      sub: "Sweet energy · 12 clips",
                       img: withCompanionVersion("/companions/girl/poster.webp"),
                     },
                   ] as const
                 ).map((opt) => {
                   const selected =
-                    (namePromptGender ??
-                      (storedGender === "boy" ||
-                      storedGender === "girl" ||
-                      storedGender === "unspecified"
-                        ? storedGender
+                    (namePromptChoice ??
+                      (storedChoice === "momo" ||
+                      storedChoice === "mili" ||
+                      storedChoice === "off"
+                        ? storedChoice
                         : null)) === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => {
-                        setNamePromptGender(opt.id);
+                        setNamePromptChoice(opt.id);
                         setNamePromptError(null);
                       }}
-                      data-testid={`login-gender-${opt.id}`}
+                      data-testid={`login-gender-${opt.legacyTestId}`}
                       aria-pressed={selected}
                       className={`btn-press relative rounded-2xl border-2 p-3 flex flex-col items-center gap-1.5 cursor-pointer transition-colors ${
                         selected
@@ -766,28 +785,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 })}
               </div>
 
+              <div className="space-y-1.5 pt-1">
+                <span className="block text-[11px] font-semibold text-slate-500">
+                  How should they cheer &amp; flirt with you? (optional)
+                </span>
+                <div className="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
+                  {(
+                    [
+                      { id: "neutral" as const, label: "Neutral" },
+                      { id: "female" as const, label: "She / Her" },
+                      { id: "male" as const, label: "He / Him" },
+                    ] as const
+                  ).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      data-testid={`onboarding-address-${g.id}`}
+                      onClick={() => setNamePromptLearnerGender(g.id)}
+                      className={`btn-press h-8 rounded-xl border cursor-pointer transition-colors ${
+                        namePromptLearnerGender === g.id
+                          ? "bg-[#0B1220] border-[#0B1220] text-white"
+                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
-                  setNamePromptGender("unspecified");
+                  setNamePromptChoice("off");
                   setNamePromptError(null);
                 }}
                 data-testid="login-gender-unspecified"
                 aria-pressed={
-                  (namePromptGender ??
-                    (storedGender === "boy" ||
-                    storedGender === "girl" ||
-                    storedGender === "unspecified"
-                      ? storedGender
-                      : null)) === "unspecified"
+                  (namePromptChoice ??
+                    (storedChoice === "momo" ||
+                    storedChoice === "mili" ||
+                    storedChoice === "off"
+                      ? storedChoice
+                      : null)) === "off"
                 }
                 className={`btn-press w-full h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                  (namePromptGender ??
-                    (storedGender === "boy" ||
-                    storedGender === "girl" ||
-                    storedGender === "unspecified"
-                      ? storedGender
-                      : null)) === "unspecified"
+                  (namePromptChoice ??
+                    (storedChoice === "momo" ||
+                    storedChoice === "mili" ||
+                    storedChoice === "off"
+                      ? storedChoice
+                      : null)) === "off"
                     ? "bg-slate-900 border-slate-900 text-white"
                     : "bg-[#F9FAFB] border-slate-200 text-slate-600 hover:border-slate-300"
                 }`}

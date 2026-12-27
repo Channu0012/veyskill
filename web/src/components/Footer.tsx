@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { VeyskillLogo } from "@/components/VeyskillLogo";
 import { CookieSettingsButton } from "@/components/CookieConsentBanner";
 
@@ -22,7 +21,7 @@ const FOOTER_COLUMNS = [
     links: [
       { label: "Activity Dashboard", href: "/dashboard" },
       { label: "Rankings & Courses", href: "/dashboard?tab=rankings" },
-      { label: "Settings & Momo/Mili", href: "/dashboard?tab=settings" },
+      { label: "Settings & Companions", href: "/dashboard?tab=settings" },
       { label: "Earned Certificates", href: "/certificates" },
     ],
   },
@@ -33,11 +32,14 @@ const FOOTER_COLUMNS = [
       { label: "Long Video Splitter", href: "/create" },
       { label: "Multi-Creator Batch", href: "/create" },
       { label: "Learning Guides", href: "/guides" },
-      { label: "Platform Comparison", href: "/compare/veyskill-vs-youtube-playlists-vs-coursera" },
+      {
+        label: "Platform Comparison",
+        href: "/compare/veyskill-vs-youtube-playlists-vs-coursera",
+      },
     ],
   },
   {
-    heading: "Teams & Creators",
+    heading: "Organizations",
     links: [
       { label: "Veyskill for Teams", href: "/business" },
       { label: "Colleges & Universities", href: "/institutions/onboarding" },
@@ -57,56 +59,49 @@ const FOOTER_COLUMNS = [
   },
 ];
 
+/**
+ * Calm, button-free editorial footer inspired by Apple & Google standards:
+ * crisp typographic hierarchy, balanced columns, flat inline legal links, zero clutter.
+ */
 export function Footer() {
   return (
-    <footer className="no-print bg-[#FAFBFD] text-slate-600 border-t border-slate-200/80 mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        {/* Composed Top Identity & Quick Action Band */}
-        <div className="py-10 sm:py-12 border-b border-slate-200/75 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="max-w-md space-y-3">
-            <VeyskillLogo size="md" />
-            <p className="text-sm text-[#526071] leading-relaxed">
+    <footer className="no-print bg-[#F5F5F7] text-[#526071] border-t border-slate-200/80 mt-auto">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8">
+        {/* Quiet Editorial Brand Summary — Zero Buttons */}
+        <div className="pt-10 pb-8 border-b border-slate-300/50 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-2.5 max-w-xl">
+            <Link
+              href="/"
+              className="inline-flex items-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
+            >
+              <VeyskillLogo size="sm" />
+            </Link>
+            <p className="text-[13px] leading-relaxed text-[#526071]">
               Structured courses, focused study sessions, module checks, and verifiable
               certificates built around public YouTube educators.
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/explore"
-              className="btn-press h-10 px-5 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
-            >
-              <span>Explore courses</span>
-              <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/create"
-              className="btn-press h-10 px-5 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-slate-300 text-[#0B1220] text-xs sm:text-sm font-semibold inline-flex items-center"
-            >
-              Create from YouTube
-            </Link>
-            <Link
-              href="/dashboard"
-              className="btn-press h-10 px-4 rounded-full bg-white hover:bg-indigo-50/70 border border-slate-200/90 hover:border-indigo-200 text-[#0B1220] hover:text-[#4F46E5] text-xs sm:text-sm font-semibold inline-flex items-center"
-            >
-              Dashboard
-            </Link>
-          </div>
+          <p className="text-[11.5px] text-slate-500 shrink-0">
+            Zero ad trackers · Official YouTube embeds
+          </p>
         </div>
 
-        {/* Balanced 5-Column Enterprise Sitemap */}
-        <div className="py-10 sm:py-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-8">
+        {/* Balanced 5-Column Directory */}
+        <nav
+          aria-label="Footer directory"
+          className="py-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-8"
+        >
           {FOOTER_COLUMNS.map((col) => (
-            <div key={col.heading} className="space-y-3.5">
-              <h3 className="font-display font-bold text-xs uppercase tracking-[0.12em] text-[#0B1220]">
+            <div key={col.heading} className="space-y-3">
+              <h2 className="font-sans font-semibold text-[12px] tracking-[0.01em] text-[#0B1220]">
                 {col.heading}
-              </h3>
-              <ul className="space-y-2.5 text-[13px]">
+              </h2>
+              <ul className="space-y-2 text-[12.5px] leading-5">
                 {col.links.map((item) => (
                   <li key={item.label}>
                     <Link
                       href={item.href}
-                      className="text-slate-600 hover:text-[#0B1220] transition-colors inline-block"
+                      className="text-[#526071] hover:text-[#0B1220] hover:underline underline-offset-4 decoration-slate-400 transition-colors"
                     >
                       {item.label}
                     </Link>
@@ -115,40 +110,52 @@ export function Footer() {
               </ul>
             </div>
           ))}
-        </div>
+        </nav>
 
-        {/* Bottom Trust & Compliance Rail */}
-        <div className="py-6 md:pr-32 border-t border-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="font-medium text-slate-600">© 2026 Veyskill. All rights reserved.</p>
-            <span className="hidden sm:inline text-slate-300" aria-hidden="true">
-              |
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-600">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0D9488]" aria-hidden="true" />
-              <span>Zero ad trackers · Official YouTube embeds</span>
-            </span>
-          </div>
+        {/* Minimal Single-Row Legal & Copyright Rail */}
+        <div className="py-5 md:pr-32 border-t border-slate-300/50 flex flex-col md:flex-row md:items-center justify-between gap-3 text-[11.5px] text-[#526071]">
+          <p>Copyright © 2026 Veyskill. All rights reserved.</p>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <a
               href="https://www.linkedin.com/company/veyskill/"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-[#0B1220] transition-colors"
+              className="hover:text-[#0B1220] hover:underline underline-offset-4 decoration-slate-400 transition-colors"
             >
               LinkedIn
             </a>
-            <Link href="/terms" className="hover:text-[#0B1220] transition-colors">
-              Terms
+            <span className="text-slate-300 select-none" aria-hidden="true">
+              |
+            </span>
+            <Link
+              href="/privacy"
+              className="hover:text-[#0B1220] hover:underline underline-offset-4 decoration-slate-400 transition-colors"
+            >
+              Privacy Policy
             </Link>
-            <Link href="/privacy" className="hover:text-[#0B1220] transition-colors">
-              Privacy
+            <span className="text-slate-300 select-none" aria-hidden="true">
+              |
+            </span>
+            <Link
+              href="/terms"
+              className="hover:text-[#0B1220] hover:underline underline-offset-4 decoration-slate-400 transition-colors"
+            >
+              Terms of Use
             </Link>
-            <Link href="/copyright" className="hover:text-[#0B1220] transition-colors">
+            <span className="text-slate-300 select-none" aria-hidden="true">
+              |
+            </span>
+            <Link
+              href="/copyright"
+              className="hover:text-[#0B1220] hover:underline underline-offset-4 decoration-slate-400 transition-colors"
+            >
               Copyright
             </Link>
-            <CookieSettingsButton className="font-semibold text-[#0B1220] hover:text-[#4F46E5] transition-colors cursor-pointer" />
+            <span className="text-slate-300 select-none" aria-hidden="true">
+              |
+            </span>
+            <CookieSettingsButton className="hover:text-[#0B1220] hover:underline underline-offset-4 decoration-slate-400 transition-colors cursor-pointer" />
           </div>
         </div>
       </div>

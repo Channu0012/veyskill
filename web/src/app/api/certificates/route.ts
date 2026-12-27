@@ -14,6 +14,7 @@ import {
   listUserEnrollments,
   propagateCourseProgressToInstitutions,
 } from "@/lib/institutionServer";
+import { recordServerActivityAndRanking } from "@/lib/realtimeSync";
 import { progressRepo } from "@/lib/repositories/progressRepo";
 import {
   getCloudCertificate,
@@ -319,6 +320,12 @@ export async function POST(request: NextRequest) {
         certIdIssued: cert.certId,
       });
     }
+
+    await recordServerActivityAndRanking({
+      user: sessionUser,
+      hostname: request.nextUrl.hostname,
+      activityDelta: 3,
+    });
 
     return NextResponse.json(
       { ok: true, persisted: true, cert: stripPrivateCertificateFields(cert) },

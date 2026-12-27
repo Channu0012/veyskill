@@ -4,6 +4,7 @@
  * so learners rarely see repeats, and adapts softly to time of day.
  */
 import type { CompanionAction } from "@/lib/activity";
+import type { LearnerGender } from "@/lib/types";
 
 const USED_KEY = "veyskill_buddy_line_bag_v1";
 
@@ -361,21 +362,147 @@ function writeUsedSet(set: Set<string>): void {
   }
 }
 
-function getTimeWelcomeLine(name?: string, hour = new Date().getHours()): string | null {
+const ANGRY_LINES_MOMO_CLEAN = [
+  "Hey! Quit ignoring me already!",
+  "Hmph—am I invisible now?",
+  "Jealous of your screen right now.",
+  "Excuse me, where's my hello?",
+  "Arms crossed till you smile.",
+  "Too focused to flirt back?",
+  "One wink and I forgive you.",
+  "I'm pouting—yes, officially.",
+  "Stop ghosting your favorite buddy!",
+  "Don't make me stay grumpy.",
+  "Hey superstar, look over here!",
+  "Cute when angry? Guilty.",
+];
+
+/**
+ * Extra warm, loving-friend lines tailored to how the learner wants to be addressed
+ * (independent of whether they chose Momo or Mili).
+ */
+const GENDER_TAILORED_LINES: Record<
+  Exclude<LearnerGender, "neutral">,
+  Partial<Record<CompanionAction, string[]>>
+> = {
+  male: {
+    welcome: [
+      "Hey handsome, missed you!",
+      "Look who showed up, cutie.",
+      "My favorite guy is back!",
+    ],
+    focus: [
+      "Focused looks handsome on you.",
+      "Brains and charm, mister?",
+      "Locked in—my favorite guy.",
+    ],
+    checkin: [
+      "Hey handsome, still crushing it?",
+      "Thinking of my favorite guy.",
+    ],
+    water: [
+      "Sip water for me, handsome?",
+      "Stay sharp & hydrated, mister.",
+    ],
+    celebrate: [
+      "Okay wow, handsome show-off!",
+      "Biggest fan of you, legend!",
+    ],
+    kiss: [
+      "Sweet kiss, handsome—keep going.",
+      "Big wink for my favorite guy.",
+    ],
+    angry: [
+      "Hey handsome, don't ignore me!",
+      "Hmph! Look at me, mister!",
+    ],
+    missyou: [
+      "I missed you, handsome.",
+      "Too quiet without my favorite guy.",
+    ],
+  },
+  female: {
+    welcome: [
+      "Hey gorgeous, missed you!",
+      "My favorite girl is back!",
+      "Look who showed up glowing.",
+    ],
+    focus: [
+      "Focused looks stunning on you.",
+      "Brains and grace, gorgeous?",
+      "Locked in—queen energy!",
+    ],
+    checkin: [
+      "Hey gorgeous, doing amazing!",
+      "Thinking of my favorite girl.",
+    ],
+    water: [
+      "Sip water for me, gorgeous?",
+      "Hydrate and keep glowing, queen.",
+    ],
+    celebrate: [
+      "Okay wow, gorgeous brilliance!",
+      "Proud of my favorite girl!",
+    ],
+    kiss: [
+      "Sweet kiss, gorgeous—keep shining.",
+      "Big wink for my favorite girl.",
+    ],
+    angry: [
+      "Hey gorgeous, don't ignore me!",
+      "Hmph! Give me a smile, queen!",
+    ],
+    missyou: [
+      "I missed you, gorgeous.",
+      "Too quiet without my favorite girl.",
+    ],
+  },
+};
+
+const GENDER_TAILORED_COMEBACKS: Record<
+  Exclude<LearnerGender, "neutral">,
+  string[]
+> = {
+  male: [
+    "Okay handsome, you win!",
+    "Making me blush, mister!",
+    "My favorite guy right here.",
+  ],
+  female: [
+    "Okay gorgeous, you win!",
+    "Making me blush, queen!",
+    "My favorite girl right here.",
+  ],
+};
+
+function getTimeWelcomeLine(
+  name?: string,
+  hour = new Date().getHours(),
+  userGender: LearnerGender = "neutral"
+): string | null {
   const greet = name ? `, ${name}` : "";
-  if (hour >= 5 && hour < 11) return `Morning cutie${greet}—coffee ready?`;
-  if (hour >= 22 || hour < 5) return `Late-night genius${greet}? Stay cute.`;
+  const pet =
+    userGender === "male"
+      ? "handsome"
+      : userGender === "female"
+      ? "gorgeous"
+      : "cutie";
+  if (hour >= 5 && hour < 11) return `Morning ${pet}${greet}—coffee ready?`;
+  if (hour >= 22 || hour < 5) return `Late-night genius${greet}? Stay warm.`;
   return null;
 }
 
 /**
- * Picks a short, fresh flirting line without repeating recently used entries.
+ * Picks a short, fresh loving-friend / playful flirting line tailored to
+ * the learner's chosen buddy (Momo or Mili) AND optional address preference
+ * (male / female / neutral), rotating cleanly via a session shuffle bag.
  */
 export function pickFreshCompanionLine(
   gender: "boy" | "girl",
   action: CompanionAction,
   firstName?: string,
-  hourOverride?: number
+  hourOverride?: number,
+  userGender: LearnerGender = "neutral"
 ): string {
   const cleanName =
     firstName && firstName.trim().length >= 2 && !firstName.includes("@")
@@ -383,7 +510,7 @@ export function pickFreshCompanionLine(
       : undefined;
 
   if (action === "welcome") {
-    const timeLine = getTimeWelcomeLine(cleanName, hourOverride);
+    const timeLine = getTimeWelcomeLine(cleanName, hourOverride, userGender);
     const used = readUsedSet();
     if (timeLine && !used.has(`tod:${timeLine}`)) {
       used.add(`tod:${timeLine}`);
@@ -392,27 +519,52 @@ export function pickFreshCompanionLine(
     }
   }
 
-  const bank = gender === "girl" ? MILI_LINES[action] : MOMO_LINES[action];
-  const pool = bank && bank.length > 0 ? bank : MILI_LINES.welcome;
+  const baseBank =
+    gender === "girl"
+      ? MILI_LINES[action]
+      : action === "angry"
+      ? ANGRY_LINES_MOMO_CLEAN
+      : MOMO_LINES[action];
+  const tailored =
+    userGender !== "neutral"
+      ? GENDER_TAILORED_LINES[userGender]?.[action] ?? []
+      : [];
+  const rawPool =
+    tailored.length > 0
+      ? [...tailored, ...(baseBank ?? [])]
+      : baseBank && baseBank.length > 0
+      ? baseBank
+      : MILI_LINES.welcome;
+  const pool = Array.from(new Set(rawPool));
   const used = readUsedSet();
+  const bagPrefix = `${gender}:${userGender}:${action}:`;
 
   const available = pool
-    .map((line, i) => ({ key: `${gender}:${action}:${i}`, line }))
+    .map((line, i) => ({ key: `${bagPrefix}${i}`, line }))
     .filter((item) => !used.has(item.key));
 
   const pickList =
     available.length > 0
       ? available
-      : pool.map((line, i) => ({ key: `${gender}:${action}:${i}`, line }));
+      : pool.map((line, i) => ({ key: `${bagPrefix}${i}`, line }));
 
   // Clear this action's old history cleanly when rotating back around
   if (available.length === 0) {
     for (const k of Array.from(used)) {
-      if (k.startsWith(`${gender}:${action}:`)) used.delete(k);
+      if (k.startsWith(bagPrefix)) used.delete(k);
     }
   }
 
-  const chosen = pickList[Math.floor(Math.random() * pickList.length)];
+  // Prefer tailored lines slightly more often when user explicitly chose male/female
+  const weighted =
+    tailored.length > 0 && available.some((item) => tailored.includes(item.line))
+      ? available.filter((item) => tailored.includes(item.line))
+      : pickList;
+
+  const chosen =
+    Math.random() < 0.65 && weighted.length > 0
+      ? weighted[Math.floor(Math.random() * weighted.length)]
+      : pickList[Math.floor(Math.random() * pickList.length)];
   used.add(chosen.key);
   writeUsedSet(used);
   return chosen.line;
@@ -421,7 +573,8 @@ export function pickFreshCompanionLine(
 export function pickReactionComeback(
   gender: "boy" | "girl",
   exclude?: string,
-  action?: CompanionAction
+  action?: CompanionAction,
+  userGender: LearnerGender = "neutral"
 ): string {
   let pool: string[];
   if (action === "angry") {
@@ -431,8 +584,10 @@ export function pickReactionComeback(
   } else {
     pool = gender === "girl" ? REACTION_COMEBACKS_MILI : REACTION_COMEBACKS_MOMO;
   }
-  const candidates = exclude ? pool.filter((l) => l !== exclude) : pool;
-  return candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
+  const extra = userGender !== "neutral" ? GENDER_TAILORED_COMEBACKS[userGender] : [];
+  const merged = extra.length > 0 ? [...extra, ...pool] : pool;
+  const candidates = exclude ? merged.filter((l) => l !== exclude) : merged;
+  return candidates[Math.floor(Math.random() * candidates.length)] ?? merged[0];
 }
 
 export function randomRangeMs(minMinutes: number, maxMinutes: number): number {

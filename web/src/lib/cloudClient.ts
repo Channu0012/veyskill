@@ -1,7 +1,9 @@
 "use client";
 
 import type { StandingsSummary } from "@/lib/authContext";
+import type { PublicRankedLearner } from "@/lib/rankingShared";
 import type {
+  CompanionPrefs,
   Course,
   CourseProgress,
   IssuedCertificate,
@@ -17,8 +19,61 @@ export interface UserCloudBundle {
   progressMap: Record<string, CourseProgress>;
   customCourses: Course[];
   streakState: StreakState | null;
+  companionPrefs: CompanionPrefs | null;
   anonymousRank: boolean;
   standings: StandingsSummary | null;
+}
+
+export interface LiveLeaderboardPayload {
+  leaderboard: PublicRankedLearner[];
+  totalLearners: number;
+  myRank: number | null;
+  myEntry: PublicRankedLearner | null;
+  percentile: number | null;
+  xpToNextRank: number | null;
+  updatedAt: string;
+}
+
+const LIVE_SYNC_CHANNEL = "veyskill-live-sync";
+
+export function publishLocalLiveEvent(
+  kind: "progress" | "focus" | "companion" | "rankings"
+): void {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
+  try {
+    const ch = new BroadcastChannel(LIVE_SYNC_CHANNEL);
+    ch.postMessage({ kind, at: Date.now() });
+    ch.close();
+  } catch {
+    // Non-blocking fallback
+  }
+}
+
+export function subscribeLocalLiveEvents(
+  onEvent: (event: { kind: string; at: number }) => void
+): () => void {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+    return () => {};
+  }
+  let ch: BroadcastChannel | null = null;
+  try {
+    ch = new BroadcastChannel(LIVE_SYNC_CHANNEL);
+    ch.onmessage = (ev: MessageEvent) => {
+      const data = ev.data as { kind?: string; at?: number } | null;
+      if (data?.kind) {
+        onEvent({ kind: data.kind, at: Number(data.at) || Date.now() });
+      }
+    };
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      ch?.close();
+    } catch {
+      // Ignore close errors
+    }
+  };
 }
 
 export async function recordLessonProgressDelta(payload: {
@@ -37,10 +92,14 @@ export async function recordLessonProgressDelta(payload: {
     const res = await fetch("/api/progress/lesson", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        tzOffsetMinutes: typeof Date !== "undefined" ? new Date().getTimezoneOffset() : 0,
+      }),
       signal: controller.signal,
     });
     clearTimeout(timer);
+    if (res.ok) publishLocalLiveEvent("progress");
     return res.ok;
   } catch {
     return false;
@@ -61,6 +120,7 @@ export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
         progressMap: {},
         customCourses: [],
         streakState: null,
+        companionPrefs: null,
         anonymousRank: false,
         standings: null,
       };
@@ -70,6 +130,7 @@ export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
       progressMap?: Record<string, CourseProgress>;
       customCourses?: Course[];
       streakState?: StreakState | null;
+      companionPrefs?: CompanionPrefs | null;
       anonymousRank?: boolean;
       standings?: StandingsSummary | null;
     };
@@ -77,6 +138,7 @@ export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
       progressMap: data.progressMap ?? {},
       customCourses: Array.isArray(data.customCourses) ? data.customCourses : [],
       streakState: data.streakState ?? null,
+      companionPrefs: data.companionPrefs ?? null,
       anonymousRank: Boolean(data.anonymousRank),
       standings: data.standings ?? null,
     };
@@ -85,6 +147,7 @@ export async function fetchUserBundleFromCloud(): Promise<UserCloudBundle> {
       progressMap: {},
       customCourses: [],
       streakState: null,
+      companionPrefs: null,
       anonymousRank: false,
       standings: null,
     };
@@ -98,10 +161,12 @@ export async function syncUserBundleToCloud(
   extra?: {
     focusMinutesByDay?: Record<string, number>;
     activityCountsByDay?: Record<string, number>;
+    companionPrefs?: CompanionPrefs;
   }
 ): Promise<{
   ok: boolean;
   streakState?: StreakState | null;
+  companionPrefs?: CompanionPrefs | null;
   standings?: StandingsSummary | null;
   ranking?: StudentRankingEntry | null;
 }> {
@@ -120,6 +185,7 @@ export async function syncUserBundleToCloud(
         tzOffsetMinutes,
         ...(extra?.focusMinutesByDay ? { focusMinutesByDay: extra.focusMinutesByDay } : {}),
         ...(extra?.activityCountsByDay ? { activityCountsByDay: extra.activityCountsByDay } : {}),
+        ...(extra?.companionPrefs ? { companionPrefs: extra.companionPrefs } : {}),
       }),
       signal: controller.signal,
     });
@@ -128,12 +194,14 @@ export async function syncUserBundleToCloud(
     const data = (await res.json()) as {
       ok?: boolean;
       streakState?: StreakState | null;
+      companionPrefs?: CompanionPrefs | null;
       standings?: StandingsSummary | null;
       ranking?: StudentRankingEntry | null;
     };
     return {
       ok: Boolean(data.ok),
       streakState: data.streakState ?? null,
+      companionPrefs: data.companionPrefs ?? null,
       standings: data.standings ?? null,
       ranking: data.ranking ?? null,
     };
@@ -368,44 +436,108 @@ export function subscribeCatalogLive(
 }
 
 export function subscribeLeaderboardLive(
-  onUpdate: (entries: StudentRankingEntry[]) => void
+  onUpdate: (payload: LiveLeaderboardPayload) => void
 ): () => void {
   if (typeof window === "undefined") {
     return () => {};
   }
 
   let disposed = false;
-  const poll = async () => {
-    if (disposed || document.visibilityState === "hidden") return;
+  let cleanupRtdb: (() => void) | null = null;
+  let seenInitialPing = false;
+  let inflightFetch = false;
+
+  const pull = async () => {
+    if (disposed || inflightFetch || document.visibilityState === "hidden") return;
+    inflightFetch = true;
     try {
       const res = await fetch("/api/rankings?limit=10", { cache: "no-store" });
       if (!disposed && res.ok) {
         const data = (await res.json()) as {
-          leaderboard?: StudentRankingEntry[];
-          rankings?: StudentRankingEntry[];
+          ok?: boolean;
+          leaderboard?: PublicRankedLearner[];
+          totalLearners?: number;
+          myRank?: number | null;
+          myEntry?: PublicRankedLearner | null;
+          percentile?: number | null;
+          xpToNextRank?: number | null;
+          updatedAt?: string;
         };
-        const rows = Array.isArray(data.leaderboard)
-          ? data.leaderboard
-          : Array.isArray(data.rankings)
-          ? data.rankings
-          : [];
-        if (rows.length > 0) {
-          onUpdate(rows);
+        if (data?.ok) {
+          onUpdate({
+            leaderboard: Array.isArray(data.leaderboard) ? data.leaderboard : [],
+            totalLearners: Number(data.totalLearners) || 0,
+            myRank: typeof data.myRank === "number" ? data.myRank : null,
+            myEntry: data.myEntry ?? null,
+            percentile: typeof data.percentile === "number" ? data.percentile : null,
+            xpToNextRank: typeof data.xpToNextRank === "number" ? data.xpToNextRank : null,
+            updatedAt: data.updatedAt || new Date().toISOString(),
+          });
         }
       }
     } catch {
       // Non-blocking fallback
+    } finally {
+      inflightFetch = false;
     }
   };
 
-  void poll();
+  void (async () => {
+    try {
+      const [{ getRealtimeDb }, { onValue, ref }] = await Promise.all([
+        import("@/lib/firebase"),
+        import("firebase/database"),
+      ]);
+      if (disposed) return;
+      const rtdb = getRealtimeDb();
+      if (!rtdb) return;
+
+      const pingRef = ref(rtdb, "leaderboard_live");
+      const unsubscribe = onValue(
+        pingRef,
+        (snap) => {
+          if (disposed) return;
+          if (!seenInitialPing) {
+            seenInitialPing = true;
+            return;
+          }
+          if (snap.exists()) {
+            void pull();
+          }
+        },
+        () => {
+          // Graceful fallback to BroadcastChannel + 90s visibility poll
+        }
+      );
+      cleanupRtdb = () => unsubscribe();
+      if (disposed) {
+        cleanupRtdb();
+        cleanupRtdb = null;
+      }
+    } catch {
+      // Ignore RTDB offline errors cleanly
+    }
+  })();
+
+  const unsubLocal = subscribeLocalLiveEvents((ev) => {
+    if (ev.kind === "progress" || ev.kind === "focus" || ev.kind === "rankings") {
+      void pull();
+    }
+  });
+
+  // Gentle 90s visibility-gated fallback poll when RTDB rules aren't active yet
   const timer = setInterval(() => {
-    void poll();
-  }, 60_000);
+    void pull();
+  }, 90_000);
 
   return () => {
     disposed = true;
     clearInterval(timer);
+    unsubLocal();
+    if (cleanupRtdb) {
+      cleanupRtdb();
+      cleanupRtdb = null;
+    }
   };
 }
 

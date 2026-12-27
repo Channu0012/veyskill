@@ -1,0 +1,221 @@
+import {
+  getAdminDb,
+  getAdminRtdb,
+  hasAdminCredentials,
+} from "@/lib/firebaseAdmin";
+import { kvSetJson } from "@/lib/capacityControl";
+import {
+  computeDateKey,
+  computeUserXpFromProgress,
+  evaluateStreakTransition,
+  invalidateRankingsSnapshot,
+  RANKINGS_SNAPSHOT_CACHE_KEY,
+  readLocalRankings,
+  sortAndComputeStandings,
+  writeLocalRanking,
+} from "@/lib/ranking";
+import { progressRepo } from "@/lib/repositories/progressRepo";
+import {
+  getCloudRanking,
+  getCloudUserState,
+  listCloudRankings,
+  saveCloudRanking,
+  saveCloudUserState,
+  type CloudUserState,
+} from "@/lib/serverFirestoreRest";
+import type {
+  CompanionChoice,
+  CompanionPrefs,
+  LearnerGender,
+  StreakState,
+  StudentRankingEntry,
+  VeyskillUser,
+} from "@/lib/types";
+
+const VALID_CHOICES = new Set<CompanionChoice>(["momo", "mili", "off"]);
+const VALID_GENDERS = new Set<LearnerGender>(["male", "female", "neutral"]);
+const VALID_CADENCES = new Set(["milestones", "charming", "calm", "active"]);
+
+let lastPingMs = 0;
+
+/**
+ * Validates and normalizes companion preferences sent by clients so only safe enum
+ * values are ever stored in Firestore.
+ */
+export function sanitizeCompanionPrefs(raw: unknown): CompanionPrefs | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Partial<CompanionPrefs>;
+  const choice = obj.companionChoice;
+  if (!choice || !VALID_CHOICES.has(choice)) return null;
+  const gender: LearnerGender =
+    obj.userGender && VALID_GENDERS.has(obj.userGender) ? obj.userGender : "neutral";
+  const cadence =
+    obj.cadence && VALID_CADENCES.has(obj.cadence) ? obj.cadence : "charming";
+  const soundEnabled = typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true;
+  const updatedAt =
+    typeof obj.updatedAt === "string" && obj.updatedAt.length <= 40
+      ? obj.updatedAt
+      : new Date().toISOString();
+
+  return {
+    companionChoice: choice,
+    userGender: gender,
+    cadence,
+    soundEnabled,
+    updatedAt,
+  };
+}
+
+/**
+ * Emits a tiny timestamp-only ping (`{ updatedAt, version }`) to RTDB `leaderboard_live`.
+ * Strictly zero PII (no names, emails, UIDs, or XP values in RTDB).
+ */
+export async function publishLeaderboardPing(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - lastPingMs < 800) return;
+  lastPingMs = now;
+  if (typeof getAdminRtdb !== "function") return;
+  try {
+    const rtdb = await getAdminRtdb();
+    if (!rtdb) return;
+    await rtdb.ref("leaderboard_live").set({
+      updatedAt: new Date(now).toISOString(),
+      version: now,
+    });
+  } catch {
+    // Non-blocking real-time signal
+  }
+}
+
+export interface ServerActivityResult {
+  streakState: StreakState;
+  ranking: StudentRankingEntry;
+  standings: {
+    myRank: number | null;
+    totalLearners: number;
+    percentile: number | null;
+    xpToNextRank: number | null;
+  };
+}
+
+/**
+ * Recomputes streak, XP, and public standings after a real server-verified mutation
+ * (lesson completion, graded quiz submission, certificate issuance), persists both
+ * `users/{uid}` and `rankings/{uid}`, invalidates the KV snapshot, and emits a
+ * timestamp-only `leaderboard_live` RTDB ping.
+ */
+export async function recordServerActivityAndRanking(params: {
+  user: VeyskillUser;
+  hostname?: string;
+  activityDelta: number;
+  tzOffsetMinutes?: number;
+  focusMinutesByDay?: Record<string, number>;
+  incomingActivityCountsByDay?: Record<string, number>;
+}): Promise<ServerActivityResult | null> {
+  try {
+    const { user, hostname = "", activityDelta, tzOffsetMinutes } = params;
+    const db = await getAdminDb();
+
+    const [prevState, prevRank, canonicalProgress, serverCertsSnap] = await Promise.all([
+      getCloudUserState(user.uid),
+      getCloudRanking(user.uid),
+      progressRepo.getAllCourseProgress(user.uid),
+      db
+        ? db
+            .collection("certificates")
+            .where("ownerUid", "==", user.uid)
+            .limit(100)
+            .get()
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const serverCertCount = serverCertsSnap
+      ? serverCertsSnap.size
+      : prevRank?.certificatesCount ?? 0;
+
+    const todayKey = computeDateKey(tzOffsetMinutes);
+    const nextStreak = evaluateStreakTransition(
+      prevState?.streakState,
+      activityDelta > 0,
+      todayKey,
+      {
+        activityDelta: Math.max(0, activityDelta),
+        focusMinutesByDay: params.focusMinutesByDay,
+        incomingActivityCountsByDay: params.incomingActivityCountsByDay,
+      }
+    );
+
+    const xpSnapshot = computeUserXpFromProgress(
+      canonicalProgress,
+      serverCertCount,
+      nextStreak.currentDays
+    );
+
+    const anonymousRank = Boolean(prevState?.anonymousRank ?? prevRank?.anonymousRank);
+    const nowIso = new Date().toISOString();
+
+    const statePayload: CloudUserState = {
+      uid: user.uid,
+      email: user.email,
+      displayName: user.displayName,
+      progressMap: canonicalProgress,
+      customCourses: Array.isArray(prevState?.customCourses) ? prevState.customCourses : [],
+      streakState: nextStreak,
+      ...(prevState?.companionPrefs ? { companionPrefs: prevState.companionPrefs } : {}),
+      xpTotal: xpSnapshot.totalXp,
+      anonymousRank,
+      updatedAt: nowIso,
+    };
+
+    const rankingEntry: StudentRankingEntry = {
+      uid: user.uid,
+      displayName: user.displayName,
+      photoUrl: user.photoUrl,
+      anonymousRank,
+      totalXp: xpSnapshot.totalXp,
+      completedLessons: xpSnapshot.completedLessons,
+      passedQuizzes: xpSnapshot.passedQuizzes,
+      defensesPassed: xpSnapshot.defensesPassed,
+      certificatesCount: serverCertCount,
+      currentStreakDays: nextStreak.currentDays,
+      longestStreakDays: nextStreak.longestDays,
+      lastActiveDate: nextStreak.lastActiveDate,
+      updatedAt: nowIso,
+    };
+
+    const [persistedUser, persistedRank] = await Promise.all([
+      saveCloudUserState(statePayload),
+      saveCloudRanking(rankingEntry),
+    ]);
+
+    if (!persistedRank && !hasAdminCredentials()) {
+      writeLocalRanking(rankingEntry, hostname);
+    }
+
+    if (persistedUser || persistedRank) {
+      await invalidateRankingsSnapshot();
+      await publishLeaderboardPing();
+    }
+
+    const cloudRankings = await listCloudRankings();
+    const pool = cloudRankings.length > 0 ? cloudRankings : readLocalRankings(hostname);
+    if (cloudRankings.length > 0) {
+      await kvSetJson(RANKINGS_SNAPSHOT_CACHE_KEY, cloudRankings, 30);
+    }
+    const standings = sortAndComputeStandings(pool, user.uid);
+
+    return {
+      streakState: nextStreak,
+      ranking: standings.myEntry ?? rankingEntry,
+      standings: {
+        myRank: standings.myRank,
+        totalLearners: standings.totalLearners,
+        percentile: standings.percentile,
+        xpToNextRank: standings.xpToNextRank,
+      },
+    };
+  } catch {
+    return null;
+  }
+}

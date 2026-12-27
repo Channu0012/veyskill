@@ -6,6 +6,7 @@ import { checkRateLimit, getClientIp } from "@/lib/capacityControl";
 import { isInvalidCertificateName, normalizeCertificateName } from "@/lib/certificateFormat";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { propagateCourseProgressToInstitutions } from "@/lib/institutionServer";
+import { recordServerActivityAndRanking } from "@/lib/realtimeSync";
 import {
   getCachedQuizBank,
   getOrGenerateModuleQuizBank,
@@ -395,6 +396,12 @@ export async function POST(request: NextRequest) {
       nextProgress,
     });
 
+    const activitySnapshot = await recordServerActivityAndRanking({
+      user,
+      hostname: request.nextUrl.hostname,
+      activityDelta: graded.passed ? 2 : 1,
+    });
+
     const attemptHistory = await listUserModuleAttempts(user.uid, courseSlug, moduleId);
 
     const response: QuizSubmitResponse = {
@@ -413,6 +420,12 @@ export async function POST(request: NextRequest) {
       outcomes: graded.outcomes,
       attemptHistory,
       progress: nextProgress,
+      ...(activitySnapshot
+        ? {
+            streakState: activitySnapshot.streakState,
+            standings: activitySnapshot.standings,
+          }
+        : {}),
     };
     return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
