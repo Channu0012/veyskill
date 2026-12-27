@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { X, ShieldCheck, Cloud, Sparkles, CheckCircle2, AlertCircle, Mail } from "lucide-react";
 import { AuthContext, type StandingsSummary } from "@/lib/authContext";
 import {
@@ -37,6 +38,7 @@ import { isInvalidCertificateName } from "@/lib/certificateFormat";
 import type { ActiveAffiliationSummary, StreakState, VeyskillUser } from "@/lib/types";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<VeyskillUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [redirecting, setRedirecting] = useState(false);
@@ -409,7 +411,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStandings(null);
     setActiveAffiliations([]);
     setAnonymousRank(false);
-  }, []);
+    if (typeof window !== "undefined") {
+      const p = window.location.pathname || "/";
+      if (
+        p === "/dashboard" ||
+        p.startsWith("/dashboard/") ||
+        p === "/create" ||
+        p.startsWith("/create/") ||
+        p.startsWith("/learn/") ||
+        p.startsWith("/institution/") ||
+        p.startsWith("/university/")
+      ) {
+        router.push("/login");
+        router.refresh();
+      }
+    }
+  }, [router]);
 
   const openAuthModal = useCallback(() => {
     if (typeof document !== "undefined") {

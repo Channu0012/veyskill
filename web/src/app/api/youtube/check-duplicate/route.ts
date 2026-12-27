@@ -59,10 +59,16 @@ export async function POST(req: Request) {
 
   try {
     const sessionPayload = await getServerSessionPayload();
+    if (!sessionPayload) {
+      return NextResponse.json(
+        { ok: false, error: "Sign in to inspect or import a course." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     const rl = await checkRateLimit({
       bucket: "yt-check-duplicate",
-      identifier: sessionPayload?.user?.uid ?? getClientIp(req),
-      limit: sessionPayload ? 40 : 20,
+      identifier: sessionPayload.user.uid || getClientIp(req),
+      limit: 40,
       windowSeconds: 60,
     });
     if (!rl.allowed) {

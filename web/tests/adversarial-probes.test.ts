@@ -673,8 +673,35 @@ describe("Gate 2 Adversarial Boundary & Security Probes", () => {
     expect(missingRes.status).toBe(404);
   });
 
-  it("POST /api/youtube/import blocks SSRF URLs without outbound fetch", async () => {
+  it("POST /api/youtube/import requires auth (401) and blocks SSRF URLs without outbound fetch", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
+    mockState.cookies.clear();
+    const unauth = await youtubeImportPost(
+      new NextRequest("https://veyskill.in/api/youtube/import", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://veyskill.in",
+          "x-forwarded-for": "198.51.100.129",
+        },
+        body: JSON.stringify({ action: "inspect", url: "https://evil.com/?youtube.com/" }),
+      })
+    );
+    expect(unauth.status).toBe(401);
+    assertNoVendorNamesInError(await unauth.json());
+
+    mockState.cookies.set(
+      authSessionMod.SESSION_COOKIE_NAME,
+      authSessionMod.createSignedSessionToken(
+        {
+          uid: "email_ssrf_tester",
+          email: "ssrf@example.com",
+          displayName: "SSRF Tester",
+          provider: "password",
+        },
+        1
+      )
+    );
     const ssrfInputs = [
       "https://evil.com/?youtube.com/",
       "http://127.0.0.1/youtube.com",

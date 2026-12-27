@@ -1342,7 +1342,59 @@ h4,
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
+@keyframes authFloatA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes authFloatB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 5px, 0);
+  }
+}
+
+@keyframes authAuroraShift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(-14px, 12px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+.vey-auth-float-a {
+  animation: authFloatA 6.5s ease-in-out infinite;
+}
+
+.vey-auth-float-b {
+  animation: authFloatB 7.8s ease-in-out infinite;
+}
+
+.vey-auth-aurora {
+  animation: authAuroraShift 12s ease-in-out infinite;
+}
+
+.vey-auth-dot-grid {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .vey-auth-float-a,
+  .vey-auth-float-b,
+  .vey-auth-aurora,
   .vey-rank-beam-gold,
   .vey-rank-beam-accent,
   .vey-rank-track-dash,

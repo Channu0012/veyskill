@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowRight, CheckCircle2, Layers, ShieldCheck } from "lucide-react";
 import { CreateCourseClient } from "@/components/CreateCourseClient";
 import { JsonLd } from "@/components/JsonLd";
+import { getServerSessionPayload } from "@/lib/authSession";
 import { absoluteUrl, buildBreadcrumbJsonLd, DEFAULT_OG_IMAGE } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 const DESCRIPTION =
   "Convert any public YouTube playlist, long-form lecture, or multi-creator batch of up to 30 videos into a structured course with quizzes, AI Q&A, and a custom cover thumbnail.";
@@ -27,7 +31,22 @@ export const metadata: Metadata = {
   },
 };
 
-export default function CreateCoursePage() {
+interface CreateCoursePageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function CreateCoursePage({ searchParams }: CreateCoursePageProps) {
+  const session = await getServerSessionPayload();
+  if (!session) {
+    const sp = await searchParams;
+    const qs = new URLSearchParams();
+    for (const [key, val] of Object.entries(sp)) {
+      if (typeof val === "string" && val.length > 0) qs.set(key, val);
+    }
+    const target = qs.toString() ? `/create?${qs.toString()}` : "/create";
+    redirect(`/login?next=${encodeURIComponent(target)}`);
+  }
+
   return (
     <>
       <JsonLd

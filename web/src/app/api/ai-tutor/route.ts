@@ -342,12 +342,17 @@ export async function POST(req: Request) {
 
   try {
     const sessionPayload = await getServerSessionPayload();
-    const sessionUser = sessionPayload?.user ?? null;
-    const ip = getClientIp(req);
+    if (!sessionPayload) {
+      return NextResponse.json(
+        { ok: false, error: "Sign in to ask the study tutor." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const sessionUser = sessionPayload.user;
     const rl = await checkRateLimit({
       bucket: "ai-tutor",
-      identifier: sessionUser?.uid ?? ip,
-      limit: sessionUser ? 15 : 5,
+      identifier: sessionUser.uid || getClientIp(req),
+      limit: 15,
       windowSeconds: 60,
     });
     if (!rl.allowed) {

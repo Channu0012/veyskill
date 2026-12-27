@@ -9,10 +9,16 @@ import {
 
 export async function GET(request: NextRequest) {
   const sessionPayload = await getServerSessionPayload();
+  if (!sessionPayload) {
+    return NextResponse.json(
+      { ok: false, error: "Sign in to access lesson transcripts." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   const rl = await checkRateLimit({
     bucket: "yt-transcript",
-    identifier: sessionPayload?.user?.uid ?? getClientIp(request),
-    limit: sessionPayload ? 30 : 15,
+    identifier: sessionPayload.user.uid || getClientIp(request),
+    limit: 30,
     windowSeconds: 60,
   });
   if (!rl.allowed) {

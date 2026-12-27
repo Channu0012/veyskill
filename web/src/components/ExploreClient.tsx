@@ -21,6 +21,7 @@ import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorAvatarStack } from "@/components/CreatorAvatarStack";
 import { SearchHighlight } from "@/components/SearchHighlight";
 import { VeyskillSearchLensIcon, VeyskillSparkIcon } from "@/components/VeyskillIcons";
+import { useVeyskillAuth } from "@/lib/authContext";
 import { CATEGORIES, CURATED_COURSES } from "@/data/courses";
 import { resolveCourseCreators } from "@/data/creators";
 import {
@@ -66,6 +67,7 @@ function ExploreInner({
 }) {
   const router = useRouter();
   const rev = useStorageRevision();
+  const { user } = useVeyskillAuth();
   const courses = useMemo(() => {
     const localAndCurated = rev >= 0 ? getAllAvailableCourses() : CURATED_COURSES;
     const bySlug = new Map<string, Course>();
@@ -488,7 +490,13 @@ function ExploreInner({
                 {searchHits.lessons.map((hit) => (
                   <Link
                     key={`${hit.courseSlug}-${hit.lessonId}`}
-                    href={`/learn/${hit.courseSlug}?lesson=${encodeURIComponent(hit.lessonId)}`}
+                    href={
+                      user
+                        ? `/learn/${hit.courseSlug}?lesson=${encodeURIComponent(hit.lessonId)}`
+                        : `/login?next=${encodeURIComponent(
+                            `/learn/${hit.courseSlug}?lesson=${encodeURIComponent(hit.lessonId)}`
+                          )}`
+                    }
                     className="btn-press rounded-2xl border border-slate-200 hover:border-[#4F46E5]/50 bg-white p-3.5 flex items-start gap-2.5"
                   >
                     <PlayCircle className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" aria-hidden="true" />

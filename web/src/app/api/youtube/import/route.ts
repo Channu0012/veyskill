@@ -769,10 +769,16 @@ export async function POST(req: Request) {
   }
 
   const sessionPayload = await getServerSessionPayload();
+  if (!sessionPayload) {
+    return NextResponse.json(
+      { ok: false, error: "Sign in to create or import a course." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   const rl = await checkRateLimit({
     bucket: "yt-import",
-    identifier: sessionPayload?.user?.uid ?? getClientIp(req),
-    limit: sessionPayload ? 20 : 8,
+    identifier: sessionPayload.user.uid || getClientIp(req),
+    limit: 20,
     windowSeconds: 300,
   });
   if (!rl.allowed) {

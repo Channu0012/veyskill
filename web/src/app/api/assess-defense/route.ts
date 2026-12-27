@@ -136,11 +136,17 @@ export async function POST(req: Request) {
 
   try {
     const sessionPayload = await getServerSessionPayload();
-    const sessionUser = sessionPayload?.user ?? null;
+    if (!sessionPayload) {
+      return NextResponse.json(
+        { ok: false, error: "Sign in to submit a concept defense." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const sessionUser = sessionPayload.user;
     const rl = await checkRateLimit({
       bucket: "assess-defense",
-      identifier: sessionUser?.uid ?? getClientIp(req),
-      limit: sessionUser ? 15 : 5,
+      identifier: sessionUser.uid || getClientIp(req),
+      limit: 15,
       windowSeconds: 60,
     });
     if (!rl.allowed) {

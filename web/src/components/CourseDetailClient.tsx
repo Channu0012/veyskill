@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Globe,
   Layers,
+  Lock,
   Play,
   ShieldCheck,
   Star,
@@ -250,25 +251,46 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
               {/* Action Buttons */}
               <div className="pt-2 flex flex-wrap items-center gap-3">
                 <Link
-                  href={`/learn/${course.slug}`}
+                  href={
+                    user
+                      ? `/learn/${course.slug}`
+                      : `/login?next=${encodeURIComponent(`/learn/${course.slug}`)}`
+                  }
+                  data-testid="course-start-cta"
                   className="btn-press h-12 px-6 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white font-semibold text-sm inline-flex items-center gap-2 shadow-sm"
                 >
-                  <Play className="w-4 h-4 fill-white" aria-hidden="true" />
+                  {user ? (
+                    <Play className="w-4 h-4 fill-white" aria-hidden="true" />
+                  ) : (
+                    <Lock className="w-4 h-4" aria-hidden="true" />
+                  )}
                   <span>
-                    {completion.completedLessons > 0
-                      ? `Resume Studio (${completion.percentComplete}%)`
-                      : "Launch Course Studio"}
+                    {user
+                      ? completion.completedLessons > 0
+                        ? `Resume Studio (${completion.percentComplete}%)`
+                        : "Launch Course Studio"
+                      : "Sign in to Start Course"}
                   </span>
                 </Link>
 
-                <button
-                  type="button"
-                  onClick={() => setTutorOpen(true)}
-                  className="btn-press h-12 px-5 rounded-full bg-white hover:bg-indigo-50 border border-indigo-200 text-[#4F46E5] font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <VeyskillAiPrismIcon className="w-4 h-4" />
-                  <span>Ask VEYSKILL AI Fit Check</span>
-                </button>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => setTutorOpen(true)}
+                    className="btn-press h-12 px-5 rounded-full bg-white hover:bg-indigo-50 border border-indigo-200 text-[#4F46E5] font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <VeyskillAiPrismIcon className="w-4 h-4" />
+                    <span>Ask VEYSKILL AI Fit Check</span>
+                  </button>
+                ) : (
+                  <Link
+                    href={`/login?next=${encodeURIComponent(`/courses/${course.slug}`)}`}
+                    className="btn-press h-12 px-5 rounded-full bg-white hover:bg-indigo-50 border border-indigo-200 text-[#4F46E5] font-semibold text-sm inline-flex items-center gap-2"
+                  >
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sign in for AI Fit Check</span>
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -289,11 +311,19 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 />
                 <div className="absolute inset-0 bg-linear-to-t from-slate-950/75 via-slate-950/20 to-transparent flex items-end p-4">
                   <Link
-                    href={`/learn/${course.slug}`}
+                    href={
+                      user
+                        ? `/learn/${course.slug}`
+                        : `/login?next=${encodeURIComponent(`/learn/${course.slug}`)}`
+                    }
                     className="btn-press w-full h-10 rounded-lg bg-white/95 hover:bg-white text-slate-900 text-xs font-bold inline-flex items-center justify-center gap-2"
                   >
-                    <Play className="w-3.5 h-3.5 fill-slate-900" aria-hidden="true" />
-                    Preview Interactive Studio
+                    {user ? (
+                      <Play className="w-3.5 h-3.5 fill-slate-900" aria-hidden="true" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-slate-800" aria-hidden="true" />
+                    )}
+                    {user ? "Open Interactive Studio" : "Sign in to Enter Studio"}
                   </Link>
                 </div>
               </div>
@@ -371,13 +401,23 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
 
             {/* MODULE SYLLABUS ACCORDION */}
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-xl text-slate-900">
                   Curriculum &amp; Graded Checkpoints ({course.modules.length} Modules)
                 </h2>
-                <span className="text-xs font-semibold text-slate-500">
-                  {completion.passedQuizzes}/{completion.totalLessons} quizzes passed
-                </span>
+                {user ? (
+                  <span className="text-xs font-semibold text-slate-500">
+                    {completion.passedQuizzes}/{completion.totalLessons} quizzes passed
+                  </span>
+                ) : (
+                  <Link
+                    href={`/login?next=${encodeURIComponent(`/learn/${course.slug}`)}`}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-xs font-semibold text-[#4F46E5] hover:bg-indigo-100 transition-colors"
+                  >
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                    <span>Sign in to unlock lessons &amp; quizzes</span>
+                  </Link>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -453,12 +493,21 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                                     />
                                   )}
                                   <Link
-                                    href={`/learn/${course.slug}?lesson=${encodeURIComponent(
-                                      lesson.id
-                                    )}`}
-                                    className="btn-press px-3.5 py-1.5 rounded-full bg-white border border-slate-200 hover:border-[#4F46E5] text-xs font-semibold text-[#4F46E5]"
+                                    href={
+                                      user
+                                        ? `/learn/${course.slug}?lesson=${encodeURIComponent(
+                                            lesson.id
+                                          )}`
+                                        : `/login?next=${encodeURIComponent(
+                                            `/learn/${course.slug}?lesson=${encodeURIComponent(
+                                              lesson.id
+                                            )}`
+                                          )}`
+                                    }
+                                    className="btn-press px-3.5 py-1.5 rounded-full bg-white border border-slate-200 hover:border-[#4F46E5] text-xs font-semibold text-[#4F46E5] inline-flex items-center gap-1"
                                   >
-                                    Study
+                                    {!user && <Lock className="w-3 h-3" aria-hidden="true" />}
+                                    <span>{user ? "Study" : "Sign in"}</span>
                                   </Link>
                                 </div>
                               </div>
@@ -641,10 +690,15 @@ export function CourseDetailClient({ slug, initialCourse }: CourseDetailClientPr
                 Learning Studio to claim your public verification link.
               </p>
               <Link
-                href={`/learn/${course.slug}`}
-                className="btn-press w-full h-10 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center justify-center"
+                href={
+                  user
+                    ? `/learn/${course.slug}`
+                    : `/login?next=${encodeURIComponent(`/learn/${course.slug}`)}`
+                }
+                className="btn-press w-full h-10 rounded-full bg-[#0B1220] hover:bg-[#4F46E5] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
               >
-                Earn This Credential
+                {!user && <Lock className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>{user ? "Earn This Credential" : "Sign in to Earn Credential"}</span>
               </Link>
             </div>
           </div>

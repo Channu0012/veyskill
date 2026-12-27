@@ -921,17 +921,33 @@ describe("Write, Quiz, Certificate & Anti-Spoofing Security", () => {
     const buildText = await okBuild.text();
     expect(buildText).not.toContain("ownerTokenHash");
 
-    // 3. Rate limiting -> 429 for unauthenticated IP burst (limit = 8)
+    // 3. Unauthenticated request -> strictly 401 fail-closed
     mockState.cookies.clear();
+    const unauthRes = await youtubeImportPost(
+      new NextRequest("https://veyskill.in/api/youtube/import", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://veyskill.in",
+          "x-forwarded-for": "198.51.100.82",
+        },
+        body: JSON.stringify({ action: "inspect", url: "invalid" }),
+      })
+    );
+    expect(unauthRes.status).toBe(401);
+    assertNoVendorNamesInError(await unauthRes.json());
+
+    // 4. Authenticated rate limiting -> 429 on burst (limit = 20)
+    setAuthSession("email_rl_user", "rl@example.com", "Rate Limit Tester");
     let rlRes: Response | null = null;
-    for (let i = 0; i < 11; i += 1) {
+    for (let i = 0; i < 24; i += 1) {
       const res = await youtubeImportPost(
         new NextRequest("https://veyskill.in/api/youtube/import", {
           method: "POST",
           headers: {
             "content-type": "application/json",
             origin: "https://veyskill.in",
-            "x-forwarded-for": "198.51.100.82",
+            "x-forwarded-for": "198.51.100.83",
           },
           body: JSON.stringify({ action: "inspect", url: "invalid" }),
         })
